@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { delegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
 import { quorumCoordinator } from "../engine/quorum/quorum-singleton.ts";
 import { federationConsent } from "../federation/consent-broker.ts";
+import { resetTeamRequests } from "../federation/testing/team-requests.test-helpers.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
 import type { QuestionEnd } from "../util/question-end.ts";
@@ -18,10 +18,7 @@ import {
  * question ends when the colleague hangs up, and that nobody answering is never written down as a no.
  */
 const fixture = setupFederationRpcTests();
-afterEach(() => {
-  quorumCoordinator.setBroadcast(() => {});
-  delegatedApprovalBroker.setBroadcast(() => {});
-});
+afterEach(resetTeamRequests);
 
 /** Calls `method` as a colleague who stays connected, unless `over` names another caller. */
 async function call(
@@ -123,7 +120,9 @@ describe("federation.invoke - the votes for a team credential", () => {
     const { over, runs } = vault();
     const gone = new AbortController();
     const asked = Promise.withResolvers<string>();
-    quorumCoordinator.setBroadcast((requestId) => asked.resolve(requestId));
+    quorumCoordinator.setBroadcast((_m, p) =>
+      asked.resolve((p as { requestId: string }).requestId),
+    );
     const answer = call("federation.invoke", params, { ...over, ...colleague(gone.signal) });
     const requestId = await asked.promise;
     gone.abort();
@@ -134,8 +133,8 @@ describe("federation.invoke - the votes for a team credential", () => {
 
   test("end early enough for the tool to run and its result to travel back", async () => {
     const { over, runs } = vault();
-    const asked: string[] = [];
-    quorumCoordinator.setBroadcast((requestId) => asked.push(requestId));
+    const asked: unknown[] = [];
+    quorumCoordinator.setBroadcast((_m, vote) => asked.push(vote));
     const started = Date.now();
     // The rule allows a minute; the colleague waits 65 seconds and a bit, which the tool may need.
     expect(await call("federation.invoke", { ...params, waitMs: 65_050 }, over)).toEqual(FAILED);

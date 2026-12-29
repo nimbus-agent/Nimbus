@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { PreflightConsentBroker } from "./preflight-consent-broker.ts";
+import { PREFLIGHT_QUESTION } from "./testing/team-requests.test-helpers.ts";
 
 test("request broadcasts federation.preflightRequest and resolves true on approve", async () => {
   const b = new PreflightConsentBroker();
   const sent: Array<{ method: string; params: unknown }> = [];
   b.setBroadcast((m, p) => sent.push({ method: m, params: p }));
-  const p = b.request({ peerId: "peer:a", namespace: "n", ref: "HEAD", purpose: "x" }, 1000);
+  const p = b.request(PREFLIGHT_QUESTION, 1000);
   const request = sent[0];
   expect(request?.method).toBe("federation.preflightRequest");
   if (!request) throw new Error("expected a preflight request to be broadcast");
@@ -17,7 +18,7 @@ test("request broadcasts federation.preflightRequest and resolves true on approv
 test("respond(false) resolves false; unknown id is a no-op", async () => {
   const b = new PreflightConsentBroker();
   b.setBroadcast(() => {});
-  const p = b.request({ peerId: "p", namespace: "n", ref: "HEAD", purpose: "x" }, 1000);
+  const p = b.request(PREFLIGHT_QUESTION, 1000);
   const rid = b.pendingIds()[0] as string;
   expect(b.respond("nope", true)).toBe(false);
   expect(b.respond(rid, false)).toBe(true);
@@ -27,7 +28,7 @@ test("respond(false) resolves false; unknown id is a no-op", async () => {
 test("TTL safety-net resolves false and purges if no response", async () => {
   const b = new PreflightConsentBroker();
   b.setBroadcast(() => {});
-  const p = b.request({ peerId: "p", namespace: "n", ref: "HEAD", purpose: "x" }, 20);
+  const p = b.request(PREFLIGHT_QUESTION, 20);
   expect(await p).toBe(false);
   expect(b.pendingIds()).toHaveLength(0);
 });

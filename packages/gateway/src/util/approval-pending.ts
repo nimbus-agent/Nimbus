@@ -49,9 +49,9 @@ export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.fre
   "federation.preflightRequest": "a federated preflight",
   "federation.scheduleRequest": "a federated free/busy request",
   "federation.consentRequest": "a federated query",
-  // Not ConsentBroker subclasses: the quorum aggregator and the delegated-approval broker.
-  "federation.quorumRequest": "a quorum approval",
   "federation.approvalRequest": "a delegated approval",
+  // Not a ConsentBroker subclass: the quorum aggregator.
+  "federation.quorumRequest": "a quorum approval",
 });
 
 /**

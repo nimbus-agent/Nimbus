@@ -35,7 +35,7 @@ import { OWNER_PROMPT_TIMEOUT_MS } from "../../util/owner-prompt-timeout.ts";
 import type { PlatformPaths } from "../paths.ts";
 import type { SandboxRunner } from "../sandbox/sandbox-runner.ts";
 import { reconcileOrphanedCuSessionsOrWarn } from "./boot-misc.ts";
-import { asBroadcastParams } from "./federation-boot.ts";
+import { asBroadcastParams } from "./broadcast-params.ts";
 
 export interface ComputerUseBoot {
   /** The model's binding for one turn: an open session of this process, with run deps only. */

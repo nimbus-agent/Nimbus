@@ -365,7 +365,8 @@ describe("federation.invoke — the quorum a rule demands", () => {
       },
     };
     // The coordinator broadcasts each request; answer it the way an approver's gateway would.
-    quorumCoordinator.setBroadcast((requestId) => {
+    quorumCoordinator.setBroadcast((_method, vote) => {
+      const { requestId } = vote as { requestId: string };
       queueMicrotask(() => {
         void dispatchFederationRpc(
           "federation.quorumRespond",

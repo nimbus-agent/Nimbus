@@ -2,7 +2,8 @@ import type { Database } from "bun:sqlite";
 import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
 import { getAllConnectorHealth } from "../../connectors/health.ts";
 import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
-import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
+import { quorumCoordinator } from "../../engine/quorum/quorum-singleton.ts";
+import { waitingTeamRequests } from "../../federation/team-requests.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import { isOperatorValid } from "../../identity/verifier.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
@@ -14,12 +15,11 @@ import type { PolicyGate } from "../../policy/policy-gate.ts";
  * snapshot can be assembled on every admin.status / GET /v1/admin/status / GET /metrics call.
  *
  * REAL: policyState (policyGate.status), connectors (CONNECTOR_SERVICE_IDS × isConnectorAllowed +
- * live mesh health), audit (audit_log COUNT + latest row_hash + 1h append rate), hitl.pendingApprovals
- * (delegatedApprovalBroker), peers (localIndex.listLanPeers), identity.operatorValid (isOperatorValid
+ * live mesh health), audit (audit_log COUNT + latest row_hash + 1h append rate), hitl (what colleagues
+ * wait for, their votes apart), peers (localIndex.listLanPeers), identity.operatorValid (isOperatorValid
  * when identity wired).
- * STUBBED: hitl.pendingQuorum = 0 (quorumCoordinator has no public pending-count accessor),
- * namespaces = [] (no cheap subscriber-count accessor), syncFreshnessMs derived best-effort from the
- * most-recent connector lastSuccessfulSync (0 when none).
+ * STUBBED: namespaces = [] (no cheap subscriber-count accessor), syncFreshnessMs derived best-effort
+ * from the most-recent connector lastSuccessfulSync (0 when none).
  */
 export function buildStatusReaders(deps: {
   db: Database;
@@ -65,10 +65,10 @@ export function buildStatusReaders(deps: {
         appendRate1h: rate?.n ?? 0,
       };
     },
-    hitl: () => ({
-      pendingApprovals: delegatedApprovalBroker.listPending().length,
-      pendingQuorum: 0, // STUB: quorumCoordinator exposes no public pending-count accessor.
-    }),
+    hitl: () => {
+      const pendingQuorum = quorumCoordinator.pendingIds().length;
+      return { pendingApprovals: waitingTeamRequests().length - pendingQuorum, pendingQuorum };
+    },
     identity: () => {
       const store = identityBoot?.store;
       const issuer = identityBoot?.issuer;

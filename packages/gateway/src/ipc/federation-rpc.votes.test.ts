@@ -6,6 +6,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { delegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
 import { quorumCoordinator } from "../engine/quorum/quorum-singleton.ts";
+import {
+  RAISE_TEAM_REQUEST,
+  resetTeamRequests,
+  VOTE,
+} from "../federation/testing/team-requests.test-helpers.ts";
 import { dispatchFederationRpc, type FederationCaller } from "./federation-rpc.ts";
 import {
   COLLEAGUE,
@@ -16,10 +21,7 @@ import {
 const fixture = setupFederationRpcTests();
 const ANSWER_METHODS = ["federation.quorumRespond", "federation.approvalRespond"] as const;
 
-afterEach(() => {
-  quorumCoordinator.setBroadcast(() => {});
-  delegatedApprovalBroker.setBroadcast(() => {});
-});
+afterEach(resetTeamRequests);
 
 async function answer(method: string, params: Record<string, unknown>, caller: FederationCaller) {
   const out = await dispatchFederationRpc(method, params, { ...fixture.ctx(), caller });
@@ -27,26 +29,18 @@ async function answer(method: string, params: Record<string, unknown>, caller: F
   return (out as { value: unknown }).value;
 }
 
-/** A vote that needs `approvers` people, and the id under which it waits. */
-function openVote(approvers: number, windowMs = 5_000) {
-  let id = "";
-  quorumCoordinator.setBroadcast((requestId) => {
-    id = requestId;
-  });
-  const outcome = quorumCoordinator.collect({ approvers, windowMs }).then((r) => r.outcome);
-  expect(id).not.toBe("");
-  return { id, outcome };
+/** A vote that needs `approversNeeded` people, and the id under which it waits. */
+function openVote(approversNeeded: number, ms = 5_000) {
+  const outcome = quorumCoordinator
+    .collect({ ...VOTE, approversNeeded }, { ms })
+    .then((r) => r.outcome);
+  return { id: quorumCoordinator.pendingIds()[0] ?? "none", outcome };
 }
 
 /** A decision somebody else's gateway asks this one for, and the id under which it waits. */
 function openDecision() {
-  let id = "";
-  delegatedApprovalBroker.setBroadcast((requestId) => {
-    id = requestId;
-  });
-  const result = delegatedApprovalBroker.request({ prompt: "?" }, 5_000);
-  expect(id).not.toBe("");
-  return { id, result };
+  const result = RAISE_TEAM_REQUEST["federation.approvalRequest"]?.(5_000);
+  return { id: delegatedApprovalBroker.pendingIds()[0] ?? "none", result };
 }
 
 const vote = (requestId: string, more: Record<string, unknown> = {}, caller = OWNER) =>
@@ -85,7 +79,7 @@ describe("a vote or decision given on this computer", () => {
       if (method === "federation.quorumRespond") await decide(decision.id);
       else await vote(id);
       expect(await outcome).toBe("approved");
-      expect(await decision.result).toEqual({ kind: "answered", peerId: "self", approved: true });
+      expect(await decision.result).toBe("approved");
     },
   );
 

@@ -82,7 +82,11 @@ test("a single approval stays locked; two distinct approvals unlock the team too
 
   /** Resolves with the requestId the anchor's gate broadcasts when it enters the quorum wait. */
   const nextRequestId = (): Promise<string> =>
-    new Promise<string>((resolve) => quorumCoordinator.setBroadcast((rid) => resolve(rid)));
+    new Promise<string>((resolve) =>
+      quorumCoordinator.setBroadcast((_method, vote) =>
+        resolve((vote as { requestId: string }).requestId),
+      ),
+    );
 
   const invoke = () =>
     sendFederatedOverWire({

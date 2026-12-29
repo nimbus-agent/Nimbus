@@ -2,6 +2,7 @@
 
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { federationConsent } from "../../federation/consent-broker.ts";
+import { shownWords } from "../../federation/shown-text.ts";
 import { type DeletionRecord, signDeletionRecord } from "../../policy/deletion-record.ts";
 import { type FederationRpcContext, peerGone, requireString } from "./context.ts";
 
@@ -32,7 +33,7 @@ export async function purgeForPeer(
   const verdict = await federationConsent.requestVerdict(
     {
       peerId,
-      namespace: `gdpr-purge:${externalId}`,
+      namespace: `gdpr-purge:${shownWords(externalId)}`,
       purpose: `Erase all federated contributions from ${peerId} (GDPR purge)`,
       role: "purge",
     },

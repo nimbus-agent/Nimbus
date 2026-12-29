@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { delegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
 import { DelegationStore } from "../engine/delegation-store.ts";
+import { waitingTeamRequests } from "../federation/team-requests.ts";
 import {
   dispatchByMethod,
   type RpcMethodHandler,
@@ -89,8 +89,9 @@ export async function dispatchHitlRpc(
     "hitl.listDelegations": () => {
       return { delegations: store.listActive(now) };
     },
+    // For a client that connects after the requests were sent, and to see whether one still waits.
     "hitl.pendingQueue": () => {
-      return { pending: delegatedApprovalBroker.listPending() };
+      return { requests: waitingTeamRequests() };
     },
   } satisfies Record<keyof typeof HITL_CALLER_BY_METHOD, RpcMethodHandler<HitlRpcContext>>);
 }

@@ -18,6 +18,7 @@ import { loadOrCreateFederationIdentity } from "../../federation/federation-iden
 import { buildFederationLanServer } from "../../federation/federation-server.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
+import { RAISE_TEAM_REQUEST, VOTE } from "../../federation/testing/team-requests.test-helpers.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
@@ -95,12 +96,12 @@ describe("share receive (inert, signature-checked)", () => {
 describe("delegated approval (I20): this gateway answers an owner's routed request", () => {
   test("the local person's answer through the broker is what the owner gets back, and it is audited", async () => {
     await w.bootB();
-    await w.pairA();
-    const prompts: string[] = [];
+    const peerId = await w.pairA();
+    const questions: unknown[] = [];
     let answer = true;
-    delegatedApprovalBroker.setBroadcast((requestId, prompt) => {
-      prompts.push(prompt);
-      delegatedApprovalBroker.respond(requestId, "peer:local", answer);
+    delegatedApprovalBroker.setBroadcast((_method, question) => {
+      questions.push(question);
+      delegatedApprovalBroker.respond((question as { requestId: string }).requestId, answer);
     });
     expect(
       await w.call("federation.requestApproval", { actionType: "slack.message.post" }),
@@ -115,10 +116,8 @@ describe("delegated approval (I20): this gateway answers an owner's routed reque
       approved: false,
       outcome: "answered",
     });
-    expect(prompts).toEqual([
-      "Approve delegated action: slack.message.post?",
-      "Approve delegated action: slack.message.post?",
-    ]);
+    const question = { source: "delegated", peerId, actionType: "slack.message.post" };
+    expect(questions).toMatchObject([question, question]);
     expect(w.auditTypes("hitl.delegate.answered")).toHaveLength(2);
   });
 });
@@ -151,9 +150,9 @@ describe("a shared tool (I19)", () => {
 
   test("a rule for the tool in the enforced policy asks for votes first (I21)", async () => {
     let votes = 0;
-    quorumCoordinator.setBroadcast((requestId) => {
+    quorumCoordinator.setBroadcast((_method, vote) => {
       votes += 1;
-      quorumCoordinator.respond(requestId, "self", false);
+      quorumCoordinator.respond((vote as { requestId: string }).requestId, "self", false);
     });
     w.quorum.set(TOOL, { approvers: 2, windowSeconds: 5 });
     expect(await invoke()).toEqual({ kind: "error", error: "quorum_denied" });
@@ -168,11 +167,8 @@ describe("who a colleague can answer as", () => {
   test("a vote counts under the name the connection proved, also when it is sent as `self`", async () => {
     await w.bootB();
     await w.pairA();
-    let requestId = "";
-    quorumCoordinator.setBroadcast((id) => {
-      requestId = id;
-    });
-    const vote = quorumCoordinator.collect({ approvers: 2, windowMs: 5_000 });
+    const vote = quorumCoordinator.collect({ ...VOTE, approversNeeded: 2 }, { ms: 5_000 });
+    const [requestId = "none"] = quorumCoordinator.pendingIds();
     quorumCoordinator.respond(requestId, "self", true);
     expect(
       await w.call("federation.quorumRespond", { requestId, approved: true, peerId: "self" }),
@@ -183,18 +179,11 @@ describe("who a colleague can answer as", () => {
 
   test("the questions put to this gateway's own person take no answer from the network", async () => {
     await w.bootB();
-    const peerId = await w.pairA();
-    let requestId = "";
-    let decisionId = "";
-    preflightConsent.setBroadcast((_m, params) => {
-      requestId = (params as { requestId: string }).requestId;
-    });
-    delegatedApprovalBroker.setBroadcast((id) => {
-      decisionId = id;
-    });
-    const asked = { peerId, namespace: NS, ref: "HEAD", purpose: "merge" };
-    const preflight = preflightConsent.requestVerdict(asked, 5_000);
-    const decision = delegatedApprovalBroker.request({ prompt: "?" }, 5_000);
+    await w.pairA();
+    const preflight = RAISE_TEAM_REQUEST["federation.preflightRequest"]?.(5_000);
+    const decision = RAISE_TEAM_REQUEST["federation.approvalRequest"]?.(5_000);
+    const [requestId = "none"] = preflightConsent.pendingIds();
+    const [decisionId = "none"] = delegatedApprovalBroker.pendingIds();
     for (const [method, id] of [
       ["federation.preflightRespond", requestId],
       ["federation.approvalRespond", decisionId],
@@ -205,9 +194,9 @@ describe("who a colleague can answer as", () => {
     }
     // Both still wait for the person here.
     expect(preflightConsent.respond(requestId, false)).toBe(true);
-    expect(delegatedApprovalBroker.respond(decisionId, "self", false)).toBe(true);
+    expect(delegatedApprovalBroker.respond(decisionId, false)).toBe(true);
     expect(await preflight).toBe("denied");
-    expect(await decision).toEqual({ kind: "answered", peerId: "self", approved: false });
+    expect(await decision).toBe("denied");
   });
 });
 

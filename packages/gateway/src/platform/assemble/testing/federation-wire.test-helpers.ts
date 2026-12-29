@@ -6,13 +6,10 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { makeInMemoryVault } from "../../../../test/helpers/in-memory-vault.ts";
 import { rmDirWithRetry } from "../../../../test/helpers/rm-dir-with-retry.ts";
 import type { QuorumRule } from "../../../config/nimbus-toml.ts";
-import { delegatedApprovalBroker } from "../../../engine/delegated-approval-broker.ts";
 import type { ExecutorDelegationDep } from "../../../engine/executor.ts";
-import { quorumCoordinator } from "../../../engine/quorum/quorum-singleton.ts";
-import { federationConsent } from "../../../federation/consent-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../../federation/federation-identity.ts";
 import { buildFederationRuntime } from "../../../federation/federation-runtime.ts";
-import { preflightConsent } from "../../../federation/preflight-consent-broker.ts";
+import { resetTeamRequests } from "../../../federation/testing/team-requests.test-helpers.ts";
 import type { buildIdentityBoot } from "../../../identity/identity-boot.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../../index/migrations/runner.ts";
@@ -151,10 +148,7 @@ export async function openFederationWire(): Promise<FederationWire> {
       ).map((r) => r.action_type),
     close: async () => {
       for (const s of stops.splice(0).reverse()) s();
-      federationConsent.setBroadcast(() => {});
-      preflightConsent.setBroadcast(() => {});
-      delegatedApprovalBroker.setBroadcast(() => {});
-      quorumCoordinator.setBroadcast(() => {});
+      resetTeamRequests();
       await new Promise((r) => setTimeout(r, 20));
       processEnvSet("NIMBUS_LAN_PORT", savedPort);
       db.close();

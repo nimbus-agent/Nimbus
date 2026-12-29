@@ -5,11 +5,7 @@ import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeInMemoryVault } from "../../../test/helpers/in-memory-vault.ts";
 import { rmDirWithRetry } from "../../../test/helpers/rm-dir-with-retry.ts";
-import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
-import { quorumCoordinator } from "../../engine/quorum/quorum-singleton.ts";
-import { federationConsent } from "../../federation/consent-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../federation/federation-identity.ts";
-import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
@@ -22,26 +18,10 @@ import { insertShareRecord } from "../../share/share-store.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { processEnvGet, processEnvSet } from "../env-access.ts";
 import { createLinuxPaths } from "../paths.ts";
-import {
-  asBroadcastParams,
-  bindFederationBroadcasts,
-  bootFederationIntoIpcOpts,
-  teamListErrorMessage,
-} from "./federation-boot.ts";
+import { bootFederationIntoIpcOpts, teamListErrorMessage } from "./federation-boot.ts";
 
 type IpcOpts = Parameters<typeof createIpcServer>[0];
 type BootOpts = Parameters<typeof bootFederationIntoIpcOpts>[0];
-
-describe("asBroadcastParams", () => {
-  test("an object is passed through as the same reference", () => {
-    const o = { a: 1 };
-    expect(asBroadcastParams(o)).toBe(o);
-  });
-
-  test("anything that is not an object becomes an empty record", () => {
-    for (const v of [null, undefined, "s", 7, true]) expect(asBroadcastParams(v)).toEqual({});
-  });
-});
 
 describe("teamListErrorMessage", () => {
   const req = { entry: "shared", service: "snowflake" };
@@ -56,74 +36,6 @@ describe("teamListErrorMessage", () => {
     const m = teamListErrorMessage("no_grant", req);
     expect(m).toContain('team-vault entry "shared" not found or service mismatch');
     expect(m).toContain("nimbus team vault put shared snowflake --secret <key>=<value>");
-  });
-});
-
-describe("bindFederationBroadcasts", () => {
-  afterEach(() => {
-    federationConsent.setBroadcast(() => {});
-    preflightConsent.setBroadcast(() => {});
-    quorumCoordinator.setBroadcast(() => {});
-    delegatedApprovalBroker.setBroadcast(() => {});
-  });
-
-  function recorder() {
-    const sent: Array<{ method: string; params: Record<string, unknown> }> = [];
-    return {
-      sent,
-      ipc: {
-        broadcast: (method: string, params?: Record<string, unknown>) =>
-          sent.push({ method, params: params ?? {} }),
-      },
-    };
-  }
-
-  test("a federation that did not boot binds nothing", () => {
-    const { sent, ipc } = recorder();
-    bindFederationBroadcasts(ipc, undefined);
-    void federationConsent.request(
-      { peerId: "p", namespace: "n", purpose: "x", role: "viewer" },
-      1,
-    );
-    expect(sent).toEqual([]);
-  });
-
-  test("a booted federation reaches the owner through all five request channels", async () => {
-    const { sent, ipc } = recorder();
-    bindFederationBroadcasts(ipc, {} as never);
-
-    const consent = federationConsent.request(
-      { peerId: "p", namespace: "eng", purpose: "q", role: "viewer" },
-      5_000,
-    );
-    const preflight = preflightConsent.request(
-      { peerId: "p", namespace: "eng", ref: "r", purpose: "q" },
-      5_000,
-    );
-    const quorum = quorumCoordinator.collect({ approvers: 1, windowMs: 5_000 });
-    const delegated = delegatedApprovalBroker.request({ prompt: "approve?" }, 5_000);
-
-    expect(sent.map((s) => s.method)).toEqual([
-      "federation.consentRequest",
-      "federation.preflightRequest",
-      "federation.quorumRequest",
-      "federation.approvalRequest",
-    ]);
-    expect(sent[0]?.params).toMatchObject({ namespace: "eng" });
-    expect(sent[3]?.params).toMatchObject({ prompt: "approve?" });
-    // Each request id travels in the broadcast, and answering it settles the request.
-    expect(federationConsent.respond(String(sent[0]?.params["requestId"]), true)).toBe(true);
-    expect(preflightConsent.respond(String(sent[1]?.params["requestId"]), true)).toBe(true);
-    expect(quorumCoordinator.respond(String(sent[2]?.params["requestId"]), "peer:a", true)).toBe(
-      true,
-    );
-    expect(
-      delegatedApprovalBroker.respond(String(sent[3]?.params["requestId"]), "peer:a", true),
-    ).toBe(true);
-    expect(await consent).toBe(true);
-    expect(await preflight).toBe(true);
-    expect((await quorum).outcome).toBe("approved");
-    expect(await delegated).toEqual({ kind: "answered", peerId: "peer:a", approved: true });
   });
 });
 

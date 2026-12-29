@@ -14,6 +14,7 @@ import type { ConsentPrompter } from "../federation/query-gate.ts";
 import { answerFederatedQuery } from "../federation/query-gate.ts";
 import { questionWindowMs, TOOL_RUN_MS, WAY_BACK_MS } from "../federation/question-window.ts";
 import { probeResourceRecency } from "../federation/resource-probe.ts";
+import { shownWords } from "../federation/shown-text.ts";
 import type {
   ExpertiseRequest,
   FederatedQueryRequest,
@@ -75,7 +76,8 @@ function parseFilters(raw: unknown): NamespaceFilter[] {
  *  remembered, so the peer's next query has it. */
 function makePrompter(ctx: FederationRpcContext): ConsentPrompter {
   return async (input) => {
-    const verdict = await federationConsent.requestVerdict(input, ctx.consentTimeoutMs);
+    const question = { ...input, purpose: shownWords(input.purpose) };
+    const verdict = await federationConsent.requestVerdict(question, ctx.consentTimeoutMs);
     return verdict === "no_answer" ? "timeout" : verdict;
   };
 }
@@ -237,8 +239,7 @@ export async function dispatchFederationRpc(
         gone: peerGone(ctx),
       });
     },
-    // The LOCAL owner's approval response for a pending inbound preflight (broker is local-only
-    // state; a remote/unknown requestId simply doesn't match → { matched:false }, harmless).
+    // The LOCAL owner's answer to a waiting preflight. An unknown id matches nothing.
     "federation.preflightRespond": (p) => {
       const rec = asRecord(p);
       const matched = preflightConsent.respond(
@@ -262,10 +263,9 @@ export async function dispatchFederationRpc(
     // injected inside teamVault.runTool (never in this scope); I19 gate enforces RBAC + quorum.
     // SECURITY (I17/R1): `peerId` here is NOT trusted from the request body. The LAN transport
     // (federation-server.ts onMessage) overwrites it with the NaCl-authenticated session id BEFORE
-    // dispatch — `const forced = { ...body, peerId: peer.peerId }`. The same forcing protects
-    // federation.query. These handlers (invoke RBAC subject; *Respond quorum/delegate identity)
-    // are therefore spoof-proof over the wire. They MUST only be reached via a transport that forces
-    // peerId; never dispatch them with a caller-supplied peerId (see Task 17 local-path note).
+    // dispatch — `const forced = { ...body, peerId: peer.peerId }`, as for federation.query. No
+    // program on this computer reaches either (`callers.ts`), so nobody runs a tool in the name of a
+    // colleague: that name decides which tools they may run (RBAC) and whose question the votes see.
     "federation.invoke": async (p) => {
       const rec = asRecord(p);
       if (ctx.teamVault === undefined) {
@@ -278,14 +278,9 @@ export async function dispatchFederationRpc(
           store: new TeamVaultStore(ctx.db),
           quorumFor: tv.quorumFor,
           // The votes end with the rule's window, or earlier when the peer waits less or hangs up.
-          runQuorum: (rule) =>
-            quorumCoordinator.collect({
-              approvers: rule.approvers,
-              windowMs: questionWindowMs(
-                rule.windowSeconds * 1000,
-                rec["waitMs"],
-                TOOL_RUN_MS + WAY_BACK_MS,
-              ),
+          runQuorum: (vote, windowSeconds) =>
+            quorumCoordinator.collect(vote, {
+              ms: questionWindowMs(windowSeconds * 1000, rec["waitMs"], TOOL_RUN_MS + WAY_BACK_MS),
               gone: peerGone(ctx),
             }),
           runTool: tv.runTool,
@@ -333,12 +328,9 @@ export async function dispatchFederationRpc(
       if (typeof rec["approved"] !== "boolean") {
         throw new FederationRpcError(-32602, "ERR_INVALID_PARAMS: approved must be a boolean");
       }
-      const matched = delegatedApprovalBroker.respond(
-        requireString(rec, "requestId"),
-        answererOf(rec, ctx.caller),
-        rec["approved"],
-      );
-      return { ok: true, matched };
+      const requestId = requireString(rec, "requestId");
+      answererOf(rec, ctx.caller); // refuses an answer in another name
+      return { ok: true, matched: delegatedApprovalBroker.respond(requestId, rec["approved"]) };
     },
     // Delegate-side: a colleague asks the person here to decide for them (I20).
     "federation.requestApproval": async (p) => decideForPeer(ctx, asRecord(p)),

@@ -5,6 +5,7 @@ export type TeamVaultDecision =
   | "answered"
   | "no_grant"
   | "identity_invalid"
+  | "inputs_too_long"
   | "quorum_failed"
   | "quorum_denied"
   | "write_forbidden"

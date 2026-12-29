@@ -2,9 +2,7 @@
 import { workflowRunLock } from "../../../automation/workflow-run-lock.ts";
 import { cuActionConsent, cuEnvelopeConsent } from "../../../computer-use/cu-consent-broker.ts";
 import { execConsent } from "../../../exec/exec-consent-broker.ts";
-import { federationConsent } from "../../../federation/consent-broker.ts";
-import { preflightConsent } from "../../../federation/preflight-consent-broker.ts";
-import { scheduleConsent } from "../../../federation/schedule-consent-broker.ts";
+import { TEAM_REQUEST_BROKERS } from "../../../federation/team-requests.ts";
 import { isRootLoaded } from "../../../index/loaded-roots.ts";
 import { shareConsent } from "../../../share/share-consent-broker.ts";
 import { toolgenConsent, toolgenSaveConsent } from "../../../toolgen/toolgen-consent-broker.ts";
@@ -18,12 +16,10 @@ const APPROVAL_BROKERS: readonly { pendingIds(): readonly string[] }[] = [
   cuActionConsent,
   cuEnvelopeConsent,
   execConsent,
-  federationConsent,
-  preflightConsent,
-  scheduleConsent,
   shareConsent,
   toolgenConsent,
   toolgenSaveConsent,
+  ...TEAM_REQUEST_BROKERS,
 ];
 
 export function tryDispatchRestartCheckRpc(

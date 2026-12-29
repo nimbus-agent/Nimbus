@@ -32,8 +32,8 @@ import type { TribalBoot } from "../../tribal/tribal-boot.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { processEnvGet } from "../env-access.ts";
 import type { PlatformPaths } from "../paths.ts";
-import type { IpcBroadcaster } from "./federation-boot.ts";
 import type { HttpSidecarOpts } from "./http-sidecar.ts";
+import { type KindNotifier, ownerPromptSend } from "./owner-prompt-send.ts";
 import { CHATOPS_LOCAL_CONSENT_TIMEOUT_MS } from "./policy-identity-boot.ts";
 import type { createSchedulerWithMesh } from "./scheduler-mesh.ts";
 
@@ -270,25 +270,27 @@ export function bootChatopsAgentInvoker(deps: {
   );
 }
 
-/** ChatOps' local-owner consent leg, bound once the IPC broadcast exists; then the bot starts. */
+/** ChatOps' local-owner consent leg, bound once the IPC server exists; then the bot starts. */
 export function bindChatopsLocalConsent(
-  ipc: IpcBroadcaster,
+  ipc: KindNotifier,
   chatopsBoot: ChatopsBoot | undefined,
   syncLogger: Logger,
 ): void {
   if (chatopsBoot === undefined) return;
   // I20 fallback leg: when the chat-routed approval is not honored (timeout / non-owner /
   // identity-invalid click), the executor falls back to the LOCAL owner — surfaced through the
-  // same delegated-approval broker the CLI/UI answer (`nimbus team approve`). Re-bound here so
-  // the fallback works even when chatops is enabled without federation. No subscriber /
+  // same delegated-approval broker that shows a colleague's request (`nimbus team listen`). Bound
+  // here too so the fallback works even when chatops is enabled without federation. Nobody connected /
   // timeout → false → the gate records a fail-closed rejection.
-  delegatedApprovalBroker.setBroadcast((requestId, prompt) =>
-    ipc.broadcast("federation.approvalRequest", { requestId, prompt }),
-  );
+  delegatedApprovalBroker.setBroadcast(ownerPromptSend(ipc));
   chatopsBoot.bindLocalConsent(async (prompt) => {
-    const r = await delegatedApprovalBroker.request({ prompt }, CHATOPS_LOCAL_CONSENT_TIMEOUT_MS);
+    const question = { source: "chat", prompt } as const;
+    const approved = await delegatedApprovalBroker.request(
+      question,
+      CHATOPS_LOCAL_CONSENT_TIMEOUT_MS,
+    );
     // SA1: a ChatOps-triggered request answered through the broker is recorded as `remote`.
-    return { approved: r.kind === "answered" ? r.approved : false, answerSource: "remote" };
+    return { approved, answerSource: "remote" };
   });
   // Headless gateway: the bot comes up with the gateway. A failed transport start (e.g. bot
   // tokens not yet provisioned) is logged and retryable via `nimbus chatops start`.
