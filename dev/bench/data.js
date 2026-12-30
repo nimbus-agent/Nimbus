@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798616144828,
+  "lastUpdate": 1798617507402,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a0372ac98644224c509fc0a78740207ab9945652",
-          "message": "feat: AWS cost from a FOCUS Data Export in S3, one source per provider (Phase 7, slice 11a) (#2204)\n\nPhase 7, the Cost Pack, slice 11a: AWS cost lines from a FOCUS 1.0 CSV\nData Export the owner creates in S3. The Cost Explorer fallback is slice\n11b (stacked on this one).\n\n## What changes\n\n- **`[cost.aws]`**: `export = \"s3://bucket/prefix\"` (bucket per S3\nnaming rules, prefix validated) and `cost_explorer` (parsed only; read\nby 11b). Nothing is fetched until `export` is set.\n- **`aws_billing`**: a companion sync of `aws` on the shared `aws.*`\ncredentials, run daily, through the AWS CLI and the existing I1 scoped\nenv. It lists the prefix (`aws s3api list-objects-v2`, paged, capped),\ntakes each billing period's newest `*Manifest.json`, downloads the files\nits `dataFiles` name, decodes gzip, and parses them with\n`parseFocusCsv`.\n- **`awsCliDownload`** (`connectors/_lib/aws-cli.ts`): `aws s3 cp <url>\n<tmpfile>`, bytes read from the temp file (never through UTF-8 stdout),\nremoved in `finally`.\n- **`finops/focus-file-text.ts`**: gunzips by `.gz` name or `1F 8B`\nmagic, strict UTF-8.\n- **One writer per (billing account, period)**: lines are re-sourced to\n`aws_billing`, grouped by `BillingAccountId`, and each group is written\nonce through `replaceCostLinesForMonth`. Only the days the export covers\nare replaced; the stored lines of other days are supplied again\nunchanged, as a FOCUS file import replaces only its days. An account the\nexport no longer lists keeps its lines.\n- **C4 overlap rule** in `chooseSources`: when a `*_billing` cloud sync\nand a `focus` import both cover a provider and `[cost] authoritative` is\nunset, the sync wins and `focus` is listed as set aside (`cloud sync\nactive for this provider (set [cost] authoritative to choose)`).\n- **Configured but idle**: configured whenever AWS credentials exist; no\nexport and no `cost_explorer` shows `AWS cost is not configured: set\n[cost.aws] export, or cost_explorer = true`.\n- `scheduler-mesh.ts` was at 498 lines; the FinOps option readers moved\nto `platform/assemble/finops-options.ts` (no behaviour change).\n\n## Owner rulings applied\n\nD3 (export is the main path), D7 (Cost Explorer is opt-in and not read\nhere), C4, spec section 8 (gzip, configured-but-idle, billing account =\nFOCUS `BillingAccountId`), Antigravity fix 4 (binary download via a temp\nfile).\n\n## Stated bounds\n\n- The S3 layout and manifest fields follow AWS's documentation only\n(https://docs.aws.amazon.com/cur/latest/userguide/dataexports-export-delivery.html\nand\nhttps://docs.aws.amazon.com/cur/latest/userguide/dataexports-manifest.html);\nno live bucket was read.\n- CSV only; a Parquet export is a stated gap. The prefix must hold one\nexport (two are a gap).\n- A period with any unreadable file, unreadable row, empty result,\nheader mismatch, file outside the bucket/prefix, or row outside the\nperiod is a `month_gap` and writes nothing.\n- Caps: 200 files and 512 MiB per period, 256 MiB per file, 1 GiB\ndecoded per file, 100,000 listed keys.\n- A day removed from a re-delivered export is not cleared (only the days\na delivery covers are replaced), and the previous month is re-read only\nuntil the 5th.\n- C4 is per day: on days the sync covers, the file import of that\nprovider and day is set aside; days only the file covers keep its lines.\n- A late credit dated before its billing period is written under that\nperiod; a row dated after today makes the month a gap.\n- The S3 storage cost is the owner's; history starts when the export\nstarts.\n\n## Verification\n\n- `bun run preflight:fast` passes; `bunx tsc --noEmit -p\npackages/gateway` and `bun run typecheck:tests` are clean.\n- New suites: config, focus-file-text, aws-cli download, the sync (14\ncases: two-file gzip, newer manifest replaces only its days, unreadable\nfile, bad rows, empty chunks, Parquet, outside-prefix manifest, header\nmismatch, paging and non-advancing token, two exports, re-sync, config\nstates) and an acceptance test with the C4 set-aside and the\nauthoritative override. The finops, config, catalog, sync, connector and\nplatform suites pass; the only failures here also fail on clean `main`\n(I15 \"grants a clean one\", `mesh-user-mcp-write-grant`, ps1 installer\ntests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T10:54:54Z",
-          "tree_id": "9aee97b7277b5a8c5e394e2b5878aec9ff13939a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a0372ac98644224c509fc0a78740207ab9945652"
-        },
-        "date": 1795863900640,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 252.86961035000039,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 252.5581556999983,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 289.41935724999786,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "088be3f92d740af81698accb88bee79dab30ac6d",
+          "message": "fix(audit): check the entries after an old db repair too (#2891)\n\n**What changes for a user.** `nimbus audit verify` goes on behind an entry that an old `nimbus db repair` left without its checksum, and says in plain words what it is. Until now the check stopped there for good, so a later change to the log would have gone unnoticed.\n\n**Why.** Up to 12.27.0 a repair wrote its own audit entry without its hashes (#2860 fixed the writer). The entries after it form a new, sound chain, because the writer starts again from the first hash there.\n\n**How.** `verifyAuditChain` records a `db.repair` row with BOTH hashes missing in `gaps`, starts a new chain behind it as the writer did, and goes on. `audit replay`, `prove --by-proposer` and the desktop app's Audit page say the same.\n\n**Stated bounds.**\n- Such a log keeps failing the check (exit code 1): nothing can prove that no entry is missing at that place. The owner agreed to this.\n- One hash missing, empty hashes or another type of entry is a plain break, as before.\n- No entry is changed.\n\n**Who must act.** Nobody.\n\n**Tested.** One, several and neighbouring gaps, first and last row, both sides of a page, before the federation column, a changed and a removed entry behind the gap, repeated checks, replay, proof, CLI and desktop texts. Fast preflight, the test type check and the gateway, CLI and script suites pass. Read-only on a real log: 235 of 236 rows verified, the one gap named.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T09:43:07+02:00",
+          "tree_id": "7dbaca99584b0a6da40a61e0f17315fd48eb9e42",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/088be3f92d740af81698accb88bee79dab30ac6d"
+        },
+        "date": 1798617500555,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 235.33044304999785,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 241.23404270000063,
             "unit": "ms"
           }
         ]
