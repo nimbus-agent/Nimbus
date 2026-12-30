@@ -101,7 +101,7 @@ async function postmortem(
       "ERR_INCIDENT_FORBIDDEN_CLIENT: synthesizing a postmortem needs the terminal or desktop",
     );
   }
-  const recordId = recordIdFor(ctx.db, m, p);
+  const recordId = recordIdFor(ctx.db, m, p, caller.kind);
   const templateText = stringParam(m, p, "template", TEMPLATE_PARAM_MAX);
   try {
     const template: PostmortemTemplate | null =
@@ -166,7 +166,7 @@ async function postmortemPush(
 ): Promise<unknown> {
   const m = "incident.postmortemPush";
   const p = requireKeys(m, raw, ["id", "target", "parent", "space", "title", "markdown"]);
-  const recordId = recordIdFor(ctx.db, m, p);
+  const recordId = recordIdFor(ctx.db, m, p, caller.kind);
   const target = targetOf(m, p);
   const title = stringParam(m, p, "title", 1_000);
   const markdown = stringParam(m, p, "markdown", MARKDOWN_PARAM_MAX);

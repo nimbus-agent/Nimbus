@@ -161,11 +161,11 @@ describe("the service", () => {
 
 describe("closed", () => {
   test.each([
-    ["archived", "closed: archived in GuardDuty"],
-    ["gone", "closed: no longer in GuardDuty, which deletes a finding after 90 days"],
+    ["archived", "closed (archived in GuardDuty)"],
+    ["gone", "closed (no longer in GuardDuty, which deletes a finding after 90 days)"],
     [
       "not_watched",
-      "closed: no longer watched by Nimbus, because its Region or its detector is not read any more",
+      "closed (no longer watched by Nimbus: its Region or its detector is not read any more)",
     ],
   ])("%s closes it, and the text says which way", (state, words) => {
     putThreat(db, 1, NOW);
@@ -180,7 +180,7 @@ describe("closed", () => {
     const { markdown } = stored(1);
     expect(markdown).toContain(`- Status: ${words}`);
     expect(markdown).toContain("- Closed: 2026-12-30 10:00 UTC, when Nimbus noticed");
-    expect(markdown).toContain("None of this means that the attack is over.");
+    expect(markdown).toContain("Closed does not mean that the attack is over.");
   });
 
   test("and it opens again", () => {

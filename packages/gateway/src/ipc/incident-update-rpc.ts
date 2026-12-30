@@ -86,10 +86,10 @@ function versionOf(m: string, p: Record<string, unknown>): number | undefined {
   return v;
 }
 
-function update(ctx: IncidentUpdateRpcCtx, raw: unknown): unknown {
+function update(ctx: IncidentUpdateRpcCtx, raw: unknown, caller: UpdateCaller): unknown {
   const m = "incident.update";
   const p = requireKeys(m, raw, ["id", "audience", "version"]);
-  const recordId = recordIdFor(ctx.db, m, p);
+  const recordId = recordIdFor(ctx.db, m, p, caller.kind);
   const audience = audienceOf(m, p);
   const version = versionOf(m, p);
   try {
@@ -143,7 +143,7 @@ async function updateSend(
 ): Promise<unknown> {
   const m = "incident.updateSend";
   const p = requireKeys(m, raw, ["id", "platform", "channel", "teamId", "channelId", "text"]);
-  const recordId = recordIdFor(ctx.db, m, p);
+  const recordId = recordIdFor(ctx.db, m, p, caller.kind);
   const dest = destinationOf(m, p);
   const text = stringParam(m, p, "text", UPDATE_TEXT_MAX + 1);
   if (text === undefined)
@@ -194,7 +194,7 @@ export async function dispatchIncidentUpdateRpc(
   return dispatchByMethod<IncidentUpdateRpcCtx, unknown>(method, params, ctx, {
     "incident.update": (raw) => {
       requireOwnerReadKind(caller.kind);
-      return update(ctx, raw);
+      return update(ctx, raw, caller);
     },
     "incident.updateSend": (raw) => {
       requireOwnerKind(caller.kind);

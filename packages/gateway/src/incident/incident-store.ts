@@ -184,20 +184,22 @@ export function upsertIncidentRecord(db: Database, input: UpsertInput): UpsertRe
 }
 
 /** The versions carry no source of their own. */
-const OF_AN_OUTAGE = `record_id IN (SELECT id FROM ${OUTAGE_RECORDS})`;
+const ofRecords = (rows: string): string => `record_id IN (SELECT id FROM ${rows})`;
 
-// The readers from here on do not know the record of a security threat: `owner-records.ts` does.
+// The readers from here on do not know the record of a security threat. Only `owner-records.ts` hands them other rows.
 
-export function getByTriggerItem(db: Database, triggerItemId: string): RecordRow | null {
+export function getByTriggerItem(
+  db: Database,
+  triggerItemId: string,
+  rows = OUTAGE_RECORDS,
+): RecordRow | null {
   return db
-    .query(`SELECT ${RECORD_COLUMNS} FROM ${OUTAGE_RECORDS} WHERE trigger_item_id = ?`)
+    .query(`SELECT ${RECORD_COLUMNS} FROM ${rows} WHERE trigger_item_id = ?`)
     .get(triggerItemId) as RecordRow | null;
 }
 
-export function getById(db: Database, id: string): RecordRow | null {
-  return db
-    .query(`SELECT ${RECORD_COLUMNS} FROM ${OUTAGE_RECORDS} WHERE id = ?`)
-    .get(id) as RecordRow | null;
+export function getById(db: Database, id: string, rows = OUTAGE_RECORDS): RecordRow | null {
+  return db.query(`SELECT ${RECORD_COLUMNS} FROM ${rows} WHERE id = ?`).get(id) as RecordRow | null;
 }
 
 export type ListFilter = {
@@ -209,7 +211,7 @@ export type ListFilter = {
 };
 
 /** Newest first by open time, then id; a record with no open time sorts last (SQLite orders NULL smallest). */
-export function listRecords(db: Database, f: ListFilter): RecordRow[] {
+export function listRecords(db: Database, f: ListFilter, rows = OUTAGE_RECORDS): RecordRow[] {
   const where: string[] = [];
   const params: (string | number)[] = [];
   if (f.open === true) {
@@ -226,16 +228,16 @@ export function listRecords(db: Database, f: ListFilter): RecordRow[] {
   const clause = where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`;
   return db
     .query(
-      `SELECT ${RECORD_COLUMNS} FROM ${OUTAGE_RECORDS} ${clause} ORDER BY opened_at_ms DESC, id ASC LIMIT ?`,
+      `SELECT ${RECORD_COLUMNS} FROM ${rows} ${clause} ORDER BY opened_at_ms DESC, id ASC LIMIT ?`,
     )
     .all(...params, f.limit) as RecordRow[];
 }
 
-export function versionsOf(db: Database, recordId: string): VersionRow[] {
+export function versionsOf(db: Database, recordId: string, rows = OUTAGE_RECORDS): VersionRow[] {
   return db
     .query(
       `SELECT version, assembled_at_ms, record_sha256 FROM incident_record_version
-        WHERE record_id = ? AND ${OF_AN_OUTAGE} ORDER BY version ASC`,
+        WHERE record_id = ? AND ${ofRecords(rows)} ORDER BY version ASC`,
     )
     .all(recordId) as VersionRow[];
 }
@@ -244,7 +246,7 @@ export function versionsOf(db: Database, recordId: string): VersionRow[] {
 export function versionJson(db: Database, recordId: string, version: number): string | null {
   const row = db
     .query(
-      `SELECT record_json FROM incident_record_version WHERE record_id = ? AND version = ? AND ${OF_AN_OUTAGE}`,
+      `SELECT record_json FROM incident_record_version WHERE record_id = ? AND version = ? AND ${ofRecords(OUTAGE_RECORDS)}`,
     )
     .get(recordId, version) as { record_json: string } | null;
   return row === null ? null : row.record_json;

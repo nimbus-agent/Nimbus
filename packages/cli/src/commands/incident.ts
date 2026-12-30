@@ -63,6 +63,8 @@ type GetReply = {
     /** IC4: where this record stands in the live cascade (a rendered block), absent on an older gateway. */
     cascade?: { status: "ok"; markdown: string } | { status: "unavailable" } | null;
     /** Open findings in the service's repositories now; absent on an older gateway, `null` when it does not apply. */
+    /** What belongs to a security threat, as a rendered block; only such a record has it. */
+    related?: { markdown: string } | null;
     openRisk?: { status: "ok"; critical: number; high: number } | { status: "unavailable" } | null;
   } | null;
   reason?: "no_item" | "not_assembled";
@@ -257,9 +259,10 @@ function printRecord(
   } else if (got.cascade?.status === "unavailable") {
     cascade = "\nThe other open records could not be ranked this time.\n";
   }
+  const related = got.related ? `\n${cleanMarkdown(got.related.markdown).trimEnd()}\n` : "";
   const risk = openRiskLine(got);
   sink.out(
-    `${cleanMarkdown(got.markdown).trimEnd()}\n${cascade}${risk}\n${note}${recordFooter(got.summary, nowMs)}\n`,
+    `${cleanMarkdown(got.markdown).trimEnd()}\n${related}${cascade}${risk}\n${note}${recordFooter(got.summary, nowMs)}\n`,
   );
 }
 

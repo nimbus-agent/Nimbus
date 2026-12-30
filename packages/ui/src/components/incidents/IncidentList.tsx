@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { IncidentSummary } from "../../ipc/types";
 import { formatAge } from "../oncall/format";
-import { safeText } from "./safe";
+import { isThreat, safeText } from "./safe";
 
 export function IncidentList(props: {
   readonly records: readonly IncidentSummary[];
@@ -24,6 +24,7 @@ export function IncidentList(props: {
           >
             <div className="text-[var(--color-fg)] truncate">{safeText(r.title, 160)}</div>
             <div className="flex gap-2 text-[var(--color-fg-muted)]">
+              {isThreat(r) && <span>threat</span>}
               {r.service !== null && <span>{safeText(r.service, 60)}</span>}
               {r.severity !== null && <span>{safeText(r.severity, 20)}</span>}
               <span

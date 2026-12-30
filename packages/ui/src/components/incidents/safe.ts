@@ -21,3 +21,8 @@ export function stamp(atMs: number): string {
     ? `${new Date(atMs).toISOString().slice(0, 19)}Z`
     : "unknown time";
 }
+
+/** The record of a security threat (Phase 12): it has no timeline and no proposals. */
+export function isThreat(record: { readonly triggerService: string }): boolean {
+  return record.triggerService === "guardduty";
+}

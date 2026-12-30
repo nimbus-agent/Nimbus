@@ -99,6 +99,43 @@ describe("Incidents page", () => {
     expect(container.querySelector("a")).toBeNull();
   });
 
+  it("a security threat shows its text and what belongs to it, and asks for no timeline or proposals", () => {
+    const threat = {
+      ...summary("r1", "Leaked key used"),
+      triggerService: "guardduty",
+      triggerItemId: "guardduty:1",
+    };
+    h.answers.set("incident.list", {
+      data: { status: "ok", records: [threat, summary("r2", "DB down")], sources: [], groups: [] },
+      error: null,
+    });
+    const record = {
+      summary: threat,
+      markdown: "Run nimbus incident security r1",
+      versions: [{ version: 1, assembledAtMs: 1, sha256: "a" }],
+      triggerStillIndexed: true,
+      cascade: null,
+      related: { relation: "parts", threats: [], more: 0, markdown: `Findings ${HOSTILE}` },
+    };
+    h.answers.set("incident.get", { data: { record }, error: null });
+    const { container, unmount } = renderPage("/incidents?id=r1");
+    const list = screen.getByRole("list", { name: "Incidents" });
+    expect(within(list).getAllByText("threat")).toHaveLength(1);
+    const article = screen.getByRole("article", { name: "Incident" });
+    expect(article).toHaveTextContent("nimbus incident security r1");
+    const related = within(article).getByRole("region", { name: "Related findings" });
+    expect(related).toHaveTextContent("<img src=x onerror=alert(1)>");
+    expect(container.querySelector("img")).toBeNull();
+    const asked = h.calls.map((c) => c.method);
+    expect(asked).not.toContain("incident.timeline");
+    expect(asked).not.toContain("incident.proposals");
+    unmount();
+    // One that stands alone.
+    h.answers.set("incident.get", { data: { record: { ...record, related: null } }, error: null });
+    renderPage("/incidents?id=r1");
+    expect(screen.queryByRole("region", { name: "Related findings" })).toBeNull();
+  });
+
   it("selecting a row asks incident.get, incident.timeline and incident.proposals for that id, and nothing else", async () => {
     h.answers.set("incident.list", {
       data: {

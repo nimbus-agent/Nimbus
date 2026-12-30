@@ -44,6 +44,13 @@ describe("parseIncidentArgs", () => {
     });
   });
 
+  test("the records of security threats are a source of their own", () => {
+    expect(parseIncidentArgs(["list", "--source", "guardduty"])).toMatchObject({
+      source: "guardduty",
+    });
+    expect(INCIDENT_USAGE).toContain("guardduty:");
+  });
+
   test("show --own asks for a record of its own", () => {
     expect(parseIncidentArgs(["show", "--own", "prometheus:a", "--json"])).toEqual({
       verb: "show",
@@ -261,6 +268,16 @@ describe("incident show", () => {
     const text = h.out.join("");
     if (wanted === "") expect(text).not.toContain("Open findings");
     else expect(text).toContain(wanted);
+  });
+
+  test("the record of a threat, with what belongs to it below the text", async () => {
+    const related = { markdown: "## Findings of this attack sequence\n- one\u001b[31m" };
+    const record = { ...got.record, cascade: null, openRisk: null, related };
+    const h = harness({ "incident.get": { record } });
+    await runIncidentWith(h.ipc, { verb: "show", json: false, id: "guardduty:1" }, h.sink, T);
+    const text = h.out.join("");
+    expect(text).toContain("\n\n## Findings of this attack sequence\n- one");
+    expect(text).not.toContain("\u001b");
   });
 
   test("an unassembled trigger item is assembled on demand, then shown, and says so", async () => {

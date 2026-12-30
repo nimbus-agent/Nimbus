@@ -77,7 +77,7 @@ describe("a reference to an alert that joined another record", () => {
       record: { id: recordId },
     });
     // The post-mortem, the updates and the proposals ask these two.
-    expect(recordIdFor(w.db, "incident.postmortem", { id: a })).toBe(recordId);
+    expect(recordIdFor(w.db, "incident.postmortem", { id: a }, "cli")).toBe(recordId);
     expect(requireRecord(w.db, a).recordId).toBe(recordId);
   });
 

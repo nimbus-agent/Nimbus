@@ -31,7 +31,8 @@ export const INCIDENT_USAGE =
   "       nimbus incident postmortem <id> [--out <file>] [--template <file>] [--synthesize] | --push notion|confluence ...\n" +
   "       nimbus incident update <id> [--audience stakeholders|engineers] [--version <n>] [--out <file>] [--force] [--synthesize] [--json] | --send slack:<c>|teams:<t>/<c> [--from <file>] | --queued\n" +
   `${RUNBOOK_USAGE_LINE}\n` +
-  "  <id> is a record id (inc_...), a trigger item id (pagerduty:...), or the provider's own id.";
+  "  <id> is a record id (inc_...), a trigger item id (pagerduty:...), or the provider's own id.\n" +
+  "  A security threat (guardduty:...) has list, show and security; the other commands are about outages.";
 
 export const SOURCES = [
   "pagerduty",
@@ -43,6 +44,7 @@ export const SOURCES = [
   "grafana",
   "datadog",
   "cloudwatch",
+  "guardduty",
 ] as const;
 
 export type IncidentArgs =
@@ -327,7 +329,7 @@ export function listLine(r: SummaryLike): string {
     r.id,
     opened,
     r.status.padEnd(7),
-    (r.severity === null ? "-" : clean(r.severity)).padEnd(6),
+    (r.severity === null ? "-" : clean(r.severity)).padEnd(8),
     clean(r.triggerService).padEnd(10),
     r.service === null ? "(unbound)" : clean(r.service),
     `v${String(r.version)}`,

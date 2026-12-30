@@ -26,8 +26,7 @@ const OWNER_DOORS: ReadonlySet<string> = new Set(
   [
     "incident/threat-related.ts",
     "ipc/incident-rpc/list.ts",
-    "ipc/incident-rpc/record.ts",
-    "ipc/incident-rpc-params.ts",
+    "ipc/incident-rpc/threat.ts",
     "agents/_lib/security-incident-ref.ts",
     "agents/_lib/security-incident-queries.ts",
   ].map((f) => G + f),
