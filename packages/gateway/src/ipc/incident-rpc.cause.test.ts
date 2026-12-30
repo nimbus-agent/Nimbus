@@ -204,3 +204,25 @@ describe("the draft's answer", () => {
     expect(await draft()).toMatchObject({ candidates: null, mark: null });
   });
 });
+
+describe("incident.causes", () => {
+  const ask = async (params: unknown): Promise<unknown> => {
+    const out = await dispatchIncidentRpc("incident.causes", params, ctx(), { kind: "cli" });
+    return out.kind === "miss" ? "miss" : out.value;
+  };
+
+  test("answers with the marks of the period", async () => {
+    await set({ deploymentId: last });
+    const one = { closed: 1, byTruth: { marked: { known: 1, was: { last: 1 } } } };
+    expect(await ask({})).toMatchObject(one);
+    expect(await ask({ sinceDays: 1 })).toMatchObject(one);
+  });
+
+  test("takes a number of days and nothing else", async () => {
+    for (const sinceDays of [0, 3_651, 1.5, "7"]) {
+      const e = await rpcError(ask({ sinceDays }));
+      expect(e.message).toBe("incident.causes: sinceDays must be an integer 1..3650");
+    }
+    expect((await rpcError(ask({ since: 7 }))).message).toContain('unknown parameter "since"');
+  });
+});

@@ -1,13 +1,15 @@
-/** `incident.debt` and `incident.findings`: the two bounded reads over more than one record. */
+/** `incident.debt`, `incident.findings` and `incident.causes`: the bounded reads over more than one record. */
 
 import { scanDebt } from "../../debt/debt-scan.ts";
 import { DEBT_DEFAULTS } from "../../debt/debt-types.ts";
 import { readGitHistory } from "../../debt/git-history.ts";
+import { readCauseReport } from "../../incident/cause-report-read.ts";
 import { listFindings } from "../../incident/finding-store.ts";
 import {
   INCIDENT_LIST_MAX,
   type IncidentRpcCtx,
   IncidentRpcError,
+  readServiceConfigs,
   requireKeys,
 } from "./context.ts";
 
@@ -86,4 +88,17 @@ export function findings(ctx: IncidentRpcCtx, raw: unknown): unknown {
       clearedAtMs: r.cleared_at_ms,
     })),
   };
+}
+
+const CAUSES_DEFAULT_DAYS = 365;
+
+/** `incident.causes`: how often the listed order was right, over the closed incidents of a period. Read only. */
+export async function causes(ctx: IncidentRpcCtx, raw: unknown): Promise<unknown> {
+  const m = "incident.causes";
+  const p = requireKeys(m, raw, ["sinceDays"]);
+  return readCauseReport(ctx.db, {
+    sinceDays: boundedInt(m, p, "sinceDays", CAUSES_DEFAULT_DAYS, 3650),
+    nowMs: (ctx.now ?? Date.now)(),
+    configs: readServiceConfigs(ctx),
+  });
 }

@@ -47,6 +47,7 @@ function sink(): {
 function memFs(files: Record<string, string> = {}): UpdateFs & { files: Record<string, string> } {
   return {
     files,
+    exists: (path) => path in files,
     readText(path) {
       const v = files[path];
       if (v === undefined) throw new Error("ENOENT");

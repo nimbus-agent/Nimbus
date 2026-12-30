@@ -22,7 +22,7 @@ import {
 } from "./incident-rpc/context.ts";
 import { list } from "./incident-rpc/list.ts";
 import { assemble, get, investigate, timeline } from "./incident-rpc/record.ts";
-import { debt, findings } from "./incident-rpc/scans.ts";
+import { causes, debt, findings } from "./incident-rpc/scans.ts";
 import { refuseThreat } from "./incident-rpc/threat.ts";
 import { undoOrLatest } from "./incident-undo.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -77,6 +77,7 @@ export function requireOwnerReadKind(kind: ClientKind): void {
  *   incident.proposals { id, revive?, store? }         -> { recordId, version, advisory, proposals, unavailable, derived? }
  *   incident.remediate { id, proposalId }              -> { proposalId, actionId, status, reason?, nonHuman, undoable }  (IC5a)
  *   incident.dryRun { id, proposalId }                 -> { proposalId, toolId, before, prediction, label }  (Phase 17 dry run)
+ *   incident.causes { sinceDays? }                     -> CauseReport   (how often the listed order was right; counts only)
  *   incident.causeSet { id, version, cause }           -> { recordId, mark }   (the owner's own mark; `cause`: { deploymentId }, "none" or "unsure")
  *   incident.undo { actionId? }                        -> { actionId, status, reason?, nonHuman }  (IC5a; no actionId: the latest undoable one, V106)
  *   incident.advisory {}                               -> { advisory }  (IC5a)
@@ -193,6 +194,10 @@ export async function dispatchIncidentRpc(
       const runbook = parseRunbookName("incident.runbookDone", p);
       const step = parseStep("incident.runbookDone", p);
       return await runbookCall(() => runbooksOf(ctx).done({ ref: id, runbook, step }));
+    },
+    "incident.causes": async (raw) => {
+      requireOwnerKind(caller.kind);
+      return causes(ctx, raw);
     },
     "incident.causeSet": (raw) => {
       requireOwnerKind(caller.kind);

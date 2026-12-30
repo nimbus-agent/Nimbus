@@ -192,6 +192,7 @@ describe("owner kinds only (the spec, § 5.3)", () => {
     ["incident.undo", { actionId: "act_0123456789abcdef" }],
     ["incident.advisory", {}],
     ["incident.advisorySet", { on: true }],
+    ["incident.causes", {}],
     ["incident.causeSet", { id: "pagerduty:A", version: 1, cause: "none" }],
     ["incident.runbooks", { id: "pagerduty:A" }],
     ["incident.runbookRun", { id: "pagerduty:A", runbook: "r", step: 1 }],

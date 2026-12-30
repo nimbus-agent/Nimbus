@@ -5,6 +5,7 @@ import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
+import { runCausesCommand } from "./incident-causes.ts";
 import { type DebtReplyLike, formatDebt } from "./incident-debt-format.ts";
 import { type FindingsReplyLike, formatFindings } from "./incident-findings-format.ts";
 import {
@@ -376,6 +377,7 @@ export async function runIncidentCommand(args: string[]): Promise<void> {
   if (args[0] === "security") return runIncidentSecurityCommand(args.slice(1));
   // IC9b: the update draft, send and queue have their own flags and (for the send) approval timeout.
   if (args[0] === "update") return runUpdateCommand(args.slice(1));
+  if (args[0] === "causes") return runCausesCommand(args.slice(1));
   // IC6: the owner's runbooks; a step blocks on the executor's prompt, which only a person answers.
   if (args[0] === "runbook") return runRunbookCommand(args.slice(1));
   const a = parseIncidentArgs(args);
