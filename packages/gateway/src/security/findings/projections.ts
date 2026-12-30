@@ -1,6 +1,7 @@
 /** Per-source projections of indexed scanner items into normalized security findings (Phase 12). */
 
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { positiveIntegerOrNull } from "../../util/json-values.ts";
 import {
   type FindingKind,
   type FindingSeverity,
@@ -338,17 +339,13 @@ const projectTrivy: Projector = (meta) => {
   return { ...code, dedupeKey: codeDedupeKey(code) };
 };
 
-function positiveInt(v: unknown): number | null {
-  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
-}
-
 /**
  * A secret incident. GitGuardian's own validity check is the exploit signal: a secret that is still
  * valid and not revoked. Nothing is fetched for it. The key carries the incident id only, so a secret
  * never merges across sources (spec 5.1); no id means no key, never `gitguardian:null`.
  */
 const projectGitguardian: Projector = (meta) => {
-  const id = positiveInt(raw(meta, "incident_id"));
+  const id = positiveIntegerOrNull(raw(meta, "incident_id"));
   return {
     ...BASE,
     source: "gitguardian",

@@ -2,6 +2,7 @@
 // field and nothing is spread, so a field GitHub adds later stays out of the index by itself. The leaked secret and every
 // free-text comment, in which people paste secrets, are never read (invariant I74, static rule D60). Pure.
 
+import { positiveIntegerOrNull } from "../../util/json-values.ts";
 import { parseIsoMs, pickEnum } from "../_lib/field-helpers.ts";
 import type { MappedRow } from "../mapped-row.ts";
 import { asRecord } from "../unknown-record.ts";
@@ -91,10 +92,6 @@ function time(v: unknown): string | null {
   return parseIsoMs(v) === null ? null : text(v, 40);
 }
 
-function lineOf(v: unknown): number | null {
-  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
-}
-
 /** `v` when it is an https address on the instance itself, without user info. */
 function pageUrl(v: unknown, webOrigin: string): string | null {
   if (typeof v !== "string" || v.length > MAX_LONG) return null;
@@ -155,7 +152,7 @@ function codeFields(alert: Rec): Fields | null {
       tool: text(recordOf(alert["tool"])["name"]),
       rule: id,
       file_path: text(location["path"], MAX_LONG),
-      line: lineOf(location["start_line"]),
+      line: positiveIntegerOrNull(location["start_line"]),
       cve_id: id !== null && CVE.test(id) ? id : null,
     },
   };
@@ -178,7 +175,7 @@ function secretFields(alert: Rec): Fields {
       validity,
       publicly_leaked: typeof leaked === "boolean" ? leaked : null,
       file_path: text(location["path"], MAX_LONG),
-      line: lineOf(location["start_line"]),
+      line: positiveIntegerOrNull(location["start_line"]),
     },
   };
 }
@@ -208,7 +205,7 @@ function closing(list: AlertList, alert: Rec, open: boolean): Rec {
 export function mapAlert(list: AlertList, raw: unknown, ctx: AlertContext): MappedAlert | null {
   const alert = asRecord(raw);
   if (alert === undefined) return null;
-  const number = lineOf(alert["number"]);
+  const number = positiveIntegerOrNull(alert["number"]);
   const state = pickEnum(alert["state"], STATES[list]);
   if (number === null || state === null) return null;
   const open = state === "open";

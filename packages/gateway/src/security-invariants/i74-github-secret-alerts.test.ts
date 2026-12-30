@@ -3,7 +3,7 @@
  * where an answer holds it all the same, or somebody pasted it into a comment, it is in no table, no log and no error.
  * The static half is D60.
  */
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { checkGithubSecretAlerts } from "../../../../scripts/structure-audit/invariants/github-secret-alerts.ts";
 import { read } from "../../test/helpers/security-invariants.ts";
 import {
@@ -62,72 +62,77 @@ function holders(): string[] {
 const said = (): string =>
   JSON.stringify(w.logs, (_key, v: unknown) => (v instanceof Error ? `${v.message}${v.stack}` : v));
 
-test("a value GitHub sends all the same is stored nowhere", async () => {
-  w.github.set(REPO, "secret", [
-    leaky(secretAlert),
-    leaky(secretAlert, { number: 5, state: "resolved", resolution: LEAK }),
-    leaky(secretAlert, { number: 6, state: LEAK }),
-  ]);
-  w.github.set(REPO, "code", [
-    leaky(codeAlert, {
-      most_recent_instance: { message: { text: LEAK }, location: { path: "a.ts", start_line: 1 } },
-    }),
-  ]);
-  w.github.set(REPO, "dependabot", [leaky(dependabotAlert)]);
-  expect((await w.run()).itemsUpserted).toBe(3);
-  w.state.now += 2 * HOUR;
-  await w.run();
-  expect(holders()).toEqual([]);
-  expect(w.state.cursor).not.toContain(LEAK);
-  expect(said()).not.toContain(LEAK);
-});
-
-test.each([
-  ["not JSON", () => new Response(`${LEAK} {`)],
-  ["not a list", () => Response.json({ secret: LEAK })],
-  ["a refusal", () => refusal(404, LEAK)],
-  ["a failure", () => new Response(LEAK, { status: 500 })],
-  [
-    "a broken connection",
-    (): Response => {
-      throw new Error(LEAK);
-    },
-  ],
-])("nor is one in an answer that is %s", async (_name, answer) => {
-  for (const list of ["dependabot", "code", "secret"]) {
-    w.github.answers.set(`acme/api ${list}`, answer);
-  }
-  let failure = "";
-  try {
+describe("I74: a secret GitHub found never reaches Nimbus", () => {
+  test("a value GitHub sends all the same is stored nowhere", async () => {
+    w.github.set(REPO, "secret", [
+      leaky(secretAlert),
+      leaky(secretAlert, { number: 5, state: "resolved", resolution: LEAK }),
+      leaky(secretAlert, { number: 6, state: LEAK }),
+    ]);
+    w.github.set(REPO, "code", [
+      leaky(codeAlert, {
+        most_recent_instance: {
+          message: { text: LEAK },
+          location: { path: "a.ts", start_line: 1 },
+        },
+      }),
+    ]);
+    w.github.set(REPO, "dependabot", [leaky(dependabotAlert)]);
+    expect((await w.run()).itemsUpserted).toBe(3);
+    w.state.now += 2 * HOUR;
     await w.run();
-  } catch (err) {
-    failure = String(err instanceof Error ? `${err.message}${err.stack}` : err);
-  }
-  expect(failure).not.toContain(LEAK);
-  expect(holders()).toEqual([]);
-  expect(said()).not.toContain(LEAK);
-});
+    expect(holders()).toEqual([]);
+    expect(w.state.cursor).not.toContain(LEAK);
+    expect(said()).not.toContain(LEAK);
+  });
 
-test("every request for leaked secrets asks GitHub to leave the value out", async () => {
-  const many = Array.from({ length: 101 }, (_, i) => secretAlert({ number: i + 1 }));
-  w.github.set(REPO, "secret", many);
-  await w.run();
-  // A day later the last alert is gone from the list, so it is asked for by its number.
-  w.github.set(REPO, "secret", many.slice(0, 100));
-  w.state.now += 25 * HOUR;
-  await w.run();
-  const asked = w.github.addresses.filter((a) => a.pathname.includes("secret-scanning"));
-  expect(asked.map((a) => a.pathname.replace(/^.*secret-scanning/, ""))).toEqual([
-    "/alerts",
-    "/alerts",
-    "/alerts",
-    "/alerts/101",
-  ]);
-  for (const a of asked) expect(a.searchParams.getAll("hide_secret")).toEqual(["true"]);
-});
+  test.each([
+    ["not JSON", () => new Response(`${LEAK} {`)],
+    ["not a list", () => Response.json({ secret: LEAK })],
+    ["a refusal", () => refusal(404, LEAK)],
+    ["a failure", () => new Response(LEAK, { status: 500 })],
+    [
+      "a broken connection",
+      (): Response => {
+        throw new Error(LEAK);
+      },
+    ],
+  ])("nor is one in an answer that is %s", async (_name, answer) => {
+    for (const list of ["dependabot", "code", "secret"]) {
+      w.github.answers.set(`acme/api ${list}`, answer);
+    }
+    let failure = "";
+    try {
+      await w.run();
+    } catch (err) {
+      failure = String(err instanceof Error ? `${err.message}${err.stack}` : err);
+    }
+    expect(failure).not.toContain(LEAK);
+    expect(holders()).toEqual([]);
+    expect(said()).not.toContain(LEAK);
+  });
 
-test("the source holds to it", async () => {
-  const path = "packages/gateway/src/connectors/github-security/alert-request.ts";
-  const contents = await read(path);
-  expect(checkGithubSecretAlerts([{ relPath: path, contents }])).toEqual([]);
+  test("every request for leaked secrets asks GitHub to leave the value out", async () => {
+    const many = Array.from({ length: 101 }, (_, i) => secretAlert({ number: i + 1 }));
+    w.github.set(REPO, "secret", many);
+    await w.run();
+    // A day later the last alert is gone from the list, so it is asked for by its number.
+    w.github.set(REPO, "secret", many.slice(0, 100));
+    w.state.now += 25 * HOUR;
+    await w.run();
+    const asked = w.github.addresses.filter((a) => a.pathname.includes("secret-scanning"));
+    expect(asked.map((a) => a.pathname.replace(/^.*secret-scanning/, ""))).toEqual([
+      "/alerts",
+      "/alerts",
+      "/alerts",
+      "/alerts/101",
+    ]);
+    for (const a of asked) expect(a.searchParams.getAll("hide_secret")).toEqual(["true"]);
+  });
+
+  test("the source holds to it", async () => {
+    const path = "packages/gateway/src/connectors/github-security/alert-request.ts";
+    const contents = await read(path);
+    expect(checkGithubSecretAlerts([{ relPath: path, contents }])).toEqual([]);
+  });
 });

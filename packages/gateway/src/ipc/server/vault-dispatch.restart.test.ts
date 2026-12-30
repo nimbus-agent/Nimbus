@@ -83,7 +83,10 @@ describe("vault.set restarts the connector of the key", () => {
     ["gcp.credentials_json_path", ["gcp", "bigquery", "cloud_logging", "gcp_billing"]],
     ["snowflake.private_key", ["snowflake", "snowflake_usage"]],
     ["jenkins.api_token", ["jenkins", "jenkins_billing"]],
-    ["github.api_base", ["github", "github_actions", "github_billing", "github_security", "supply_chain"]],
+    [
+      "github.api_base",
+      ["github", "github_actions", "github_billing", "github_security", "supply_chain"],
+    ],
   ])("%s restarts every connector that syncs with it", async (key, services) => {
     stopped(db, ...services, "circleci");
     await call("vault.set", { key, value: "new" });
