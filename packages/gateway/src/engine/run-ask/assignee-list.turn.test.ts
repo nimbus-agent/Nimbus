@@ -76,3 +76,20 @@ test.each<[string, Turn]>([
   expect(got.all).not.toContain("j-dana");
   expect(got.all).not.toContain("assigned to");
 });
+
+test("a strict limit on one source is kept, whatever other source the question names", async () => {
+  upsertIndexedItem(index.getDatabase(), {
+    service: "linear",
+    type: "issue",
+    externalId: "L-1",
+    title: "Title of L-1",
+    modifiedAt: 1,
+    syncedAt: 2,
+    metadata: { status_category: "todo", assignee_ids: [] },
+  });
+  const limited = await turn({}, "Use only Jira: which Linear tickets are unassigned?");
+  expect(limited.all).not.toContain("L-1");
+  expect(limited.all).not.toContain("Linear ticket is assigned");
+  const kept = await turn({}, "Use only Jira: which tickets are assigned to Dana?");
+  expect(kept.localContext?.given.map((i) => i.externalId)).toEqual(["S-1"]);
+});

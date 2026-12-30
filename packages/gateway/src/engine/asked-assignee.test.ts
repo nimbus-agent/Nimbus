@@ -21,6 +21,12 @@ describe("whose tickets a question asks for", () => {
     ["Which tickets in Jira are assigned to no one?", { who: "nobody" }],
     ["Which Jira tickets are not assigned to anyone?", { who: "nobody" }],
     ["Which Jira tickets are assigned to Dana and Kim?", { who: "several" }],
+    ["Which Jira tickets are assigned to me and Dana?", { who: "several" }],
+    ["Which Jira tickets are assigned to me and open?", { who: "me" }],
+    ["Which Jira tickets are assigned to Dana and are still open?", person("Dana")],
+    ["Which Jira tickets are assigned to Dana O'Brien?", person("Dana O'Brien")],
+    ["Use only Jira: which tickets are assigned to Dana?", person("Dana")],
+    ["Which tickets assigned to Dana are there in Jira right now?", person("Dana")],
     ["Which Jira tickets are assigned to Dana or unassigned?", { who: "several" }],
   ])("%s", (question, assignee) => {
     expect(who(question)).toEqual(assignee as never);
@@ -40,6 +46,9 @@ describe("whose tickets a question asks for", () => {
     ["a state left out", "Which Jira tickets assigned to Dana are not closed?"],
     ["another kind", "Which Jira pull requests are assigned to Dana?"],
     ["a quoted text", 'Which Jira tickets mention "assigned to Dana"?'],
+    ["a topic before", "Which Jira tickets about payments are assigned to Dana?"],
+    ["a topic after", "Which Jira tickets are assigned to Dana about payments?"],
+    ["a kind", "Which P1 Jira tickets are assigned to me?"],
     ["another form", "What are Dana's Jira tickets?"],
   ])("not %s", (_what, question) => {
     expect(askedAssigneeList(question)).toBeUndefined();
@@ -53,6 +62,16 @@ describe("whose tickets a question asks for", () => {
     const both = askedAssigneeList("Which open or closed Jira tickets are assigned to Dana?");
     expect(both).toMatchObject({ assignee: person("Dana") });
     expect(both?.state).toBeUndefined();
+  });
+
+  test("the state after the person counts too", () => {
+    const asked = askedAssigneeList("Which Jira tickets are assigned to me and in progress?");
+    expect(asked).toMatchObject({ assignee: { who: "me" }, state: "in progress" });
+  });
+
+  test("a source the question leaves out is not listed", () => {
+    const asked = askedAssigneeList("Not in Linear: which Jira tickets are assigned to Dana?");
+    expect(asked).toMatchObject({ services: ["jira"], labels: ["Jira"] });
   });
 
   test("every source it names", () => {

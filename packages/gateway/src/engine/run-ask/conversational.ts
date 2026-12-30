@@ -85,7 +85,7 @@ function listAnswer(
 ): ListAnswer | undefined {
   const weekStart = weekStartFor(paths?.configDir);
   const clock = { nowMs: Date.now(), zone: gatewayZone(), weekStart };
-  const tickets = namePeople ? askedTicketsOf(localIndex, input) : undefined;
+  const tickets = namePeople ? askedTicketsOf(localIndex, input, scope) : undefined;
   return tickets === undefined
     ? eventAnswer(localIndex, scope?.rest ?? input, scope?.services, clock)
     : assigneeAnswer(localIndex, tickets, clock);
