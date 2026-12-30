@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798598532204,
+  "lastUpdate": 1798602530239,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "58730b2bf7d0fa1af6f58b8b99ca1949575f266e",
-          "message": "feat(connectors): Unleash and Split, indexed, with three flag writes (connectors 0.22.0) (#2193)\n\n## Summary\n\nBumps `@nimbus-dev/connectors` to **0.22.0** and adds the gateway half\nof batch 4, \"Flag connectors\" (nimbus-agent/nimbus-mcp-servers#114,\nreleased in #115). It brings in two new connectors, **Unleash** and\n**Split**. Both are indexed and have three flag writes between them.\n\n**New services `unleash` and `split`:**\n- **Registration:** both are added to `CONNECTOR_SERVICE_IDS`, the\ncatalog, the secrets manifest, the first-party manifests, the lazy-mesh\nphase-3 spawn wiring and the model-door listing.\n- **Vault keys:** `unleash.api_url` and `unleash.token`, and\n`split.api_key`. Neither service has a `nimbus connector auth` flow, so\nthe docs say to use `nimbus vault set`.\n- **Unleash host:** Unleash is self-hosted. Its URL comes only from the\nvault and is validated as the connector validates it: https, or plain\nhttp only to a loopback host, with no userinfo, query or fragment. At\nspawn, the stored URL's host is added as the owner's host, following the\nargocd/flux pattern.\n- **Split host:** fixed at `api.split.io`.\n\n**Indexing** (owner ruling: index both): flag definitions only.\nPer-environment state stays a live read.\n- **Caps:** Unleash indexes at most 100 projects and 2,000 flags per\nproject. Split indexes at most 50 workspaces and 20 pages of 50 splits\neach.\n- **Rate and failures:** both use a 60/min rate limiter. A failing page\nis skipped and deletes nothing.\n\n**The rows** (owner rulings 2026-11-27):\n\n| Tool | Wave / offer | Before-state | Reversibility |\n|---|---|---|---|\n| `unleash_feature_toggle` | 3, offered | `unleash_feature_state_get`\n(the environment's state and strategies) | **Reversible only when the\nenvironment already has an active strategy, in either direction.**\nOtherwise it is irreversible: Unleash adds a default strategy that\nserves everyone when enabling an environment with none, and turning it\noff does not remove it. |\n| `split_kill` | 3, offered | `split_definition_get` (killed or not,\ndefault treatment) | reversible, inverse `split_restore` |\n| `split_restore` | 3, offered | `split_definition_get` | reversible,\ninverse `split_kill` |\n\nAll three are added to `HITL_REQUIRED_BACKING`.\n\n**Shared-engine change: conditional reversibility.**\n- A reversibility entry can now carry a condition, a reason and a\nper-call `whyNot(input, captured)`.\n- The engine-proposal and runbook prompt lines and the runbook CLI\nlisting state the condition rather than an unconditional \"reversible\".\nThe prompt cannot judge the individual call, because captured\nbefore-state never enters a prompt (IC5a). The owner sees the strategies\nin the `Before:` block.\n- `incident/remediation.ts` now decides `undoable` per call from the\nstored input and capture, and an undo refusal gives the entry's reason.\n- `nimbus incident undo` with no id now skips an action whose capture\nbuilds no inverse. Before, a newer no-op could hide an older action that\ncan be undone.\n- For the shipped reversible rows (the LaunchDarkly and Flagsmith\ntoggles, EC2 start and stop, the Argo rollback), only calls that changed\nnothing stop showing as undoable. `undo()` already refused those, and\nthe prompt text is unchanged.\n- Tests cover a no-op capture, an executed proposal read back, and a\nproposal stored before this change. Reverting to the class-only check\nfails them.\n\n**Known bounds:**\n- **Undo does not reach these rows yet.** The inverses are declared, but\n`nimbus incident undo` does not reach these three writes, because they\nare not in the remediation catalog and runbook steps are never undone.\nAdding them is a follow-up for the owner.\n- **Unindexed details:** Split items carry no URL. `dry-run-predict` and\nremediation `repeatable` entries are not added (no owner ruling).\n\n**Counts:** 144 write rows, 126 offerable to the model, 206 HITL types.\nThe package exports 100 connectors and 99 are bundled; Readwise ships as\na signed extension. These are recorded in `CLAUDE.md`/`GEMINI.md`,\n`.claude/commands/nimbus-file-map.md`, `docs/SECURITY-INVARIANTS.md`,\n`docs/cli-reference.md` and the tests. The `docs/CHANGELOG.md` entry is\nadded, and the docs pages `unleash.mdx` and `split.mdx` are new.\n\nRebased onto #2192: nothing here refers to\n`audit:connector-version-skew` as a gate.\n\n## Related Issue\n\nPhase 9.7 connector follow-ups, \"Flag connectors: Unleash and Split\".\n\n## Type of Change\n\n- [x] New feature\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors (`bun run\npreflight:fast` PASSED after the rebase; `typecheck:tests` OK, 0 new)\n- [x] `bun run lint` passes\n- [x] All existing tests pass:\n  - connector-writes: 4449 pass\n  - incident: 432 pass\n  - runbook: 40 pass\n  - engine: 1923 pass\n  - ipc: 4937 pass\n  - cli: 6774 pass\n  - security-invariants: 726 pass, 1 fail\n  - `test/integration/connectors`: 333 pass\n  - the two new sync fake-server tests: 9 pass\n\nThe 1 failure is the known I15 user-MCP write-grant test, in a worktree\nunder `.claude/`. `audit:file-size` and `audit:connector-hosts` are OK.\n- [x] New behaviour is covered by tests (`unleash-split-rows.test.ts`,\nthe reversibility and prompt-text tests, `remediation.test.ts`, the\nincident-undo selector test, the two sync fake-server tests)\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear\n- [x] Platform-specific code is behind `PlatformServices` (n/a)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable (three HITL types added; reversibility labels are now\nstricter, never looser)\n- [x] Does not touch `docs/README.md`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Unleash and Split connectors for indexing feature flags, with\nsetup guidance and read tools.\n* Added human-confirmed controls to toggle Unleash flags and kill or\nrestore Split flags. Prompts show relevant current state and explain\nwhen an action can be undone.\n* **Documentation**\n* Updated connector and security references to reflect the new\nintegrations and write actions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-27T22:13:31+02:00",
-          "tree_id": "f5d709034150a38f42308a807c04b41eae5083ea",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/58730b2bf7d0fa1af6f58b8b99ca1949575f266e"
-        },
-        "date": 1795810844294,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.63843085000008,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.33268025000143,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.23535320000155,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ea75a28463b14adc6ec065516dd8edabb92aabbb",
+          "message": "feat(gateway): Datadog's alerts are indexed, and a severe one opens an incident record (#2883)\n\nThe Datadog connector now also stores the alerts of your monitors, and a severe one opens an incident record or joins the one of the same outage, by the same rules as the alerts of Prometheus and Grafana.\n\n**What changes for an owner**\n\n- A monitor in the state Alert is in the index as `datadog:alert`, one item per name, service, environment and severity, with its start and whether a downtime mutes it: searchable, linked to services, usable in `alert_fired` watchers, visible with `--at`.\n- The severity is the `severity` tag, else the monitor's priority, `P1` to `P5`. `P1` now opens a record beside `critical` and `page`, for all three tools.\n- If two tools report an outage, there is one record, and it names both.\n- `nimbus incident investigate` no longer names Datadog as a gap.\n\n**How**\n\n- `connectors/datadog-sync.ts` reads all monitors in pages of 1,000 and stores nothing before the last page is there, so a page that fails closes no alert.\n- `connectors/monitoring/datadog-monitors.ts` turns the alerting groups into the series the other tools feed to the shared episode rules. `datadog-downtimes.ts` asks for the downtimes of at most 20 alerting monitors per run, of more the others in turn; without a clear answer an alert keeps what was known, or counts as not muted.\n- What a sync does with a list of what fires now moved from the Grafana sync to `connectors/monitoring/firing-sync.ts` and is shared. The MCP server and its tools are unchanged; no schema change.\n\n**Stated bounds:** written from Datadog's API reference, not yet run against a real account. An alert that begins and ends between two looks (2 minutes) is missed. At the first read an alert older than a day, or one whose beginning Datadog does not say, opens no record.\n\n**Who must act:** an application key limited to scopes needs `monitors_downtime`, or muted alerts count as not muted. An `alert_fired` watcher without a `service` filter now fires for Datadog too. Owners with their own `[incident] severities` add `p1` and `critical` to it if they want records from Datadog.\n\n**Tested:** the sync tests run the whole connector against a stand-in Datadog and a real SQLite database (pages, 501 alerts, every kind of failed read, downtimes that are refused). Each of 34 rules was broken once to see that a test notices. Antigravity reviewed the plan twice. An independent Claude review of the branch found that a failed downtime request took the mute off an alert, and that an alert without a known beginning became a new one after a long pause; both are repaired, as are its two smaller points (drafts, a hanging downtime request).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T05:40:26+02:00",
+          "tree_id": "ac860e93d1c601f6a3c373590dfc2936e20565d5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ea75a28463b14adc6ec065516dd8edabb92aabbb"
+        },
+        "date": 1798602524592,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 199.81180330000043,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 199.4763729000013,
             "unit": "ms"
           }
         ]
