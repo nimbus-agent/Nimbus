@@ -11,15 +11,16 @@ export type PreflightCliArgs =
   | { mode: "run"; ref: string; namespace: string; strict: boolean; json: boolean }
   | { mode: "respond"; requestId: string; approved: boolean };
 
+function parseAnswer(verb: "approve" | "deny", requestId: string | undefined): PreflightCliArgs {
+  if (requestId === undefined || requestId === "" || requestId.startsWith("--")) {
+    throw new Error(`Usage: nimbus preflight ${verb} <request-id>`);
+  }
+  return { mode: "respond", requestId, approved: verb === "approve" };
+}
+
 export function parsePreflightArgs(args: string[]): PreflightCliArgs {
   const verb = args[0];
-  if (verb === "approve" || verb === "deny") {
-    const requestId = args[1];
-    if (typeof requestId !== "string" || requestId.length === 0 || requestId.startsWith("--")) {
-      throw new Error(`Usage: nimbus preflight ${verb} <request-id>`);
-    }
-    return { mode: "respond", requestId, approved: verb === "approve" };
-  }
+  if (verb === "approve" || verb === "deny") return parseAnswer(verb, args[1]);
   const positional: string[] = [];
   let namespace = "";
   let strict = false;

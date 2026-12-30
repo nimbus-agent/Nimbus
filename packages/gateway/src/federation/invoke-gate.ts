@@ -123,6 +123,38 @@ function refuseBlockedConnector(
   return { kind: "error", error: "no_grant" }; // opaque — never reveal the policy
 }
 
+/** The votes a rule asks for, then the allowlist again; `undefined` when nothing refuses the run. */
+async function refusedByQuorum(
+  ctx: InvokeGateCtx,
+  q: InboundInvoke,
+  entryService: string,
+  rule: QuorumRuleLite,
+): Promise<InvokeResult | undefined> {
+  // Nobody votes on inputs that they could not read in full.
+  const inputs = shownInputs(q.args);
+  if (inputs === undefined) {
+    audit(ctx, q, "inputs_too_long");
+    return { kind: "error", error: "inputs_too_long" };
+  }
+  const { peerId, entry, toolId } = q;
+  const purpose = shownWords(q.purpose);
+  const outcome = await ctx.runQuorum(
+    { peerId, entry, toolId, purpose, inputs, approversNeeded: rule.approvers },
+    rule.windowSeconds,
+  );
+  if (outcome.outcome === "denied") {
+    audit(ctx, q, "quorum_denied", outcome.approvers);
+    return { kind: "error", error: "quorum_denied" };
+  }
+  // A quorum that was met too late, after the peer hung up, runs nothing: it is not a yes any more.
+  if (outcome.outcome !== "approved" || q.gone?.aborted === true) {
+    audit(ctx, q, "quorum_failed", outcome.approvers);
+    return { kind: "error", error: "quorum_failed" };
+  }
+  // And again after the quorum's wait: a bundle verified meanwhile applies to this run too.
+  return refuseBlockedConnector(ctx, q, entryService, outcome.approvers);
+}
+
 /**
  * I19 — the ONLY path that consumes a team-vault credential. identity → RBAC → the I22 connector
  * allowlist → quorum → the allowlist again → run-with-injected-secret, behind the two I26 tool-id
@@ -161,30 +193,8 @@ export async function answerFederatedInvoke(
 
   const rule = ctx.quorumFor(q.toolId);
   if (rule !== undefined) {
-    // Nobody votes on inputs that they could not read in full.
-    const inputs = shownInputs(q.args);
-    if (inputs === undefined) {
-      audit(ctx, q, "inputs_too_long");
-      return { kind: "error", error: "inputs_too_long" };
-    }
-    const { peerId, entry, toolId } = q;
-    const purpose = shownWords(q.purpose);
-    const outcome = await ctx.runQuorum(
-      { peerId, entry, toolId, purpose, inputs, approversNeeded: rule.approvers },
-      rule.windowSeconds,
-    );
-    if (outcome.outcome === "denied") {
-      audit(ctx, q, "quorum_denied", outcome.approvers);
-      return { kind: "error", error: "quorum_denied" };
-    }
-    // A quorum that was met too late, after the peer hung up, runs nothing: it is not a yes any more.
-    if (outcome.outcome !== "approved" || q.gone?.aborted === true) {
-      audit(ctx, q, "quorum_failed", outcome.approvers);
-      return { kind: "error", error: "quorum_failed" };
-    }
-    // And again after the quorum's wait: a bundle verified meanwhile applies to this run too.
-    const blockedAfterQuorum = refuseBlockedConnector(ctx, q, entryDef.service, outcome.approvers);
-    if (blockedAfterQuorum !== undefined) return blockedAfterQuorum;
+    const refused = await refusedByQuorum(ctx, q, entryDef.service, rule);
+    if (refused !== undefined) return refused;
   }
 
   const result = await ctx.runTool({
