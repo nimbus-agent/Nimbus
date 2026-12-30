@@ -11,6 +11,7 @@ import type {
   Freshness,
   HistoryLane,
   IncidentRecordV1,
+  LaneSkipped,
   OnCallLane,
   PriorLane,
   TimeValue,
@@ -84,8 +85,14 @@ export function serviceLines(r: IncidentRecordV1): string[] {
   return [`- Not bound to a configured service (${b.unboundReason ?? "unknown"}).`];
 }
 
-function skippedLine(skipped: string): string {
-  return `_Skipped: ${skipped === "unbound" ? "no bound service" : "no open time"}._`;
+const SKIPPED_WORDS: Readonly<Record<LaneSkipped, string>> = {
+  unbound: "no bound service",
+  no_open_time: "no open time",
+  threat: "a security threat, not an outage",
+};
+
+function skippedLine(skipped: LaneSkipped): string {
+  return `_Skipped: ${SKIPPED_WORDS[skipped]}._`;
 }
 
 function deploymentLines(c: ChangeLane): string[] {
@@ -198,7 +205,7 @@ export function onCallLines(o: OnCallLane): string[] {
 }
 
 export function concurrentLines(c: ConcurrentLane): string[] {
-  if (c.skipped !== null) return ["_Skipped: no open time._"];
+  if (c.skipped !== null) return [skippedLine(c.skipped)];
   if (c.records.length === 0) {
     return c.total > 0 ? [omittedForSize(c.total)] : ["_No other open record within 30 minutes._"];
   }
