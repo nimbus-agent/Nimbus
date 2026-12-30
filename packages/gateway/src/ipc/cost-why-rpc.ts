@@ -107,7 +107,7 @@ export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult
   const p = params(raw ?? {}, "cost.why", ["target", "period"]);
   const name = targetParam(p);
   const nowMs = (ctx.now ?? Date.now)();
-  const range = windowOf({ period: p["period"] ?? "14d" }, "cost.why", nowMs);
+  const range = windowOf({ period: p["period"] ?? "14d" }, "cost.why", nowMs, ctx.configDir);
   const previous = previousRange(range);
   const cfg = config(ctx);
   // ONE gather over both periods, so one source rule (authoritative, or raw lines over Vantage) applies to both:
@@ -181,7 +181,7 @@ export function handleCostRulesCheck(
   requireOwnerReader(ctx, "cost.rulesCheck");
   const p = params(raw, "cost.rulesCheck", ["period"]);
   const nowMs = (ctx.now ?? Date.now)();
-  const range = windowOf(p, "cost.rulesCheck", nowMs);
+  const range = windowOf(p, "cost.rulesCheck", nowMs, ctx.configDir);
   const input = gatherCostViewInput(ctx.db, config(ctx), range, nowMs);
   return { ...checkCostRules(input), empty: input.empty, freshness: costFreshness(input) };
 }

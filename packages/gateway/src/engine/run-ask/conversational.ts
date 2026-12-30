@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { weekStartFor } from "../../config/nimbus-toml.ts";
 import { earliestHistoryMs, type PointInTimeFacts } from "../../index/item-history-at.ts";
 import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";
@@ -78,12 +79,12 @@ export function conversationalAgentParams(
 
 /** A question that a list answers: the tickets of a person, where people may be named, or things by their time. */
 function listAnswer(
-  localIndex: RunAskParams["localIndex"],
-  input: string,
+  { localIndex, input, paths }: Pick<RunAskParams, "localIndex" | "input" | "paths">,
   scope: SourceScope | undefined,
   namePeople: boolean,
 ): ListAnswer | undefined {
-  const clock = { nowMs: Date.now(), zone: gatewayZone() };
+  const weekStart = weekStartFor(paths?.configDir);
+  const clock = { nowMs: Date.now(), zone: gatewayZone(), weekStart };
   const tickets = namePeople ? askedTicketsOf(localIndex, input) : undefined;
   return tickets === undefined
     ? eventAnswer(localIndex, scope?.rest ?? input, scope?.services, clock)
@@ -119,9 +120,7 @@ export async function retrieveForTurn(
   }
   const namePeople = atMs === undefined && (await mayNamePeople(p));
   const list =
-    countDb === undefined || atMs !== undefined
-      ? undefined
-      : listAnswer(p.localIndex, p.input, scope, namePeople);
+    countDb === undefined || atMs !== undefined ? undefined : listAnswer(p, scope, namePeople);
   if (list !== undefined) {
     // Its line holds the number in the list; the count line is of the whole index.
     const outcome = list.context === undefined ? "nothing" : "items";

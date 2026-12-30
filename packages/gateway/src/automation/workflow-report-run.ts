@@ -6,9 +6,10 @@
 // output and no network. Its `{ body, subject }` reach a later write only through the `{ report }` value source
 // (`workflow-write-step.ts`). Owner ruling 2026-11-27: when no cost line of any source falls in the report's
 // period, the step ends the run `skipped` with the reason (nothing is dispatched; the scheduler tells the owner).
-import type { Database } from "bun:sqlite";
 
+import type { Database } from "bun:sqlite";
 import { loadNimbusCostFromConfigDir } from "../config/cost-toml.ts";
+import { weekStartFor } from "../config/nimbus-toml.ts";
 import { buildCostReport } from "../finops/cost-report-model.ts";
 import { reportPeriods } from "../finops/cost-report-period.ts";
 import { gatherCostViewInput } from "../finops/cost-view-input.ts";
@@ -71,7 +72,12 @@ export function executeReportStep(
     if (cfg.error !== null) {
       return fail(`the [cost] config was refused, so no report was rendered: ${cfg.error}`);
     }
-    const { range, previous, weekStart } = reportPeriods(r.period, r.tz, nowMs);
+    const { range, previous, weekStart } = reportPeriods(
+      r.period,
+      r.tz,
+      nowMs,
+      weekStartFor(deps.configDir),
+    );
     const both = gatherCostViewInput(
       deps.db,
       cfg,

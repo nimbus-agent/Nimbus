@@ -5,6 +5,7 @@ import type {
   CostReportDef,
   CostReportDestination,
 } from "../config/cost-report-toml.ts";
+import { weekStartFor } from "../config/nimbus-toml.ts";
 import { buildCostReport, type CostReportModel } from "../finops/cost-report-model.ts";
 import { reportPeriods } from "../finops/cost-report-period.ts";
 import { CostTemplateFileError, readCostTemplateFile } from "../finops/cost-template-file.ts";
@@ -198,7 +199,12 @@ export function reportModel(
   tz: string,
 ): CostReportModel {
   const nowMs = (ctx.now ?? Date.now)();
-  const { range, previous, weekStart } = reportPeriods(def.period, tz, nowMs);
+  const { range, previous, weekStart } = reportPeriods(
+    def.period,
+    tz,
+    nowMs,
+    weekStartFor(ctx.configDir),
+  );
   // ONE gather over both periods, so one source rule applies to both (as `cost.why` does).
   const both = gatherCostViewInput(
     ctx.db,

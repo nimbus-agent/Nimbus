@@ -19,7 +19,7 @@ describe("a question about when something happened", () => {
     });
     const spans: ReadonlyArray<readonly [string, number, number?]> = [
       ["PRs merged in the past 3 days", NOW - 3 * DAY],
-      ["how many MRs were merged this month?", NOW - 30 * DAY],
+      ["how many MRs were merged this month?", Date.UTC(2026, 11, 1)],
       ["PRs merged within the last 12 hours", NOW - 12 * HOUR],
       ["what PRs were merged today?", TODAY],
       ["what PRs were merged yesterday?", TODAY - DAY, TODAY],
@@ -39,6 +39,79 @@ describe("a question about when something happened", () => {
         toMs,
       ]);
     }
+  });
+
+  test("the last change, of tickets and pull requests", () => {
+    for (const [question, type] of [
+      ["Which tickets were updated this week?", "issue"],
+      ["Which pull requests changed in the last week?", "pr"],
+      ["recently updated issues since Monday", "issue"],
+      ["What is the last updated ticket?", "issue"],
+    ] as const) {
+      const got = ask(question);
+      expect([question, got?.word, got?.types]).toEqual([question, "updated", [type]]);
+    }
+    expect(ask("Which open tickets were updated today?")).toMatchObject({
+      word: "updated",
+      state: "open",
+      fromMs: TODAY,
+    });
+  });
+
+  describe("weeks and months", () => {
+    const day = (y: number, mo: number, d: number) => Date.UTC(y, mo - 1, d);
+    const span = (words: string, at: Partial<Parameters<typeof askedEvent>[1]> = {}) => {
+      const got = askedEvent(`Which tickets were updated ${words}?`, { ...clock, ...at });
+      return got === undefined ? undefined : [got.fromMs, got.toMs];
+    };
+
+    test("of the calendar, and running back from now", () => {
+      expect(span("this week")).toEqual([day(2026, 12, 28), undefined]);
+      expect(span("last week")).toEqual([day(2026, 12, 21), day(2026, 12, 28)]);
+      expect(span("since last week")).toEqual([day(2026, 12, 21), undefined]);
+      expect(span("last month")).toEqual([day(2026, 11, 1), day(2026, 12, 1)]);
+      expect(span("since last month")).toEqual([day(2026, 11, 1), undefined]);
+      for (const words of ["in the", "over the", "within the", "during the"]) {
+        expect(span(`${words} last week`)).toEqual([NOW - 7 * DAY, undefined]);
+      }
+      expect(span("over the past week")).toEqual([NOW - 7 * DAY, undefined]);
+      expect(span("past month")).toEqual([NOW - 30 * DAY, undefined]);
+      expect(span("in the last 2 weeks")).toEqual([NOW - 14 * DAY, undefined]);
+    });
+
+    test("the first day of the week, on it and on the day before", () => {
+      const from = (first: "monday" | "sunday" | "saturday", nowMs: number) =>
+        span("this week", { weekStart: first, nowMs })?.[0];
+      expect(from("sunday", NOW)).toBe(day(2026, 12, 27));
+      expect(from("saturday", NOW)).toBe(day(2026, 12, 26));
+      expect(from("sunday", day(2026, 12, 27))).toBe(day(2026, 12, 27));
+      expect(from("sunday", day(2026, 12, 27) - 1)).toBe(day(2026, 12, 20));
+      expect(from("monday", day(2026, 12, 28) - 1)).toBe(day(2026, 12, 21));
+    });
+
+    test("across a year, and in January the month before", () => {
+      const nowMs = day(2027, 1, 2);
+      expect(span("this week", { nowMs })).toEqual([day(2026, 12, 28), undefined]);
+      expect(span("last month", { nowMs })).toEqual([day(2026, 12, 1), day(2027, 1, 1)]);
+    });
+
+    test("whole local days over a change of the clocks", () => {
+      // Berlin leaves summer time on Sunday 2026-10-25; the week from Monday 10-19 has 169 hours.
+      const at = { zone: "Europe/Berlin", nowMs: Date.UTC(2026, 9, 27, 12) };
+      expect(span("last week", at)).toEqual([Date.UTC(2026, 9, 18, 22), Date.UTC(2026, 9, 25, 23)]);
+      const spring = { zone: "Europe/Berlin", nowMs: Date.UTC(2026, 2, 31, 12) };
+      expect(span("last week", spring)).toEqual([
+        Date.UTC(2026, 2, 22, 23),
+        Date.UTC(2026, 2, 29, 22),
+      ]);
+    });
+
+    test("the day of the zone, not of UTC", () => {
+      const nowMs = Date.UTC(2026, 11, 28, 5);
+      expect(span("this week", { zone: "America/Los_Angeles", nowMs })?.[0]).toBe(
+        Date.UTC(2026, 11, 21, 8),
+      );
+    });
   });
 
   test("tickets, incidents and deployments; the last two happen, so they need no verb", () => {
@@ -80,7 +153,16 @@ describe("a question about when something happened", () => {
     for (const question of [
       "Which pull requests about payments were merged in the last week?",
       "Which pull requests were not merged in the last week?",
-      "Which pull requests changed in the last week?",
+      "Which tickets changed title this week?",
+      "Which tickets had their title changed this week?",
+      "Which tickets changed project this week?",
+      "Which tickets changed to closed this week?",
+      "Which tickets changed status this week?",
+      "Which tickets were updated last time?",
+      "Which tickets were updated by Dana this week?",
+      "Which tickets were not updated this week?",
+      "Which incidents were updated this week?",
+      "Which tickets were updated and resolved this week?",
       "pull requests from yesterday",
       "Which PRs were opened and merged in the last week?",
       "Which issues and PRs were opened in the last week?",

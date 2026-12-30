@@ -2,7 +2,9 @@
 // and the desktop), never renderer-exposed. It gathers the carbon sources' lines, freshness and sync gaps and which
 // carbon sources have a Vault key, so the view can tell "not configured" from "configured, nothing yet" from a gap.
 // Carbon never reaches a cost view (`CARBON_SOURCES` in `finops/cost-view-input.ts`); this is its only reader.
+
 import type { Database } from "bun:sqlite";
+import { weekStartFor } from "../config/nimbus-toml.ts";
 
 import { type CarbonView, carbonView } from "../finops/carbon-view.ts";
 import { readCostLineFreshness, readCostLines } from "../finops/cost-line-store.ts";
@@ -56,7 +58,9 @@ export async function handleCostCarbon(raw: unknown, ctx: CostCarbonRpcCtx): Pro
   const since = p["since"] ?? "30d";
   const nowMs = (ctx.now ?? Date.now)();
   const range =
-    typeof since === "string" && WINDOWS.has(since) ? periodWindow(since, nowMs) : undefined;
+    typeof since === "string" && WINDOWS.has(since)
+      ? periodWindow(since, nowMs, weekStartFor(ctx.configDir))
+      : undefined;
   if (range === undefined) {
     throw new CostViewsRpcError(
       -32602,

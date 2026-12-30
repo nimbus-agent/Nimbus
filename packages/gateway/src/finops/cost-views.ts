@@ -6,6 +6,12 @@
 // subtotals and no grand total. Every view states the unassigned share and the source freshness, and "no cost
 // data imported" (`empty`) is a different answer from a period whose cost is 0.
 
+import {
+  DEFAULT_WEEK_START,
+  firstDayOfWeek,
+  type WeekStart,
+  weekStartName,
+} from "../util/calendar-week.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { DAY_MS } from "./cost-item-contract.ts";
 import type { CostLine } from "./cost-line.ts";
@@ -38,10 +44,14 @@ export function provisionalFromOf(range: CostWindow, nowMs: number): string | nu
 }
 
 /**
- * The range a `--period` names, ending today (UTC): `<N>d` is the last N days including today, `week` is this
- * Monday to today, `month` is the first of this month to today. Undefined for anything else.
+ * The range a `--period` names, ending today (UTC): `<N>d` is the last N days including today, `week` is from
+ * the last first day of a week (`weekStart`) to today, `month` is the first of this month to today. Undefined for anything else.
  */
-export function periodWindow(period: string, nowMs: number): CostWindow | undefined {
+export function periodWindow(
+  period: string,
+  nowMs: number,
+  weekStart: WeekStart = DEFAULT_WEEK_START,
+): CostWindow | undefined {
   const today = dayText(nowMs);
   const todayMs = dayMs(today);
   const m = /^(\d{1,3})d$/.exec(period);
@@ -55,11 +65,10 @@ export function periodWindow(period: string, nowMs: number): CostWindow | undefi
     };
   }
   if (period === "week") {
-    const dow = (new Date(todayMs).getUTCDay() + 6) % 7;
     return {
-      fromDay: dayText(todayMs - dow * DAY_MS),
+      fromDay: dayText(firstDayOfWeek(todayMs, weekStart)),
       toDay: today,
-      label: "this week (Monday to today)",
+      label: `this week (${weekStartName(weekStart)} to today)`,
     };
   }
   if (period === "month")
