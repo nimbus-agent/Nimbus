@@ -128,6 +128,7 @@ export function buildFederationLanServer(deps: BuildFederationLanServerDeps): Fe
     // The downgrade ratchet (I56), responder side: a peer that completed a v2 session is never
     // talked to over the old wire again.
     onPeerNegotiated: (pubkey) => deps.index.markLanPeerProto(pubkey, 2),
+    onPeerSession: (pubkey) => deps.index.noteLanPeerSeen(pubkey),
     registerPeer: (pubkey, ip, protoVersion) => {
       const peerId = peerIdFor(pubkey);
       deps.index.addLanPeer({

@@ -376,6 +376,11 @@ export class LocalIndex {
     );
   }
 
+  /** Notes a completed handshake with a peer, at most once a minute. Never throws. */
+  public noteLanPeerSeen(pubkey: Uint8Array, nowMs: number = Date.now()): void {
+    lanPeers.noteLanPeerSeen(this.db, pubkey, nowMs);
+  }
+
   public grantLanWrite(peerId: string): void {
     lanPeers.setLanWrite(this.db, peerId, 1);
   }
