@@ -11,6 +11,7 @@ The GitHub connector is the canonical first-party connector. It indexes pull req
 
 - **Service id:** `github`
 - **Item types:** `pr`, `issue`
+- **[Security alerts](#security-alerts):** service id `github_security`, item types `vulnerability`, `finding`, `secret_incident`
 
 ## Dependency-bot PRs on watched repositories
 
@@ -38,6 +39,31 @@ baseline and the expert's "authored a PR" evidence, so those still measure your 
 - **Closed and merged bot PRs** are indexed from the search result only; one never fetched while open has no `head_sha` and no branch, so it cannot be linked to its CI runs.
 - **What is read.** At most 100 bumps per PR. Versions are kept as the bot wrote them (a leading `v` stays). `ecosystem` is empty when the bot does not say it or names one Nimbus does not map. A PR whose text does not parse keeps `bot_pr` and has no bumps. An unescaped `|` inside a Renovate table cell breaks that row.
 - **Merged PRs** that GitHub search returns (your own snapshot searches too) are now stored as merged. Search gives no merge commit, so DORA lead time skips such a PR, as before.
+
+## Security alerts
+
+Nimbus also reads the security alerts GitHub keeps for the same watched repositories, and ranks them in
+`nimbus security` with the findings of your other scanners. Only for this part the token needs more
+rights:
+
+| Alerts | Fine-grained token (repository permission, read) | Classic token |
+|---|---|---|
+| Dependabot | `Dependabot alerts` | `security_events` or `repo` |
+| Code scanning | `Code scanning alerts` | `security_events` or `repo` |
+| Leaked secrets | `Secret scanning alerts` | `security_events` or `repo` |
+
+A token without them keeps working for everything else: the report then says which alerts it could not
+read, instead of looking as if there were none. GitHub shows some of these alerts only to people with
+write or admin access to the repository, whatever the token allows. After changing the rights, run
+`nimbus connector sync github_security`; after making a new token, run `nimbus connector auth github`
+again.
+
+- **The leaked secret itself never reaches Nimbus.** Nimbus asks GitHub to leave it out, and reads neither it nor the comments on an alert. It keeps the kind of secret, the file and the line.
+- **What is kept.** Dependabot: the advisory's ids and summary, the package, the manifest, the vulnerable range and the first fixed version. Code scanning: the tool, the rule, its security rating, the file and the line; alerts about quality only, without a security rating, are left out. All: state, dates, GitHub's reason for closing, and the link. No names of people.
+- **How often.** Each list is looked at once an hour and read whole once a day, at most 60 requests every 10 minutes, through the same rate limiter as the rest of GitHub.
+- **Limits.** At most 50 repositories and 500 open alerts per list.
+- **A repository you no longer watch** loses its alerts from the index a day later.
+- **Pause or remove.** `nimbus connector pause github_security` stops only this part. It is removed together with the GitHub connector.
 
 ## Authenticate
 

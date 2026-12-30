@@ -262,7 +262,8 @@ counts are withheld, and no finding is read.
 ## `nimbus security [<target>]`
 
 Answers *what is open and exploitable, and who owns it?* — ranks the open
-findings your scanners reported (Snyk, Semgrep, SonarQube, Wiz, and Trivy when
+findings your scanners reported (Snyk, Semgrep, SonarQube, Wiz, GitGuardian,
+[GitHub's own alerts](/connectors/github/#security-alerts), and Trivy when
 you switch it on with `[trivy] enabled = true`) by severity,
 known exploit, how many scanners agree, and age. The target is a service id,
 else a repository (`github:owner/name` or `owner/name`); `--service`,
@@ -281,7 +282,8 @@ nimbus security --repo acme/payments --include-suppressed
 
 A repository with no scanner finding in any state is listed as such: a scanner
 that found nothing looks the same as one that never ran, and the index cannot
-tell them apart. Findings with no known repository are counted for the whole
+tell them apart. GitHub's own alerts are the exception: for each repository the
+brief says which of them were read. Findings with no known repository are counted for the whole
 index, never against a service; `[security.project_repos]` maps a scanner's
 project to a repository. The brief is available on the local socket only: it
 is not served over HTTP, ChatOps, MCP or LAN, goes to the session that asked,

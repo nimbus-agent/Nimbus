@@ -4,7 +4,7 @@ Findings from scanners in one list, a scan for secrets, customer data that must 
 
 ## `nimbus security <target>`
 
-The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube issues and security hotspots, Wiz, Trivy when it is switched on ([below](#trivy-trivy)) and GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
+The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube issues and security hotspots, Wiz, Trivy when it is switched on ([below](#trivy-trivy)), GitGuardian and [GitHub's own alerts](#githubs-own-alerts)) of one service, repository, team or the whole index, ranked and read from the local index only.
 
 ```bash
 nimbus security                        # the whole index
@@ -32,7 +32,34 @@ nimbus security --team @acme/payments --json
 
 **Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version, the owners of every service claiming the repository, and the item id of its first finding, which `nimbus security triage` takes), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
 
-**Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
+**Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Only GitHub's own alerts say more: a repository whose three lists were read to their end is not listed there. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
+
+## GitHub's own alerts
+
+Where GitHub is connected, Nimbus reads the security alerts GitHub itself keeps for your watched repositories: **Dependabot** (a dependency with a known vulnerability), **code scanning** (CodeQL and every tool that uploads its results) and **leaked secrets**. Nothing has to be switched on in Nimbus; the token must be allowed to read them ([which rights](../../packages/docs/src/content/docs/connectors/github.mdx)).
+
+`## Coverage` says what was read, one line per repository, or for the whole index one line per list:
+
+```text
+- github:acme/api: Dependabot read; code scanning not allowed; leaked secrets off
+- GitHub Dependabot: read for 12 repositories, not allowed for 3
+```
+
+| Word | Meaning |
+|---|---|
+| `read` | Read to its end. |
+| `read in part` | More than 500 open alerts, or more changes than fit; the newest are there. |
+| `not read yet` | Its turn has not come. With 50 repositories the first round takes about an hour. |
+| `could not be read` | The request failed. It is tried again after an hour. |
+| `off` | GitHub says the feature is not switched on for the repository. |
+| `not allowed` | GitHub says the token may not read it. `## Gaps` names the missing right. |
+| `off or not allowed` | GitHub does not say which of the two. |
+
+When anything in the target was not read, a sentence above the summary says so.
+
+**Leaked secrets.** Nimbus asks GitHub to leave the secret out of its answer and never reads it, nor any comment on the alert (invariant I74). You see the kind of secret, the file and the line. GitHub does not rate them, so the reason line says `high (Nimbus's rating)`; it is critical when GitHub says that the secret still works or was seen in public.
+
+**Stated bounds.** At most 50 watched repositories, and 500 open alerts per list. Code scanning covers the default branch, and only alerts with a security rating. A changed state is seen within about an hour and a half with 50 repositories, a changed severity within a day; `nimbus connector sync github_security` reads everything now. "Open N days" counts from the day Nimbus first saw the alert. A CVE that a tool such as Trivy uploaded to code scanning names no package, so it can be listed beside Dependabot's report of the same one; `## Gaps` says how many there are. An alert cannot be triaged from Nimbus. Not run against a GitHub Enterprise Server, nor against a repository with real leaked secrets.
 
 ## `nimbus posture`
 
@@ -83,7 +110,7 @@ nimbus security triage gitguardian:4711 resolve --revoked yes
 nimbus security triage semgrep:123 reopen         # undo: a second triage, approved the same way
 ```
 
-**`<finding>`** is an item id from the brief (the last field of a `## Top findings` line, or `itemIds` in `--json`), the same id as `item:<id>`, or a `groupKey` from `--json`. An item id is found whatever the finding's status, so a suppressed or resolved finding can be reopened. A group key must name exactly one finding that can be triaged; otherwise the command is refused and lists the members' ids. The brief prints ids and keys without control or format characters; that printed form still names the finding, and when it fits more than one id or key the command is refused and lists them all. A Snyk, Wiz or Trivy finding, and a SonarQube `BUG` or `CODE_SMELL` issue, cannot be triaged.
+**`<finding>`** is an item id from the brief (the last field of a `## Top findings` line, or `itemIds` in `--json`), the same id as `item:<id>`, or a `groupKey` from `--json`. An item id is found whatever the finding's status, so a suppressed or resolved finding can be reopened. A group key must name exactly one finding that can be triaged; otherwise the command is refused and lists the members' ids. The brief prints ids and keys without control or format characters; that printed form still names the finding, and when it fits more than one id or key the command is refused and lists them all. A Snyk, Wiz, Trivy or GitHub finding, and a SonarQube `BUG` or `CODE_SMELL` issue, cannot be triaged.
 
 **Verbs.**
 
