@@ -131,6 +131,8 @@ export type RegionReport = {
   readonly name: string | null;
   /** `old`: read, or found without GuardDuty, more than 48 hours ago. */
   readonly state: RegionState | "old";
+  /** Up to when it was read. */
+  readonly readMs: number | null;
 };
 
 /** For the reports: how each Region in the settings stands. */
@@ -143,6 +145,6 @@ export function guarddutyRegions(
     const answeredMs = r.state === "no_detector" ? r.attemptMs : r.completeMs;
     const answered = r.state === "read" || r.state === "cut" || r.state === "no_detector";
     const old = answered && nowMs - (answeredMs ?? 0) > OLD_AFTER_MS;
-    return { name: r.name, state: old ? "old" : r.state };
+    return { name: r.name, state: old ? "old" : r.state, readMs: r.completeMs };
   });
 }

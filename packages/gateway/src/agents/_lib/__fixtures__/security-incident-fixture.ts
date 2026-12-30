@@ -71,6 +71,7 @@ export function buildSecurityIncidentFixture(
     commands: ["nimbus incident show inc_1"],
     coverage: {
       sources: [{ source: "okta", state: "ok", lastSyncMs: AT, cut: false }],
+      guarddutyNotRead: [],
       eventsExpired: false,
     },
     ...over,

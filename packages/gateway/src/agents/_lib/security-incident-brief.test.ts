@@ -108,6 +108,7 @@ function brief(id: string, over: Over = {}): SecurityIncidentBrief {
     views: [PAY],
     declared: [{ id: "pay", pagerdutyServices: ["PSVC"] }],
     projectRepos: {},
+    guardduty: { kind: "off" },
     runbooksFor: () => ({ names: [], refusedFiles: 0 }),
     now: NOW,
     ...over,

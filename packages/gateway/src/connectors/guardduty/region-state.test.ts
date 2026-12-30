@@ -92,10 +92,10 @@ describe("guarddutyRegions, for the reports", () => {
     expect(
       guarddutyRegions(cursor, ["eu-west-1", "us-east-1", "us-west-2", "ap-south-1"], NOW),
     ).toEqual([
-      { name: "eu-west-1", state: "read" },
-      { name: "us-east-1", state: "not_allowed" },
-      { name: "us-west-2", state: "no_detector" },
-      { name: "ap-south-1", state: "not_read_yet" },
+      { name: "eu-west-1", state: "read", readMs: NOW - 10 },
+      { name: "us-east-1", state: "not_allowed", readMs: null },
+      { name: "us-west-2", state: "no_detector", readMs: null },
+      { name: "ap-south-1", state: "not_read_yet", readMs: null },
     ]);
   });
 
@@ -113,13 +113,17 @@ describe("guarddutyRegions, for the reports", () => {
     const none = { state: "no_detector", detectorId: null, completeMs: null } as const;
     const cursor = encodeRegions([region({ ...none, attemptMs: NOW - 49 * HOUR })]);
     expect(guarddutyRegions(cursor, ["eu-west-1"], NOW)).toEqual([
-      { name: "eu-west-1", state: "old" },
+      { name: "eu-west-1", state: "old", readMs: null },
     ]);
   });
 
   test("the profile's own Region has the name the last run found, or none", () => {
     const own = encodeRegions([region({ region: null, name: "eu-central-1" })]);
-    expect(guarddutyRegions(own, [], NOW)).toEqual([{ name: "eu-central-1", state: "read" }]);
-    expect(guarddutyRegions(null, [], NOW)).toEqual([{ name: null, state: "not_read_yet" }]);
+    expect(guarddutyRegions(own, [], NOW)).toEqual([
+      { name: "eu-central-1", state: "read", readMs: NOW - 10 },
+    ]);
+    expect(guarddutyRegions(null, [], NOW)).toEqual([
+      { name: null, state: "not_read_yet", readMs: null },
+    ]);
   });
 });

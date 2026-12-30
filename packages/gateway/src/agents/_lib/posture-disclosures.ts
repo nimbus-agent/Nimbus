@@ -2,16 +2,20 @@
 // `## Summary`, where a rewrite cannot reach it. The renderer and `brief-contract.ts` both call `postureDisclosures`.
 
 import type { Disclosure } from "./brief-disclosures.ts";
+import { regionsNotReadLine } from "./guardduty-coverage.ts";
 import type { PostureBrief, PostureSource, PostureSourceState } from "./posture-types.ts";
 
 export const POSTURE_SOURCE_LABELS: Readonly<Record<PostureSource, string>> = {
   wiz: "Wiz",
+  guardduty: "GuardDuty",
   kubernetes: "Kubernetes",
   trivy: "Trivy",
 };
 
-/** Why a source could not be read, after its name. */
-export const SOURCE_STATE_TEXT: Readonly<Record<Exclude<PostureSourceState, "ok">, string>> = {
+/** Why a source could not be read, after its name. `partly_read` has a line of its own, which names the Regions. */
+export const SOURCE_STATE_TEXT: Readonly<
+  Record<Exclude<PostureSourceState, "ok" | "partly_read">, string>
+> = {
   off: "is switched off",
   not_connected: "is not connected",
   paused: "is paused",
@@ -21,7 +25,7 @@ export const SOURCE_STATE_TEXT: Readonly<Record<Exclude<PostureSourceState, "ok"
 };
 
 function sourceLine(s: PostureBrief["coverage"]["sources"][number]): string | null {
-  if (s.state === "ok") return null;
+  if (s.state === "ok" || s.state === "partly_read") return null;
   const what =
     s.lastSyncMs === null
       ? "its findings may be absent or incomplete"
@@ -49,11 +53,17 @@ export function postureDisclosures(b: Pick<PostureBrief, "coverage">): readonly 
   const lack = c.wizUnplacedLack;
   const lines = [
     ...c.sources.map(sourceLine),
+    regionsNotReadLine(c.guarddutyNotRead),
     wizWalkLine(c.wizOpenWalk),
     counted(
       c.wizUnplaced,
       `open Wiz finding has no ${lack}, so it may belong here and is not shown.`,
       `open Wiz findings have no ${lack}, so they may belong here and are not shown.`,
+    ),
+    counted(
+      c.guarddutyUnplaced,
+      "open GuardDuty threat is in an account that is known only by its number, so it may belong here and is not shown: write the 12-digit id into `accounts`.",
+      "open GuardDuty threats are in accounts that are known only by their number, so they may belong here and are not shown: write the 12-digit id into `accounts`.",
     ),
     counted(
       c.uncheckedWorkloads,

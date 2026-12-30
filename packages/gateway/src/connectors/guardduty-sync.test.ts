@@ -79,8 +79,10 @@ async function run(): Promise<SyncResult | SyncRequestFailedError> {
 const regionsRead = () => [
   ...new Set(aws.commands.map((c) => c[c.indexOf("--region") + 1] ?? "own")),
 ];
-const report = (): readonly RegionReport[] =>
-  guarddutyRegions(cursor, config.kind === "ok" ? config.config.regions : [], now);
+const report = (): readonly Omit<RegionReport, "readMs">[] =>
+  guarddutyRegions(cursor, config.kind === "ok" ? config.config.regions : [], now).map(
+    ({ name, state }) => ({ name, state }),
+  );
 const state = (n: number) => ctx.storedThreat(findingId(n))?.state;
 /** The three detectors differ, as they do in AWS. */
 const threeRegions = () => {

@@ -142,6 +142,8 @@ export function buildPostureFixture(over: Partial<PostureBrief> = {}): PostureBr
       wizOpenWalk: "whole",
       wizUnplaced: 0,
       wizUnplacedLack: "account",
+      guarddutyNotRead: [],
+      guarddutyUnplaced: 0,
       uncheckedWorkloads: 0,
       trivyUnplaced: 0,
       reposNotRead: [],

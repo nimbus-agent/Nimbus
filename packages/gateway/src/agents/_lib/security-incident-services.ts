@@ -95,6 +95,7 @@ function namedBy(
   }
   const out: Named[] = [];
   // lane-census: scope=issue service=wiz
+  // lane-census: scope=threat service=guardduty
   const tag = text(metadata["resource_service"]);
   if (tag !== null) out.push(byName(views, tag));
   const repo = repoOfFinding(db, subject.ref, projectRepos);
