@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { type AdoCursor, encodeCursor, freshCursor } from "../../connectors/azure-devops/cursor.ts";
+import { freshProjectPrs } from "../../connectors/azure-devops/pr-cursor.ts";
 import { type HealthEvent, transitionHealth } from "../../connectors/health.ts";
 import { dbRun } from "../../db/write.ts";
 import { upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
@@ -16,8 +17,8 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const PAY = { id: "p1", name: "Payments", done: true, readAt: NOW };
-const WEB = { id: "p2", name: "Web", done: true, readAt: NOW };
+const PAY = { id: "p1", name: "Payments", done: true, readAt: NOW, prs: freshProjectPrs() };
+const WEB = { id: "p2", name: "Web", done: true, readAt: NOW, prs: freshProjectPrs() };
 
 /** Azure DevOps connected, after a run that left this behind. */
 function connected(over: Partial<AdoCursor> | string = {}): void {
@@ -63,6 +64,7 @@ describe("what Azure DevOps could not read", () => {
         id: `p${String(i)}`,
         name: `P${String(i)}`,
         done: true,
+        prs: freshProjectPrs(),
         trouble: "not_allowed" as const,
       })),
     });
@@ -111,7 +113,7 @@ describe("what Azure DevOps could not read", () => {
   });
 
   test("a first round that is still going on names what is not read yet", () => {
-    connected({ projects: [PAY, { id: "p2", name: "Web", done: false }] });
+    connected({ projects: [PAY, { id: "p2", name: "Web", done: false, prs: freshProjectPrs() }] });
     expect(details()).toEqual([
       "Azure DevOps: Web is not read to its end yet, so tickets are missing here.",
     ]);

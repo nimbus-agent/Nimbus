@@ -4,6 +4,16 @@ import { pickStringArray } from "../_lib/field-helpers.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
 import { asRecord, extractRecords, numberField, stringField } from "../unknown-record.ts";
 
+import {
+  type AdoPrs,
+  decodeProjectPrs,
+  decodePrs,
+  freshPrs,
+  type ProjectPrs,
+  type PullRequestReport,
+  pullRequestReport,
+} from "./pr-cursor.ts";
+
 const CURSOR_PREFIX = "nimbus-ado1:";
 
 /** Why a project's last read gave nothing. */
@@ -20,7 +30,13 @@ export type ProjectState = {
   /** Read, or tried, in the round that is going on. */
   done: boolean;
   trouble?: ProjectTrouble | undefined;
+  readonly prs: ProjectPrs;
 };
+
+const PARTS = ["tickets", "pull_requests"] as const;
+/** The two parts of a run. Each has its own round, and one that fails does not stop the other. */
+export type AdoPart = (typeof PARTS)[number];
+export const ALL_PARTS: readonly AdoPart[] = PARTS;
 
 /** The tickets Azure DevOps named as assigned to the owner, and when it was asked. */
 export type MineAnswer = { readonly ids: readonly string[]; readonly at: number };
@@ -46,6 +62,9 @@ export type AdoCursor = {
   /** One project had as many of them as one question answers. */
   mineCapped: boolean;
   asking: MineAsking | null;
+  prs: AdoPrs;
+  /** The parts the last run did not come to the end of; the next one reads only these. */
+  unfinished: readonly AdoPart[];
   /** Why `[azure_devops]` was refused, when it was. */
   refused: string | null;
 };
@@ -62,6 +81,8 @@ export function freshCursor(account: string, floor: number): AdoCursor {
     mine: null,
     mineCapped: false,
     asking: null,
+    prs: freshPrs(floor),
+    unfinished: [],
     refused: null,
   };
 }
@@ -86,6 +107,7 @@ function projectOf(raw: Record<string, unknown>): ProjectState[] {
       readAt: numberField(raw, "readAt"),
       done: raw["done"] === true,
       trouble: troubleOf(raw["trouble"]),
+      prs: decodeProjectPrs(raw["prs"], troubleOf),
     },
   ];
 }
@@ -124,12 +146,15 @@ export function decodeCursor(raw: string | null): AdoCursor | null {
     mine: mineOf(rec["mine"]),
     mineCapped: rec["mineCapped"] === true,
     asking: askingOf(rec["asking"]),
+    prs: decodePrs(rec["prs"]),
+    unfinished: PARTS.filter((part) => pickStringArray(rec["unfinished"]).includes(part)),
     refused: stringField(rec, "refused") ?? null,
   };
 }
 
 /** What the last run could not read. */
 export type AzureDevopsReport = {
+  readonly org: string;
   readonly projects: number;
   readonly missing: readonly string[];
   readonly notAllowed: readonly string[];
@@ -138,6 +163,7 @@ export type AzureDevopsReport = {
   readonly unread: readonly string[];
   readonly mineCapped: boolean;
   readonly refused: string | null;
+  readonly prs: PullRequestReport;
 };
 
 /** Null when nothing was stored yet, or when it cannot be read. */
@@ -147,6 +173,7 @@ export function azureDevopsReport(cursor: string | null): AzureDevopsReport | nu
   const inTrouble = (trouble: ProjectTrouble): string[] =>
     state.projects.filter((p) => p.trouble === trouble).map((p) => p.name);
   return {
+    org: state.account.slice(state.account.indexOf("@") + 1),
     projects: state.projects.length,
     missing: state.missing,
     notAllowed: inTrouble("not_allowed"),
@@ -156,5 +183,6 @@ export function azureDevopsReport(cursor: string | null): AzureDevopsReport | nu
       .map((p) => p.name),
     mineCapped: state.mineCapped,
     refused: state.refused,
+    prs: pullRequestReport(state.prs, state.projects),
   };
 }

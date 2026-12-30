@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { encodeCursor, freshCursor } from "../../connectors/azure-devops/cursor.ts";
+import { freshProjectPrs } from "../../connectors/azure-devops/pr-cursor.ts";
 import { signInPage } from "../../connectors/azure-devops/testing/fake-azure-devops.ts";
 import type { AdoFetch } from "../../connectors/azure-devops-sync.ts";
 import { createStubVault } from "../../connectors/connector-sync-test-helpers.ts";
@@ -224,8 +225,8 @@ describe("connector.status azure_devops", () => {
         ...freshCursor("u-1@acme", 0),
         missing: ["Gone"],
         projects: [
-          { id: "1", name: "Payments", done: true, trouble: "not_allowed" },
-          { id: "2", name: "Web", done: true },
+          { id: "1", name: "Payments", done: true, trouble: "not_allowed", prs: freshProjectPrs() },
+          { id: "2", name: "Web", done: true, prs: freshProjectPrs() },
         ],
       }),
     );

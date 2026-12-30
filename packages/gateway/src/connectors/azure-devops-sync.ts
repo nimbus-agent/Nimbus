@@ -1,6 +1,6 @@
 /**
- * The Azure DevOps sync (reads only): the tickets of the projects the token can see. Every 15 minutes it follows
- * each project's change stream; once a day, and on a sync by hand, it also reads the project list and asks which
+ * The Azure DevOps sync (reads only): the tickets and pull requests of the projects the token can see. Every 15
+ * minutes it follows each project's change stream and reads the open and the newly closed pull requests; once a day, and on a sync by hand, it also reads the project list and asks which
  * tickets are assigned to the owner.
  */
 
@@ -18,10 +18,18 @@ import {
   UnauthenticatedError,
 } from "../sync/types.ts";
 import { FIRST_SYNC_DAYS, readChanges } from "./azure-devops/changes.ts";
-import { type AdoCursor, decodeCursor, encodeCursor, freshCursor } from "./azure-devops/cursor.ts";
+import {
+  type AdoCursor,
+  type AdoPart,
+  ALL_PARTS,
+  decodeCursor,
+  encodeCursor,
+  freshCursor,
+} from "./azure-devops/cursor.ts";
 import { fetchTicket } from "./azure-devops/fetch-one.ts";
 import { askMine, MINE_PER_PROJECT, replaceMyWork } from "./azure-devops/mine.ts";
 import { refreshProjects } from "./azure-devops/projects.ts";
+import { MAX_OPEN, readPullRequests } from "./azure-devops/pull-requests.ts";
 import { type AdoCreds, type AdoFetch, AdoNotAllowed } from "./azure-devops/request.ts";
 import { AdoRun, type TypesMemory } from "./azure-devops/run.ts";
 import { defaultSyncIntervalMsForService } from "./connector-catalog.ts";
@@ -76,12 +84,55 @@ function stopped(err: unknown, state: AdoCursor): unknown {
   return err instanceof SyncRequestFailedError ? roundFailed(err.message, resumeCursor) : err;
 }
 
-/** Whether every project was read; if not, the next run goes on. */
-async function readRound(run: AdoRun, projects: readonly string[] | null): Promise<boolean> {
-  await refreshProjects(run, projects);
+async function readTickets(run: AdoRun): Promise<boolean> {
   const finished = await readChanges(run);
   if (finished) await askMine(run);
   return finished;
+}
+
+const READERS: Readonly<Record<AdoPart, (run: AdoRun) => Promise<boolean>>> = {
+  tickets: readTickets,
+  pull_requests: readPullRequests,
+};
+
+/**
+ * Whether both parts were read to their end; if not, the next run goes on with what is left. A part that fails is
+ * tried again at the usual time, and only a run that read nothing at all has failed.
+ */
+async function readRound(run: AdoRun, projects: readonly string[] | null): Promise<boolean> {
+  const { state, ctx } = run;
+  await refreshProjects(run, projects);
+  const goesOn = ctx.forced !== true && state.unfinished.length > 0;
+  const parts = goesOn ? state.unfinished : ALL_PARTS;
+  // Until a part was read, it is still to do: a pause or a dead token leaves the rest for the next run.
+  state.unfinished = parts;
+  const failures: SyncRequestFailedError[] = [];
+  for (const part of parts) {
+    try {
+      if (!(await READERS[part](run))) continue;
+    } catch (err) {
+      if (!(err instanceof SyncRequestFailedError)) throw err;
+      failures.push(err);
+    }
+    state.unfinished = state.unfinished.filter((left) => left !== part);
+  }
+  const [first] = failures;
+  const nothingRead = failures.length === parts.length || state.prs.refused;
+  if (first !== undefined && nothingRead) throw first;
+  return state.unfinished.length === 0;
+}
+
+/** What the owner has more of than is read. */
+function truncatedBy(state: AdoCursor): { truncated?: string } {
+  const more = [
+    ...(state.mineCapped
+      ? [`more than ${String(MINE_PER_PROJECT)} tickets are assigned to you in one project`]
+      : []),
+    ...(state.prs.openCapped
+      ? [`only ${MAX_OPEN.toLocaleString("en-US")} open pull requests are read`]
+      : []),
+  ];
+  return more.length === 0 ? {} : { truncated: more.join("; ") };
 }
 
 export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
@@ -121,11 +172,7 @@ export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
       itemsDeleted: run.deleted,
       hasMore: !finished,
       durationMs: Math.round(performance.now() - t0),
-      ...(state.mineCapped
-        ? {
-            truncated: `more than ${String(MINE_PER_PROJECT)} tickets are assigned to you in one project`,
-          }
-        : {}),
+      ...truncatedBy(state),
     };
   };
 

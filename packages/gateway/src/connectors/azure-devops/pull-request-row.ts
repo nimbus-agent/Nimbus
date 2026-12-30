@@ -34,6 +34,7 @@ export type ListedPr = {
   readonly projectId: string;
   readonly repositoryId: string;
   readonly url: string;
+  readonly isOpen: boolean;
   readonly merge: MergeAnswer;
   /** Title and text as a list gives them, to see a change of them. */
   readonly text: string;
@@ -123,6 +124,7 @@ export function listedPr(raw: Raw, { org }: PrPlace): ListedPr | null {
     externalId: pullRequestExternalId(id),
     projectId: repo.projectId,
     repositoryId: repo.id,
+    isOpen: state === "open",
     url: pullRequestUrl(org, repo.project, repo.name, id),
     merge: mergeOf(raw, state),
     text,

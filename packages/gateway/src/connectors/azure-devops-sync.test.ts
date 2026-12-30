@@ -27,7 +27,8 @@ describe("the change stream", () => {
     w.azure.calls.length = 0;
     w.azure.put(1, PAY.id, { "System.State": "Closed" });
     expect(await w.run()).toMatchObject({ itemsUpserted: 1 });
-    expect(w.azure.calls.map((c) => c.path)).toEqual([
+    const tickets = w.azure.calls.filter((c) => c.path.includes("/wit/"));
+    expect(tickets.map((c) => c.path)).toEqual([
       "p-pay/_apis/wit/reporting/workitemrevisions",
       "p-pay/_apis/wit/workitemsbatch",
       "p-web/_apis/wit/reporting/workitemrevisions",
@@ -116,12 +117,14 @@ describe("the change stream", () => {
     ["not whether it is the last", { values: [], continuationToken: "x" }],
   ])("an answer with %s is a failure, not 'nothing changed'", async (_name, body) => {
     const w = world([PAY]);
+    w.azure.codeStatus = 403;
     w.azure.intercept = (c) => (c.path.includes("reporting") ? Response.json(body) : undefined);
     expect(await w.failure()).toBeInstanceOf(SyncRequestFailedError);
   });
 
   test("a stream that never moves on ends as a failure", async () => {
     const w = world([PAY]);
+    w.azure.codeStatus = 403;
     w.azure.intercept = (c) =>
       c.path.includes("reporting")
         ? Response.json({ values: [], continuationToken: "same", isLastBatch: false })
@@ -249,6 +252,7 @@ describe("what goes wrong", () => {
 
   test("no project with the right: a failure, and the report is kept", async () => {
     const w = world();
+    w.azure.codeStatus = 403;
     w.azure.intercept = (c) =>
       c.path.includes("/wit/") ? Response.json({}, { status: 403 }) : undefined;
     expect((await w.failure()).message).toContain("the token may not read tickets");
@@ -279,11 +283,13 @@ describe("what goes wrong", () => {
     w.azure.calls.length = 0;
     w.azure.intercept = () => Response.json({}, { status: 500 });
     expect((await w.failure()).message).toContain("HTTP 500");
-    expect(w.azure.calls).toHaveLength(3);
+    // Three for the tickets, three for the pull requests.
+    expect(w.azure.calls).toHaveLength(6);
   });
 
   test("a place that Azure DevOps no longer knows is read afresh", async () => {
     const w = world([PAY]);
+    w.azure.codeStatus = 403;
     w.azure.put(1, PAY.id);
     await w.run();
     w.azure.intercept = (c) =>
