@@ -2,6 +2,7 @@
 // for a few monitors per run. Written from Datadog's API reference; every doubt is `unknown`.
 
 import { RateLimitError } from "../../sync/types.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { isRecord } from "../../util/json-object.ts";
 import type { MuteState } from "./alert-episodes.ts";
 import type { MonitoringAnswer } from "./monitoring-request.ts";
@@ -30,7 +31,7 @@ type Match = {
 type Matches = { readonly matches: readonly Match[]; readonly complete: boolean };
 
 const tagsOf = (group: string): string[] => group.split(",").map((tag) => tag.trim());
-const groupKey = (group: string): string => tagsOf(group).sort().join(",");
+const groupKey = (group: string): string => tagsOf(group).toSorted(codeUnitCompare).join(",");
 
 function matchOf(raw: unknown): Match | null {
   const attributes = isRecord(raw) ? raw["attributes"] : undefined;
