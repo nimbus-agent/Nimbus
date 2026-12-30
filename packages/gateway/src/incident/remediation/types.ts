@@ -55,7 +55,8 @@ export type ProposalView = {
   readonly toolId: string;
   readonly input: unknown;
   readonly evidence: ProposalEvidence | null;
-  readonly confidence: number | null;
+  /** Always null; older apps read the key. */
+  readonly confidence: null;
   readonly reversibility: string;
   /** The condition a conditionally reversible row's undo rests on (listings never show plain "reversible" for it). */
   readonly reversibleIf?: string;

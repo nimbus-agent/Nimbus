@@ -23,17 +23,14 @@ const PROPOSAL = {
       dependents: ["web", "api"],
       dependentsTruncated: true,
     },
-    confidence: {
-      terms: [
-        { name: "deploy-before-alert", weight: 2, met: true },
-        { name: "same-service", weight: 1, met: false },
-      ],
-      total: 2,
-    },
+    // As a gateway of an earlier version sends it.
+    confidence: { terms: [{ name: "deploy-before-alert", weight: 2, met: true }], total: 2 },
+    ranBefore: true,
+    reasons: ["The last deployment of its service before the alert, 5 min before it"],
     dryRun: "would roll back to 4",
     target: "checkout",
   },
-  confidence: null,
+  confidence: 40,
   reversibility: "reversible",
   irreversibleReason: "drops the queue",
   status: "proposed",
@@ -63,8 +60,13 @@ describe("IncidentProposals", () => {
     expect(
       screen.getByText("Blast radius: unknown service (prod); dependents: web, api and more"),
     ).toBeInTheDocument();
-    expect(screen.getByText("met: deploy-before-alert (2)")).toBeInTheDocument();
-    expect(screen.getByText("not met: same-service (1)")).toBeInTheDocument();
+    const reasons = screen.getByRole("list", { name: "Reasons" }).querySelectorAll("li");
+    expect([...reasons].map((r) => r.textContent)).toEqual([
+      "Nimbus ran this rollback here before",
+      "The last deployment of its service before the alert, 5 min before it",
+    ]);
+    const region = document.body.textContent ?? "";
+    expect(region).not.toMatch(/confidence|40|deploy-before-alert/i);
     expect(screen.getByText("Evidence: deploy 42")).toBeInTheDocument();
     expect(screen.getByText("Not proposed (scale): nothing to scale")).toBeInTheDocument();
     expect(
@@ -87,6 +89,8 @@ describe("IncidentProposals", () => {
         ...PROPOSAL.evidence,
         items: [],
         confidence: null,
+        ranBefore: undefined,
+        reasons: undefined,
         blast: {
           service: "checkout",
           environment: null,
@@ -99,7 +103,7 @@ describe("IncidentProposals", () => {
     render(<IncidentProposals recordId={RECORD} />);
     expect(await screen.findByText(/This proposal is expired/)).toBeInTheDocument();
     expect(screen.getByText("Blast radius: checkout; dependents: none known")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Confidence terms" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Reasons" })).toBeNull();
   });
 
   it("says so when no remediation is proposed", async () => {

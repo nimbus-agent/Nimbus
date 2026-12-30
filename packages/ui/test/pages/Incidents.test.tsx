@@ -368,17 +368,12 @@ describe("Incidents page: proposals (IC10b)", () => {
           dependents: ["checkout"],
           dependentsTruncated: true,
         },
-        confidence: {
-          terms: [
-            { name: "deploy within 30m", weight: 0.5, met: true },
-            { name: "same service", weight: 0.3, met: false },
-          ],
-          total: 0.5,
-        },
+        confidence: null,
+        reasons: [`Its CI run ended as ${HOSTILE}`],
         dryRun: "none available",
         target: HOSTILE,
       },
-      confidence: 0.5,
+      confidence: null,
       reversibility: "reversible",
       irreversibleReason: null,
       status: "proposed",
@@ -427,8 +422,9 @@ describe("Incidents page: proposals (IC10b)", () => {
     const text = region.textContent ?? "";
     expect(text).toContain("rollback_deploy - argocd_rollback - proposed");
     expect(text).toContain("Blast radius: payments (prod); dependents: checkout and more");
-    expect(text).toContain("met: deploy within 30m (0.5)");
-    expect(text).toContain("not met: same service (0.3)");
+    expect(within(region).getByRole("list", { name: "Reasons" })).toHaveTextContent(
+      "Its CI run ended as <img src=x onerror=alert(1)>",
+    );
     expect(text).toContain("Dry run: none available");
     expect(text).toContain("Not proposed (flag_revert)");
     expect(text).not.toContain(String.fromCharCode(0x202e));
@@ -465,7 +461,7 @@ describe("Incidents page: proposals (IC10b)", () => {
     const region = screen.getByRole("region", { name: "Proposals" });
     expect(region).toHaveTextContent("Advisory mode is on");
     expect(region).toHaveTextContent("Irreversible: cannot be undone");
-    expect(region).toHaveTextContent("confidence not scored");
+    expect(region).not.toHaveTextContent("confidence");
     expect(region).toHaveTextContent("This proposal is denied");
     expect(within(region).queryAllByRole("button")).toHaveLength(0);
     expect(region.textContent ?? "").not.toContain("--pick");

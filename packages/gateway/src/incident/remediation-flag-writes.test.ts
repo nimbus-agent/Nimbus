@@ -252,7 +252,13 @@ describe("every other place the proposal reaches names the Unleash condition", (
       input: { ...UNLEASH, enabled: false },
     });
     const h = harnessWith({ enabled: true });
-    const top = h.svc.topProposal(h.recordId);
+    // A rollback of the deployment comes before a repeat, so the owner has turned that one down.
+    const topRepeat = () => {
+      h.svc.topProposal(h.recordId);
+      db.run("UPDATE incident_proposal SET status = 'denied' WHERE kind = 'rollback_deploy'");
+      return h.svc.topProposal(h.recordId);
+    };
+    const top = topRepeat();
     expect(top).toMatchObject({ toolId: "unleash_feature_toggle", reversibleIf: CONDITION });
     if (top === null) throw new Error("no top proposal");
     expect(proposalSection("pagerduty:PD1", top)).toContain(
@@ -260,7 +266,7 @@ describe("every other place the proposal reaches names the Unleash condition", (
     );
     db.run("DELETE FROM incident_proposal");
     seedPriorRun(db, { n: 2, toolId: "split_kill", input: SPLIT });
-    const split = h.svc.topProposal(h.recordId);
+    const split = topRepeat();
     expect(split?.toolId).toBe("split_kill");
     expect(split).not.toHaveProperty("reversibleIf");
   });

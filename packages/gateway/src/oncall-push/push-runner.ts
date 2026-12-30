@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { renderCascadeSection } from "../agents/_lib/incident-render.ts";
 import type { OncallIncident } from "../agents/_lib/oncall-types.ts";
+import { hardenedPlain } from "../agents/_lib/render.ts";
 import type { NimbusOncallPushToml } from "../config/oncall-push-toml.ts";
 import type { AssembleOutcome } from "../incident/assemble.ts";
 import { groupOf } from "../incident/cascade.ts";
@@ -89,7 +90,10 @@ export type PushedProposal = {
   readonly reversibility: string;
   /** The condition a conditionally reversible row's undo rests on (the Unleash toggle), else absent. */
   readonly reversibleIf?: string;
-  readonly confidence: number | null;
+  /** Always null; older apps read the key. */
+  readonly confidence: null;
+  readonly reasons?: readonly string[];
+  readonly ranBefore?: true;
   readonly expiresAtMs: number;
 };
 
@@ -189,11 +193,6 @@ function proposalPart(deps: OncallPushRunnerDeps, recordId: string): PushedPropo
   }
 }
 
-/**
- * The block appended to the PUSHED copy of a brief when the record has an open proposal (IC5b). Every value is
- * gateway-set (the proposal kind, the row's tool id and reversibility label, the confidence, the expiry, the
- * trigger item id the owner already reads in the brief); the proposal's input is never shown here.
- */
 /** The reversibility label first: never plain "reversible" for a row whose undo rests on a condition. */
 function pushedLabel(p: PushedProposal): string {
   if (p.reversibility === "irreversible") return "IRREVERSIBLE";
@@ -202,14 +201,23 @@ function pushedLabel(p: PushedProposal): string {
     : p.reversibility;
 }
 
+const RAN_BEFORE = "Nimbus ran this rollback here before";
+const REASON_MAX = 200;
+
+/**
+ * The block appended to the PUSHED copy of a brief when the record has an open proposal (IC5b). Every value is
+ * gateway-set (the proposal kind, the row's tool id and reversibility label, the reasons, the expiry, the
+ * trigger item id the owner already reads in the brief); the proposal's input is never shown here.
+ */
 export function proposalSection(incidentId: string, p: PushedProposal): string {
   const label = pushedLabel(p);
-  const confidence = p.confidence === null ? "" : `, confidence ${String(p.confidence)}`;
+  const why = [...(p.ranBefore === true ? [RAN_BEFORE] : []), ...(p.reasons ?? [])];
   return [
     "## Proposed remediation",
     "",
-    `[${label}] ${p.kind}: \`${p.toolId}\`${confidence} (proposal ${p.id}, open until ${new Date(p.expiresAtMs).toISOString()})`,
+    `[${label}] ${p.kind}: \`${p.toolId}\` (proposal ${p.id}, open until ${new Date(p.expiresAtMs).toISOString()})`,
     "",
+    ...(why.length === 0 ? [] : [...why.map((l) => `- ${hardenedPlain(l, REASON_MAX)}`), ""]),
     `Run it: \`nimbus oncall pushed ${incidentId} --remediate\`. You approve the exact action at your terminal; this push approves nothing.`,
   ].join("\n");
 }

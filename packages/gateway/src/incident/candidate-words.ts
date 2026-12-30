@@ -2,13 +2,6 @@
 
 import type { CandidateReason } from "./incident-record-types.ts";
 
-export type ReasonWords = {
-  /** Holds no provider text but a conclusion. */
-  readonly text: string;
-  /** It speaks against this deployment. */
-  readonly against: boolean;
-};
-
 function textOf(r: CandidateReason): string {
   switch (r.code) {
     case "last_before_alert":
@@ -28,9 +21,11 @@ function textOf(r: CandidateReason): string {
   }
 }
 
-export function reasonWords(r: CandidateReason): ReasonWords {
-  return {
-    text: textOf(r),
-    against: r.code === "marked_unsuccessful" || r.code === "same_commit_as_before",
-  };
+/** One line; holds no provider text but a conclusion. "Against: " when it speaks against the deployment. */
+export function reasonLine(r: CandidateReason): string {
+  const text = textOf(r);
+  if (r.code === "marked_unsuccessful" || r.code === "same_commit_as_before") {
+    return `Against: ${text}`;
+  }
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

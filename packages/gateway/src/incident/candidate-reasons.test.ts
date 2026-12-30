@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SHA, T0 } from "./__fixtures__/index-writers.ts";
 import { type ReasonFacts, reasonsFor, UNSUCCESSFUL } from "./candidate-reasons.ts";
-import { reasonWords } from "./candidate-words.ts";
+import { reasonLine } from "./candidate-words.ts";
 import type { CandidateReason, CiView } from "./incident-record-types.ts";
 
 const MIN = 60_000;
@@ -117,22 +117,19 @@ describe("the words", () => {
   ];
 
   test("one text each, and what speaks against it is marked", () => {
-    expect(all.map(reasonWords)).toEqual([
-      {
-        text: "the last deployment of its service before the alert, 30 min before it",
-        against: false,
-      },
-      { text: "45 min before the alert", against: false },
-      { text: "the alert came while it was still rolling out", against: false },
-      { text: "1 new error first seen after it started and before the alert", against: false },
-      { text: "4 new errors first seen after it started and before the alert", against: false },
-      { text: "its CI run ended as failure", against: false },
-      { text: "it was reported as cancelled, so it may not have gone live", against: true },
-      { text: "it shipped the same commit as the deployment before it", against: true },
+    expect(all.map(reasonLine)).toEqual([
+      "The last deployment of its service before the alert, 30 min before it",
+      "45 min before the alert",
+      "The alert came while it was still rolling out",
+      "1 new error first seen after it started and before the alert",
+      "4 new errors first seen after it started and before the alert",
+      "Its CI run ended as failure",
+      "Against: it was reported as cancelled, so it may not have gone live",
+      "Against: it shipped the same commit as the deployment before it",
     ]);
   });
 
   test("no percentage, and nothing is said to be the cause", () => {
-    for (const { text } of all.map(reasonWords)) expect(text).not.toMatch(/%|caus/i);
+    for (const text of all.map(reasonLine)) expect(text).not.toMatch(/%|caus/i);
   });
 });

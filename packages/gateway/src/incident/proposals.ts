@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import type { RemediationCatalog } from "../connectors/connector-writes/remediation-catalog.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
+import { reasonLine } from "./candidate-words.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { OUTAGE_RECORDS } from "./outage-records.ts";
 import type { ProposalDraft, ProposalReversibility } from "./proposal-store.ts";
@@ -16,8 +17,8 @@ import { isThreatService } from "./threat-sources.ts";
  * Every target comes from the record's typed ids, the owner's configuration bindings or an indexed value
  * (`argocd:application` history), never from provider text: an alert title cannot choose a tool or a target. Each
  * proposal carries its evidence (item ids and the rule), a blast radius (the services that depend on the target's
- * service through `depends_on`, the environment), the fixed dry-run line, and, for the causal kinds, a confidence
- * from fixed weights whose terms and arithmetic are printed.
+ * service through `depends_on`, the environment), the fixed dry-run line, and, for a rollback, the reasons that name
+ * its deployment. There is no score: nothing here can say how likely a cause is.
  *
  * What cannot be proposed is listed with its reason (`unavailable`), never silently dropped.
  */
@@ -25,29 +26,11 @@ import { isThreatService } from "./threat-sources.ts";
 export const DRY_RUN_LINE =
   "--dry-run reads the target's current state and, where its reader captures it, predicts the outcome; nothing is run";
 
-/** The fixed confidence weights (sum 100). */
-export const CONFIDENCE_WEIGHTS = Object.freeze({
-  deploy_in_window: 40,
-  deploy_env_bound: 20,
-  prior_success: 25,
-  recency: 15,
-});
-
-/** A record opened this recently scores the `recency` term. */
-export const RECENCY_WINDOW_MS = 60 * 60 * 1000;
-
 const MAX_ROLLBACKS = 3;
 const MAX_REPEATS = 3;
 const MAX_DEPENDENTS = 20;
 
 export type ProposalKind = "rollback_deploy" | "repeat_last" | "acknowledge" | "close";
-
-export type ConfidenceTerm = {
-  readonly name: string;
-  readonly weight: number;
-  readonly met: boolean;
-};
-export type Confidence = { readonly terms: readonly ConfidenceTerm[]; readonly total: number };
 
 export type ProposalEvidence = {
   readonly rule: string;
@@ -60,7 +43,12 @@ export type ProposalEvidence = {
     readonly dependents: readonly string[];
     readonly dependentsTruncated: boolean;
   };
-  readonly confidence: Confidence | null;
+  /** Always null: earlier versions stored a number, and older apps still read the key. */
+  readonly confidence: null;
+  /** Why the deployment it rolls back may matter, one line each; absent when the record lists none. */
+  readonly reasons?: readonly string[];
+  /** Nimbus ran a rollback of this application for another incident of the service. */
+  readonly ranBefore?: true;
   readonly dryRun: string;
   /** The target the action names, for display (an application, an instance). */
   readonly target: string;
@@ -93,7 +81,6 @@ export type DeriveInput = {
   readonly bindings: ServiceBindings | undefined;
   /** Every configured service's declared `depends_on` (the blast radius). */
   readonly dependsOn: ReadonlyMap<string, readonly string[]>;
-  readonly nowMs: number;
   /** The tool ids the engine may propose (`connectors/connector-writes/remediation-catalog.ts`, injected). */
   readonly catalog: RemediationCatalog;
   /** The declared reversibility of a write row (`unknown` for an unlisted tool). */
@@ -153,9 +140,10 @@ function evidenceOf(
   rule: string,
   items: readonly string[],
   target: string,
-  confidence: Confidence | null,
+  why: Pick<ProposalEvidence, "reasons" | "ranBefore"> = {},
 ): ProposalEvidence {
-  return { rule, items, blast: blastOf(input), confidence, dryRun: DRY_RUN_LINE, target };
+  const blast = blastOf(input);
+  return { rule, items, blast, confidence: null, ...why, dryRun: DRY_RUN_LINE, target };
 }
 
 function draftOf(
@@ -171,13 +159,8 @@ function draftOf(
     toolId,
     input: toolInput,
     evidence,
-    confidence: evidence.confidence === null ? null : evidence.confidence.total,
     reversibility: input.reversibilityOf(toolId),
   };
-}
-
-function confidenceOf(terms: readonly ConfidenceTerm[]): Confidence {
-  return { terms, total: terms.reduce((n, t) => n + (t.met ? t.weight : 0), 0) };
 }
 
 type AppRow = { id: string; metadata: string | null };
@@ -209,21 +192,23 @@ function historyOf(metadata: string | null): HistoryEntry[] | undefined {
   return out;
 }
 
-function priorSuccess(
-  db: Database,
-  recordId: string,
-  service: string | null,
-  kind: string,
-): boolean {
-  if (service === null) return false;
+function rolledBackBefore(db: Database, input: DeriveInput, app: string): boolean {
   return (
     db
       .query(
         `SELECT 1 AS n FROM incident_proposal p JOIN ${OUTAGE_RECORDS} r ON r.id = p.record_id
-          WHERE r.service = ? AND p.kind = ? AND p.status = 'executed' AND p.record_id <> ? LIMIT 1`,
+          WHERE r.service = ? AND p.kind = 'rollback_deploy' AND p.status = 'executed' AND p.record_id <> ?
+            AND CASE WHEN json_valid(p.input_json) THEN json_extract(p.input_json, '$.name') END = ?
+          LIMIT 1`,
       )
-      .get(service, kind, recordId) !== null
+      .get(input.record.binding.service, input.recordId, app) !== null
   );
+}
+
+function reasonsFor(record: IncidentRecordV1, deploymentId: string): readonly string[] | undefined {
+  return record.change.candidates?.items
+    .find((c) => c.deployment.id === deploymentId)
+    ?.reasons.map(reasonLine);
 }
 
 function rollbacks(
@@ -250,18 +235,7 @@ function rollbacks(
         "no Argo CD application is bound to this service ([ci.service.<id>] argocd_apps), so a rollback cannot be derived",
     });
   }
-  const service = input.record.binding.service;
-  const envBound = input.bindings?.deployEnvironments.includes(dep.environment) === true;
-  const prior = priorSuccess(db, input.recordId, service, "rollback_deploy");
-  const recent =
-    input.record.trigger.opened.ms !== null &&
-    input.nowMs - input.record.trigger.opened.ms <= RECENCY_WINDOW_MS;
-  const confidence = confidenceOf([
-    { name: "deploy_in_window", weight: CONFIDENCE_WEIGHTS.deploy_in_window, met: true },
-    { name: "deploy_env_bound", weight: CONFIDENCE_WEIGHTS.deploy_env_bound, met: envBound },
-    { name: "prior_success", weight: CONFIDENCE_WEIGHTS.prior_success, met: prior },
-    { name: "recency", weight: CONFIDENCE_WEIGHTS.recency, met: recent },
-  ]);
+  const reasons = reasonsFor(input.record, dep.id);
   for (const app of apps.slice(0, MAX_ROLLBACKS)) {
     const row = db
       .query(
@@ -304,7 +278,10 @@ function rollbacks(
         "rollback_deploy",
         input.catalog.argoRollback,
         { name: app, id: earlier.id },
-        evidenceOf(input, "deploy_before_open:argocd_history", [dep.id, row.id], app, confidence),
+        evidenceOf(input, "deploy_before_open:argocd_history", [dep.id, row.id], app, {
+          ...(reasons === undefined ? {} : { reasons }),
+          ...(rolledBackBefore(db, input, app) ? { ranBefore: true } : {}),
+        }),
       ),
     );
   }
@@ -339,34 +316,13 @@ function repeats(db: Database, input: DeriveInput, drafts: ProposalDraft[]): voi
     const key = `${r.tool_id}\n${canonicalJson(parsed)}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const recent =
-      input.record.trigger.opened.ms !== null &&
-      input.nowMs - input.record.trigger.opened.ms <= RECENCY_WINDOW_MS;
-    const confidence = confidenceOf([
-      {
-        name: "deploy_in_window",
-        weight: CONFIDENCE_WEIGHTS.deploy_in_window,
-        met: input.record.change.deployment !== null,
-      },
-      {
-        name: "deploy_env_bound",
-        weight: CONFIDENCE_WEIGHTS.deploy_env_bound,
-        met:
-          input.record.change.deployment !== null &&
-          input.bindings?.deployEnvironments.includes(
-            input.record.change.deployment.environment,
-          ) === true,
-      },
-      { name: "prior_success", weight: CONFIDENCE_WEIGHTS.prior_success, met: true },
-      { name: "recency", weight: CONFIDENCE_WEIGHTS.recency, met: recent },
-    ]);
     drafts.push(
       draftOf(
         input,
         "repeat_last",
         r.tool_id,
         parsed as Record<string, unknown>,
-        evidenceOf(input, "same_service_prior_success", [r.id, r.record_id], r.tool_id, confidence),
+        evidenceOf(input, "same_service_prior_success", [r.id, r.record_id], r.tool_id),
       ),
     );
     n += 1;
@@ -387,14 +343,14 @@ function alertActions(input: DeriveInput, drafts: ProposalDraft[]): void {
       "acknowledge",
       tools.ack,
       target,
-      evidenceOf(input, "trigger_open", [t.itemId], t.providerId, null),
+      evidenceOf(input, "trigger_open", [t.itemId], t.providerId),
     ),
     draftOf(
       input,
       "close",
       tools.close,
       target,
-      evidenceOf(input, "trigger_open", [t.itemId], t.providerId, null),
+      evidenceOf(input, "trigger_open", [t.itemId], t.providerId),
     ),
   );
 }

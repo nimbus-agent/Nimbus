@@ -34,6 +34,7 @@ import {
   type ProposalDraft,
   type ProposalRow,
   setAdvisory,
+  storedEvidence,
   supersedeProposal,
   syncProposals,
 } from "./proposal-store.ts";
@@ -44,10 +45,10 @@ import {
   proposalIdFor,
 } from "./proposals.ts";
 import type { RemediateOutcome, TopProposal, UndoOutcome } from "./proposals-preview.ts";
+import { firstToPush, whyOf } from "./push-order.ts";
 import { createProposalListing, requireRecord } from "./remediation/listing.ts";
 import {
   notReversibleText,
-  parseEvidence,
   recordRun,
   recordRunFailure,
   requireStoredAction,
@@ -124,7 +125,6 @@ export function createRemediation(deps: RemediationDeps) {
       record: rec.record,
       bindings: deps.bindingsFor(rec.record.binding.service),
       dependsOn: deps.dependsOn(),
-      nowMs: now(),
       catalog: REMEDIATION_CATALOG,
       reversibilityOf: (toolId) => reversibilityClassOf(rowOf(toolId)),
     };
@@ -134,14 +134,13 @@ export function createRemediation(deps: RemediationDeps) {
   function view(p: ProposalRow): ProposalView {
     const row = rowOf(p.tool_id);
     const decl = row?.reversibility;
-    const evidence = parseEvidence(p.evidence_json) as ProposalEvidence | null;
     return {
       id: p.id,
       kind: p.kind,
       toolId: p.tool_id,
       input: JSON.parse(p.input_json) as unknown,
-      evidence,
-      confidence: p.confidence,
+      evidence: storedEvidence(p.evidence_json) as ProposalEvidence | null,
+      confidence: null,
       reversibility: p.reversibility,
       ...reversibleIfOf(p.tool_id),
       irreversibleReason: decl?.class === "irreversible" ? decl.reason : null,
@@ -163,17 +162,13 @@ export function createRemediation(deps: RemediationDeps) {
 
   /**
    * The proposal a push carries (IC5b, approve-from-push): derive and store WITHOUT reviving (a push is not the
-   * owner's explicit listing, so a proposal the owner denied or let expire stays so), then the OPEN proposal with
-   * the highest confidence (no confidence ranks lowest; a tie keeps list order), or null. Builds no action and
+   * owner's explicit listing, so a proposal the owner denied or let expire stays so), then the first OPEN proposal
+   * of a fixed order (`push-order.ts`), or null. Builds no action and
    * runs nothing: the push stores the id, and only `remediate` can act on it.
    */
   function topProposal(ref: string): TopProposal | null {
     const listed = listing.listAndStore(ref, false);
-    let best: ProposalView | undefined;
-    for (const p of listed.proposals) {
-      if (p.status !== "proposed") continue;
-      if (best === undefined || (p.confidence ?? -1) > (best.confidence ?? -1)) best = p;
-    }
+    const best = firstToPush(listed.proposals.filter((p) => p.status === "proposed"));
     if (best === undefined) return null;
     return {
       recordId: listed.recordId,
@@ -182,7 +177,8 @@ export function createRemediation(deps: RemediationDeps) {
       toolId: best.toolId,
       reversibility: best.reversibility,
       ...(best.reversibleIf === undefined ? {} : { reversibleIf: best.reversibleIf }),
-      confidence: best.confidence,
+      confidence: null,
+      ...whyOf(best.evidence),
       expiresAtMs: best.expiresAtMs,
     };
   }
@@ -447,7 +443,7 @@ export function createRemediation(deps: RemediationDeps) {
         inverseId,
         inverseRow,
         inverseInput,
-        blastForPrompt(parseEvidence(stored.evidence_json), true),
+        blastForPrompt(storedEvidence(stored.evidence_json), true),
       );
       const executor = deps.makeExecutor({
         clientId: p.clientId,

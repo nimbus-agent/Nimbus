@@ -60,7 +60,6 @@ describe("a rollback that Nimbus ran", () => {
     toolId: "argocd_app_rollback",
     input: { name: "pay", id: 1 },
     evidence,
-    confidence: null,
     reversibility: "reversible",
   });
 

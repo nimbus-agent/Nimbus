@@ -5,7 +5,7 @@
  */
 
 import type { Undone } from "../../incident/candidate-undone.ts";
-import { reasonWords } from "../../incident/candidate-words.ts";
+import { reasonLine } from "../../incident/candidate-words.ts";
 import type {
   CandidateReason,
   ChangeCandidate,
@@ -52,12 +52,6 @@ function sourcesOf(r: CandidateReason, ci: CiView | null): string {
   return `: ${links}${more > 0 ? ` and ${String(more)} more` : ""}`;
 }
 
-function reasonText(r: CandidateReason, ci: CiView | null): string {
-  const { text, against } = reasonWords(r);
-  const words = against ? `Against: ${text}` : text.charAt(0).toUpperCase() + text.slice(1);
-  return `${plain(words)}${sourcesOf(r, ci)}`;
-}
-
 /** Not when a reason names the run already. */
 function ciText({ ci, reasons }: ChangeCandidate): string[] {
   if (ci === null || reasons.some((r) => r.code === "ci_run_failed")) return [];
@@ -75,7 +69,7 @@ function entry(read: RecordCandidates, c: ChangeCandidate): string[] {
     ...undoneOf(read, c).map((u) => undoneText(u, read.openedAtMs)),
     ...(c.pr === null ? [] : [`Pull request: ${hardenedTitleLink(c.pr.title, c.pr.url)}`]),
     ...ciText(c),
-    ...c.reasons.map((r) => reasonText(r, c.ci)),
+    ...c.reasons.map((r) => `${plain(reasonLine(r))}${sourcesOf(r, c.ci)}`),
   ];
   return [
     `- ${hardenedTitleLink(d.title, d.url)}${service}, ${plain(d.environment)}, ${commit}${other ? standing : ""}`,

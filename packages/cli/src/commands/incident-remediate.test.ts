@@ -83,14 +83,14 @@ describe("parsing", () => {
 });
 
 describe("formatProposals", () => {
-  test("the reversibility label is first on each entry; confidence arithmetic, evidence, blast radius and dry run follow", () => {
+  test("the reversibility label is first on each entry; the reasons, evidence, blast radius and dry run follow", () => {
     const text = formatProposals(reply());
     expect(text).toContain(`Incident ${REC} (record version 3). Advisory mode: off.`);
     expect(text).toContain(
       `1. [reversible] rollback_deploy - argocd_app_rollback name=pay-app id=6  (${PRP})`,
     );
     expect(text).toContain(
-      "confidence 75 of 100 = deploy_in_window 40 + deploy_env_bound 20 + recency 15 (not met: prior_success)",
+      "\n   - Nimbus ran this rollback here before\n   - The last deployment of its service before the alert, 5 min before it\n   evidence:",
     );
     expect(text).toContain(
       "evidence: deploy_before_open:argocd_history (deployment:d1, argocd:pay-app)",
@@ -106,6 +106,15 @@ describe("formatProposals", () => {
     expect(text).toContain(`nimbus incident remediate ${REC} --pick <n>`);
   });
 
+  test("a gateway of an earlier version still sends its number: it is not printed", () => {
+    const confidence = { terms: [{ name: "recency", weight: 75, met: true }], total: 75 };
+    const { ranBefore: _r, reasons: _w, ...evidence } = proposal().evidence ?? {};
+    const older = { ...proposal(), confidence: 75, evidence: { ...evidence, confidence } };
+    const text = formatProposals(reply({ proposals: [older] }));
+    expect(text).toContain("   evidence: deploy_before_open:argocd_history");
+    expect(text).not.toMatch(/confidence|75|recency|scored/i);
+  });
+
   test("an irreversible proposal says so, with its reason, before anything else on its line", () => {
     const text = formatProposals(
       reply({
@@ -116,7 +125,7 @@ describe("formatProposals", () => {
             input: { incidentId: "PD1" },
             reversibility: "irreversible",
             irreversibleReason: "a PagerDuty incident cannot be reopened through Nimbus",
-            evidence: { rule: "trigger_open", items: [], confidence: null },
+            evidence: { rule: "trigger_open", items: [] },
           }),
         ],
       }),
@@ -124,7 +133,6 @@ describe("formatProposals", () => {
     expect(text).toContain(
       "1. [IRREVERSIBLE: a PagerDuty incident cannot be reopened through Nimbus] close - pd_incident_resolve incidentId=PD1",
     );
-    expect(text).toContain("confidence: not scored (this action does not depend on a diagnosis)");
   });
 
   test("unknown reversibility, no proposals, advisory on, past proposals with their action ids and undo state", () => {
@@ -178,7 +186,7 @@ describe("formatProposals", () => {
                 dependents: [evil],
                 dependentsTruncated: true,
               },
-              confidence: { terms: [{ name: evil, weight: 1, met: false }], total: 0 },
+              reasons: [evil],
               dryRun: evil,
             },
           }),
@@ -190,7 +198,6 @@ describe("formatProposals", () => {
     expect(text).not.toContain("\u202e");
     expect(text).not.toContain("\u0007");
     expect(text.split("\n").some((l) => l.trim() === "INJECT")).toBe(false);
-    expect(text).toContain("nothing met");
     expect(text).toContain("and more depend on it");
   });
 
@@ -199,7 +206,6 @@ describe("formatProposals", () => {
       reply({ proposals: [proposal({ evidence: null, input: "scalar" })] }),
     );
     expect(text).toContain("1. [reversible]");
-    expect(text).toContain("confidence: not scored");
     const bare = formatProposals(
       reply({ proposals: [proposal({ evidence: { items: undefined } as never })] }),
     );

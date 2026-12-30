@@ -58,7 +58,6 @@ export type PushedProposal = {
   reversibility: string;
   /** The condition a conditionally reversible row's undo rests on; absent from an older gateway. */
   reversibleIf?: string;
-  confidence: number | null;
   expiresAtMs: number;
 };
 type ListResult = {

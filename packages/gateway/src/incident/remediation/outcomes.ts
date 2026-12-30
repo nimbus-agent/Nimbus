@@ -13,14 +13,6 @@ import { RemediationError } from "../remediation-guards.ts";
 
 const ACTION_ID_RE = /^act_[0-9a-f]{16}$/;
 
-export function parseEvidence(json: string): unknown {
-  try {
-    return JSON.parse(json) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 export function undoRefusal(message: string): RemediationError {
   return new RemediationError("ERR_UNDO_REFUSED", message);
 }
