@@ -56,6 +56,14 @@ describe("a finding of Security Hub", () => {
     expect(brief().b.unattributed.count).toBe(3);
   });
 
+  test("the empty lists above point to them, and do not say that nothing has a fix", () => {
+    hubFinding(db, vulnerability(1));
+    const { text } = brief();
+    expect(text).toContain("No open finding names a repository: see `## Unattributed`.");
+    expect(text).toContain("No open finding on a repository has a fixed version.");
+    expect(brief(HUB_ON, REPO).text).toContain("No open findings for this target.");
+  });
+
   test("hostile names do no harm", () => {
     const evil = `x\u202e\u001b[2J](https://evil.example) ${ACCESS_KEY}`;
     hubFinding(

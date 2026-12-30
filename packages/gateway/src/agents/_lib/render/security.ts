@@ -96,8 +96,13 @@ function summaryBlock(b: SecurityBrief): string {
 }
 
 function topBlock(b: SecurityBrief): string {
-  if (b.top.length === 0)
-    return [SECURITY_TOP_HEADING, "", "No open findings for this target."].join("\n");
+  if (b.top.length === 0) {
+    const elsewhere = b.query.scope.kind === "all" && b.totalOpen === 0 && b.unattributed.count > 0;
+    const none = elsewhere
+      ? "No open finding names a repository: see `## Unattributed`."
+      : "No open findings for this target.";
+    return [SECURITY_TOP_HEADING, "", none].join("\n");
+  }
   const shown =
     b.topTotal > b.top.length
       ? [
@@ -123,7 +128,11 @@ function byServiceBlock(b: SecurityBrief): string {
 function fixableBlock(b: SecurityBrief): string {
   const { count, top } = b.fixableNow;
   if (count === 0) {
-    return [SECURITY_FIXABLE_HEADING, "", "No open finding has a fixed version."].join("\n");
+    const none =
+      b.unattributed.count > 0
+        ? "No open finding on a repository has a fixed version."
+        : "No open finding has a fixed version.";
+    return [SECURITY_FIXABLE_HEADING, "", none].join("\n");
   }
   const cut =
     count > top.length

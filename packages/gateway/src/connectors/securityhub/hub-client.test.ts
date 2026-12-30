@@ -86,10 +86,16 @@ describe("the answer", () => {
     expect(hub.commands[1]).toContain(`--starting-token=${first.next.token}`);
   });
 
+  test("a long token of AWS's is still one: the program wraps it and makes it a third longer", async () => {
+    const NextToken = "a".repeat(12_000);
+    hub.instead = () => ({ ok: true, text: JSON.stringify({ Findings: [], NextToken }) });
+    expect((await client().findings(EU, CHECKS, null)).next).toMatchObject({ kind: "token" });
+  });
+
   test.each([
     ["an option", "--debug"],
     ["a space", "a b"],
-    ["too long", "a".repeat(8193)],
+    ["too long", "a".repeat(16_385)],
   ])("a token that is %s is damaged", async (_name, NextToken) => {
     hub.instead = () => ({ ok: true, text: JSON.stringify({ Findings: [], NextToken }) });
     expect((await client().findings(EU, CHECKS, null)).next).toEqual({ kind: "damaged" });

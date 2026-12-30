@@ -50,8 +50,8 @@ export type HubClient = {
 /** AWS answers with this one code when Security Hub is off and when somebody may not ask. */
 const NOT_ENABLED = /An error occurred \(InvalidAccessException\).*\bnot subscribed\b/;
 const NOT_ALLOWED = /An error occurred \(InvalidAccessException\)/;
-/** It becomes an argument of the `aws` program. */
-const TOKEN = /^[A-Za-z0-9+/=_][A-Za-z0-9+/=_-]{0,8191}$/;
+/** It becomes an argument of the `aws` program; Windows takes 32,767 characters for a whole command. */
+const TOKEN = /^[A-Za-z0-9+/=_][A-Za-z0-9+/=_-]{0,16383}$/;
 
 const equals = (...values: string[]) => values.map((Value) => ({ Value, Comparison: "EQUALS" }));
 
