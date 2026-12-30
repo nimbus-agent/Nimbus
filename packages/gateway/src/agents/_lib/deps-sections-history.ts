@@ -11,6 +11,7 @@
 import { normalizePackage } from "../../security/findings/normalize.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { isRevertTitle } from "../../util/revert-title.ts";
 import type {
   DepsCapped,
   DepsCiRun,
@@ -32,16 +33,6 @@ import {
   type DepsPastBump,
   type DepsPrRow,
 } from "./deps-types.ts";
-
-const REVERT_SUFFIX = /^ \(#\d+\)$/;
-
-/** `candidate` is exactly `Revert "<bumpTitle>"`, optionally followed by ` (#<digits>)`. No substring match. */
-export function isRevertTitle(candidate: string, bumpTitle: string): boolean {
-  const head = `Revert "${bumpTitle}"`;
-  if (!candidate.startsWith(head)) return false;
-  const rest = candidate.slice(head.length);
-  return rest === "" || REVERT_SUFFIX.test(rest);
-}
 
 /**
  * The latest run per workflow (runs arrive newest first): any failure → failure; else any running → running; else
