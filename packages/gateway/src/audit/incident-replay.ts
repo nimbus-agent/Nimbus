@@ -48,6 +48,8 @@ export type ChainCheck = {
   readonly ok: boolean;
   readonly verifiedRows: number;
   readonly brokenAt: number | undefined;
+  /** Rows an old `db repair` wrote without their hashes (`db/audit-verify.ts`). */
+  readonly gaps?: readonly number[] | undefined;
   readonly reason: string | undefined;
 };
 
@@ -159,6 +161,8 @@ export type ReplayRange = {
   readonly ok: boolean;
   readonly verifiedRows: number;
   readonly firstBreak: number | null;
+  /** Audit rows without a checksum inside the range; absent without one. */
+  readonly gaps?: readonly number[];
   readonly reason: string | null;
 };
 
@@ -190,6 +194,7 @@ export function chainVerifiers(idx: LocalIndex): ReplayVerifiers {
         ok: r.ok,
         verifiedRows: r.verifiedRows,
         brokenAt: r.firstBreakAtId,
+        gaps: r.gaps,
         reason: r.reason,
       };
     },
@@ -372,6 +377,7 @@ function range(
     ok: r.ok,
     verifiedRows: r.verifiedRows,
     firstBreak: r.brokenAt ?? null,
+    ...(r.gaps === undefined ? {} : { gaps: r.gaps }),
     reason: r.reason ?? null,
   };
 }

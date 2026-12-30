@@ -1,5 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { fetchAuditLog } from "../lib/audit-export-pages.ts";
+import { auditGapText } from "../lib/audit-gaps.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -71,6 +72,8 @@ export async function runAuditVerify(client: IPCClient, full: boolean): Promise<
     ok: boolean;
     verifiedRows: number;
     firstBreakAtId?: number;
+    /** Absent from an older gateway, and without one. */
+    gaps?: number[];
     reason?: string;
   }>("audit.verify", { full });
   if (out.ok) {
@@ -82,9 +85,18 @@ export async function runAuditVerify(client: IPCClient, full: boolean): Promise<
     );
     process.exitCode = 0;
   } else {
-    console.log(
-      `[FAIL] chain break at row ${String(out.firstBreakAtId)}: ${out.reason ?? "unknown"}`,
-    );
+    const gaps = out.gaps ?? [];
+    if (gaps.length > 0) {
+      console.log(`[FAIL] ${auditGapText(gaps)}`);
+      const broken = out.firstBreakAtId !== undefined;
+      console.log(
+        `       The other ${String(out.verifiedRows)} rows checked${broken ? " before the break below" : ""} are unbroken.`,
+      );
+    }
+    if (gaps.length === 0 || out.firstBreakAtId !== undefined) {
+      const at = out.firstBreakAtId === undefined ? "" : ` at row ${String(out.firstBreakAtId)}`;
+      console.log(`[FAIL] chain break${at}: ${out.reason ?? "unknown"}`);
+    }
     process.exitCode = 1;
   }
 }
@@ -190,6 +202,7 @@ interface ReplayRangeView {
   readonly ok: boolean;
   readonly verifiedRows: number;
   readonly firstBreak: number | null;
+  readonly gaps?: readonly number[];
   readonly reason: string | null;
 }
 export interface ReplayView {
@@ -269,9 +282,13 @@ function replayRowLine(r: ReplayRowView, indent: string): string[] {
 function rangeLine(label: string, r: ReplayRangeView | null): string {
   if (r === null) return `${label}: not verified (no rows read)`;
   const span = `rows after #${String(r.anchorId)} up to #${String(r.toId)} (${String(r.rowsRead)} read, ${String(r.verifiedRows)} verified)`;
-  return r.ok
-    ? `${label}: ok over ${span}`
-    : `${label}: BROKEN at #${String(r.firstBreak)} over ${span}: ${oneLineClean(r.reason ?? "unknown")}`;
+  if (r.ok) return `${label}: ok over ${span}`;
+  const gaps = r.gaps ?? [];
+  const gapText = gaps.length === 0 ? "" : ` ${auditGapText(gaps)}`;
+  if (r.firstBreak === null && gapText !== "") {
+    return `${label}: NOT PROVEN over ${span}:${gapText}`;
+  }
+  return `${label}: BROKEN at #${String(r.firstBreak)} over ${span}: ${oneLineClean(r.reason ?? "unknown")}${gapText === "" ? "" : `.${gapText}`}`;
 }
 
 type ReplayVersionView = ReplayView["record"]["versions"][number];

@@ -4,6 +4,7 @@
 // source, so the reply types below mirror `gateway/src/audit/agent-door-proof.ts` by hand: if that
 // file changes `ProposerProof`, change this and its test fixture too.
 import type { IPCClient } from "../ipc-client/index.ts";
+import { auditGapText } from "../lib/audit-gaps.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
@@ -41,6 +42,8 @@ export interface ProposerProofView {
     readonly unreadableRows: number;
     /** Reserved-range egress rows that name no capture; absent from an older gateway. */
     readonly foreignRows?: number;
+    /** Audit rows without a checksum, when they are all that is wrong with the chain. */
+    readonly auditGaps?: readonly number[];
     readonly notChecked: { readonly preVersionCaptures: number; readonly prunedGateRows: number };
   };
 }
@@ -144,8 +147,12 @@ const CAUSE_SENTENCES: Readonly<Record<string, (p: ProposerProofView) => string>
     const where = sides.length === 0 ? "" : ` on ${sides.join(" and ")}`;
     return `The scan stopped at its row cap${where}, so rows may be missing from this report.`;
   },
-  audit_chain_broken: () =>
-    "The audit log's hash chain does not verify, so its rows cannot be trusted.",
+  audit_chain_broken: (p) => {
+    const gaps = p.completeness.auditGaps ?? [];
+    return gaps.length > 0
+      ? `The audit log cannot be proved whole. ${auditGapText(gaps)}`
+      : "The audit log's hash chain does not verify, so its rows cannot be trusted.";
+  },
   egress_chain_broken: () =>
     "The egress ledger's hash chain does not verify, so its rows cannot be trusted.",
   coverage_none: () =>

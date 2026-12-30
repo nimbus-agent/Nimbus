@@ -179,6 +179,18 @@ describe("formatProposerProof", () => {
     );
   });
 
+  it("an audit entry without a checksum is explained, not called a broken chain", () => {
+    const text = formatProposerProof(
+      proof(
+        {},
+        { status: "indeterminate", causes: ["audit_chain_broken"], auditGaps: [236] },
+      ) as never,
+    );
+    expect(text).toContain("INDETERMINATE");
+    expect(text).toContain("cannot be proved whole. Row 236 was written by `nimbus db repair`");
+    expect(text).not.toContain("cannot be trusted");
+  });
+
   it.each([
     ["mismatch", "disagree about at least one proposal"],
     ["unreadable_row", "2 audit row(s) of this kind could not be read"],

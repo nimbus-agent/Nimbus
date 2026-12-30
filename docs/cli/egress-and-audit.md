@@ -226,6 +226,8 @@ Without `--full`, a row changed after an earlier check is not looked at again, a
 
 **Exit codes:** `0` = chain intact, `1` = break detected (output names the first broken row id and the reason — e.g. `prev_hash mismatch`, `row_hash mismatch`, `missing predecessor`).
 
+**An entry without a checksum.** Up to 12.27.0, `nimbus db repair` wrote its own entry (`db.repair`) without its hashes. `audit verify` names such a row, checks the entries before and after it, and still exits `1`: whether entries are missing at that place cannot be proved. `nimbus audit replay` and `nimbus prove --by-proposer` say the same when the row is in their range. Nothing in the log is changed. Any other row without its hashes is a break.
+
 A break indicates either tampering or unsynchronized writes. A break is a hard finding — file an internal issue and capture a `nimbus audit export` snapshot before any other action.
 
 ---
