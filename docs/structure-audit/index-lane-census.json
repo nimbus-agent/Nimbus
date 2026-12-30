@@ -7,11 +7,11 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 901,
-    "writes": 171,
-    "unmatchedItemReads": 109,
+    "reads": 906,
+    "writes": 176,
+    "unmatchedItemReads": 108,
     "totalAbsence": 51,
-    "partialCoverage": 58,
+    "partialCoverage": 57,
     "ambiguousReadCount": 10,
     "parameterizedReads": 43,
     "nonItemReads": 13,
@@ -521,161 +521,161 @@
       "kind": "metadata-key",
       "value": "opened_at_ms",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 130
+      "line": 133
     },
     {
       "table": "item",
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 158
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "pagerduty_service_id",
-      "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 159
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "status",
-      "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 160
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "urgency",
-      "file": "packages/gateway/src/preflight/preflight.ts",
       "line": 161
     },
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "severity",
+      "value": "pagerduty_service_id",
       "file": "packages/gateway/src/preflight/preflight.ts",
       "line": 162
     },
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "severity",
+      "value": "status",
       "file": "packages/gateway/src/preflight/preflight.ts",
       "line": 163
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "urgency",
+      "file": "packages/gateway/src/preflight/preflight.ts",
+      "line": 164
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "severity",
+      "file": "packages/gateway/src/preflight/preflight.ts",
+      "line": 165
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "severity",
+      "file": "packages/gateway/src/preflight/preflight.ts",
+      "line": 166
     },
     {
       "table": "item",
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 196
+      "line": 199
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 190
+      "line": 193
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "workflow_name",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 191
+      "line": 194
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 198
+      "line": 201
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "conclusion",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 202
+      "line": 205
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 269
+      "line": 272
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 276
+      "line": 279
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 284
+      "line": 287
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 144
+      "line": 147
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "severity",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 145
+      "line": 148
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "opened_at_ms",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 146
+      "line": 149
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 148
+      "line": 151
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "conclusion",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 231
+      "line": 234
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 233
+      "line": 236
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 300
+      "line": 303
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 302
+      "line": 305
     },
     {
       "table": "item",
@@ -927,49 +927,42 @@
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/metrics/service-identity.ts",
-      "line": 58
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "repo",
-      "file": "packages/gateway/src/metrics/service-identity.ts",
-      "line": 62
+      "line": 40
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/metrics/stats.ts",
-      "line": 166
+      "line": 162
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/metrics/stats.ts",
+      "line": 164
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/metrics/stats.ts",
+      "line": 166
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/metrics/stats.ts",
+      "line": 167
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/metrics/stats.ts",
       "line": 168
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merged_at",
-      "file": "packages/gateway/src/metrics/stats.ts",
-      "line": 170
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merged_at",
-      "file": "packages/gateway/src/metrics/stats.ts",
-      "line": 171
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merged_at",
-      "file": "packages/gateway/src/metrics/stats.ts",
-      "line": 172
     },
     {
       "table": "item",
@@ -1011,105 +1004,112 @@
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 103
+      "line": 108
     },
     {
       "table": "item",
       "kind": "type",
       "value": "deployment",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 151
+      "line": 159
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 40
+      "line": 47
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "project",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 43
+      "line": 50
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 43
+      "line": 50
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "jobName",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 46
+      "line": 53
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "head_sha",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 59
+      "line": 66
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "headSha",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 61
+      "line": 68
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "meta_v",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 62
+      "line": 69
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "reason",
+      "file": "packages/gateway/src/metrics/dora/deploys.ts",
+      "line": 96
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "conclusion",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 112
+      "line": 117
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/metrics/dora/deploys.ts",
+      "line": 121
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 162
+      "line": 170
     },
     {
       "table": "item",
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 56
+      "line": 57
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 58
+      "line": 59
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 59
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "resolved_at_ms",
-      "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 62
+      "line": 60
     },
     {
       "table": "item",
@@ -1120,29 +1120,29 @@
     },
     {
       "table": "item",
+      "kind": "metadata-key",
+      "value": "resolved_at_ms",
+      "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
+      "line": 64
+    },
+    {
+      "table": "item",
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 146
+      "line": 147
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "opened_at_ms",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 143
+      "line": 144
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
-      "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 148
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "opened_at_ms",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
       "line": 149
     },
@@ -1156,93 +1156,100 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "opened_at_ms",
+      "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
+      "line": 151
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "resolved_at_ms",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 74
+      "line": 75
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "opened_at_ms",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 79
+      "line": 80
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/metrics/dora/incident-metrics.ts",
-      "line": 81
+      "line": 82
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 37
+      "line": 44
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 35
+      "line": 42
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 155
+      "line": 162
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 156
+      "line": 163
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 26
+      "line": 33
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 78
+      "line": 85
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_from_search",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 78
+      "line": 85
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 81
+      "line": 88
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 82
+      "line": 89
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 87
+      "line": 94
     },
     {
       "table": "item",
@@ -2096,14 +2103,14 @@
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/incident/radar-read.ts",
-      "line": 29
+      "line": 30
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "conclusion",
       "file": "packages/gateway/src/incident/radar-read.ts",
-      "line": 40
+      "line": 41
     },
     {
       "table": "item",
@@ -2453,35 +2460,42 @@
       "kind": "type",
       "value": "obsidian_note",
       "file": "packages/gateway/src/graph/graph-populator/code-sync.ts",
-      "line": 74
+      "line": 75
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "resolved_wikilink_ids",
       "file": "packages/gateway/src/graph/graph-populator/code-sync.ts",
-      "line": 67
+      "line": 68
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "work_items",
+      "file": "packages/gateway/src/graph/graph-populator/collaboration-sync.ts",
+      "line": 33
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged",
       "file": "packages/gateway/src/graph/graph-populator/collaboration-sync.ts",
-      "line": 43
+      "line": 56
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pr_number",
       "file": "packages/gateway/src/graph/graph-populator/collaboration-sync.ts",
-      "line": 88
+      "line": 102
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "head_sha",
       "file": "packages/gateway/src/graph/graph-populator/collaboration-sync.ts",
-      "line": 168
+      "line": 182
     },
     {
       "table": "item",
@@ -2523,49 +2537,49 @@
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 80
+      "line": 82
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 82
+      "line": 84
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 83
+      "line": 85
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 104
+      "line": 106
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 119
+      "line": 121
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 137
+      "line": 139
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "commit",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 165
+      "line": 167
     },
     {
       "table": "graph_entity",
@@ -3048,7 +3062,7 @@
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/engine/run-ask/assignee-list.ts",
-      "line": 170
+      "line": 176
     },
     {
       "table": "item",
@@ -3496,77 +3510,91 @@
       "kind": "type",
       "value": "source_file",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 137
+      "line": 139
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "symbol",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 145
+      "line": 154
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "symbol",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 152
+      "line": 161
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "package",
+      "file": "packages/gateway/src/agents/impact.ts",
+      "line": 185
+    },
+    {
+      "table": "graph_entity",
+      "kind": "metadata-key",
+      "value": "packageName",
+      "file": "packages/gateway/src/agents/impact.ts",
+      "line": 186
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "repo",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 174
+      "line": 195
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "triggers",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 231
+      "line": 252
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 230
+      "line": 251
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "pipeline_run",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 230
+      "line": 251
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "oncall_rotation",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 275
+      "line": 296
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "belongs_to",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 276
+      "line": 297
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "dashboard",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 305
+      "line": 326
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "upstream_refs",
       "file": "packages/gateway/src/agents/impact.ts",
-      "line": 306
+      "line": 327
     },
     {
       "table": "item",
@@ -3797,7 +3825,7 @@
       "kind": "type",
       "value": "email",
       "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
-      "line": 104
+      "line": 108
     },
     {
       "table": "item",
@@ -3823,107 +3851,114 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "folder",
+      "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
+      "line": 80
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "is_read",
       "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
-      "line": 79
+      "line": 83
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "receivedDateTime",
       "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
-      "line": 86
+      "line": 90
     },
     {
       "table": "item",
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 53
+      "line": 56
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 82
+      "line": 85
     },
     {
       "table": "item",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 190
+      "line": 193
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 60
+      "line": 63
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 62
+      "line": 65
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "conclusion",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 64
+      "line": 67
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
-      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 94
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "repo",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
       "line": 97
     },
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 100
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 99
+      "line": 102
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 101
+      "line": 104
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 129
+      "line": 132
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status_category",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 132
+      "line": 135
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "due_at_ms",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 139
+      "line": 142
     },
     {
       "table": "item",
@@ -4658,7 +4693,7 @@
       "kind": "type",
       "value": "depends_on",
       "file": "packages/gateway/src/agents/_lib/graph-traversals.ts",
-      "line": 25
+      "line": 26
     },
     {
       "table": "item",
@@ -4896,28 +4931,28 @@
       "kind": "metadata-key",
       "value": "resource_name",
       "file": "packages/gateway/src/agents/_lib/security-queries.ts",
-      "line": 186
+      "line": 187
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "account_name",
       "file": "packages/gateway/src/agents/_lib/security-queries.ts",
-      "line": 187
+      "line": 188
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "account_id",
       "file": "packages/gateway/src/agents/_lib/security-queries.ts",
-      "line": 187
+      "line": 188
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "region",
       "file": "packages/gateway/src/agents/_lib/security-queries.ts",
-      "line": 188
+      "line": 189
     },
     {
       "table": "graph_entity",
@@ -7578,10 +7613,12 @@
       "service": "outlook",
       "itemType": "email",
       "metadataKeys": [
-        "receivedDateTime"
+        "receivedDateTime",
+        "folder",
+        "to"
       ],
-      "file": "packages/gateway/src/connectors/outlook-sync.ts",
-      "line": 149
+      "file": "packages/gateway/src/connectors/outlook-message.ts",
+      "line": 100
     },
     {
       "service": "pagerduty",
@@ -8376,7 +8413,7 @@
         "to"
       ],
       "file": "packages/gateway/src/connectors/_lib/gmail/api.ts",
-      "line": 199
+      "line": 202
     },
     {
       "service": "gitlab",
@@ -8751,7 +8788,7 @@
         "repoRoot"
       ],
       "file": "packages/gateway/src/connectors/filesystem-v2-sync/package-deps.ts",
-      "line": 102
+      "line": 114
     },
     {
       "service": "__UNRESOLVED__",
@@ -8762,13 +8799,47 @@
     },
     {
       "service": "azure_devops",
+      "itemType": "ci_run",
+      "metadataKeys": [
+        "reason",
+        "ado_seen"
+      ],
+      "file": "packages/gateway/src/connectors/azure-devops/build-row.ts",
+      "line": 206
+    },
+    {
+      "service": "azure_devops",
       "itemType": "issue",
       "metadataKeys": [
         "ado_project_id",
         "ado_project"
       ],
       "file": "packages/gateway/src/connectors/azure-devops/item-row.ts",
-      "line": 102
+      "line": 89
+    },
+    {
+      "service": "azure_devops",
+      "itemType": "pr",
+      "metadataKeys": [
+        "mergeable_state",
+        "work_items",
+        "changed_at_ms"
+      ],
+      "file": "packages/gateway/src/connectors/azure-devops/pull-request-row.ts",
+      "line": 188
+    },
+    {
+      "service": "azure_devops",
+      "itemType": "reviewer_state",
+      "metadataKeys": [
+        "ado_project_id",
+        "repo",
+        "number",
+        "reviewer_id",
+        "state"
+      ],
+      "file": "packages/gateway/src/connectors/azure-devops/reviews.ts",
+      "line": 52
     },
     {
       "service": "nimbus",
@@ -8838,6 +8909,21 @@
       "line": 0
     },
     {
+      "service": "azure_devops",
+      "itemType": "ci_run",
+      "metadataKeys": [
+        "branch",
+        "conclusion",
+        "conclusion_raw",
+        "head_sha",
+        "meta_v",
+        "repo",
+        "workflow_name"
+      ],
+      "file": "packages/gateway/src/connectors/ci-run-meta.ts",
+      "line": 0
+    },
+    {
       "service": "github",
       "itemType": "pr",
       "metadataKeys": [
@@ -8872,6 +8958,23 @@
     },
     {
       "service": "gitlab",
+      "itemType": "pr",
+      "metadataKeys": [
+        "branch",
+        "merged",
+        "merged_at",
+        "meta_v",
+        "number",
+        "opened_at_ms",
+        "repo",
+        "state",
+        "state_raw"
+      ],
+      "file": "packages/gateway/src/connectors/pr-meta.ts",
+      "line": 0
+    },
+    {
+      "service": "azure_devops",
       "itemType": "pr",
       "metadataKeys": [
         "branch",
@@ -9096,6 +9199,7 @@
       "line": 171,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -9108,6 +9212,7 @@
       "line": 172,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -9120,6 +9225,7 @@
       "line": 179,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -9151,9 +9257,10 @@
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 190,
+      "line": 193,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9164,9 +9271,10 @@
       "kind": "metadata-key",
       "value": "workflow_name",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 191,
+      "line": 194,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github_actions",
         "jenkins"
       ]
@@ -9176,9 +9284,10 @@
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 198,
+      "line": 201,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9189,9 +9298,10 @@
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 269,
+      "line": 272,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github"
       ]
     },
@@ -9200,9 +9310,10 @@
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 276,
+      "line": 279,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github"
       ]
     },
@@ -9211,9 +9322,10 @@
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 284,
+      "line": 287,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github"
       ]
     },
@@ -9222,9 +9334,10 @@
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 233,
+      "line": 236,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9235,9 +9348,10 @@
       "kind": "metadata-key",
       "value": "mergeable_state",
       "file": "packages/gateway/src/preflight/preflight.ts",
-      "line": 302,
+      "line": 305,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github"
       ]
     },
@@ -9246,23 +9360,10 @@
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/metrics/service-identity.ts",
-      "line": 58,
+      "line": 40,
       "matchState": "partial",
       "partialCoverage": [
-        "bitbucket",
-        "github",
-        "gitlab",
-        "vercel"
-      ]
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "repo",
-      "file": "packages/gateway/src/metrics/service-identity.ts",
-      "line": 62,
-      "matchState": "partial",
-      "partialCoverage": [
+        "azure_devops",
         "bitbucket",
         "github",
         "gitlab",
@@ -9274,7 +9375,7 @@
       "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/metrics/stats.ts",
-      "line": 168,
+      "line": 164,
       "matchState": "unmatched"
     },
     {
@@ -9282,7 +9383,7 @@
       "kind": "metadata-key",
       "value": "project",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 43,
+      "line": 50,
       "matchState": "partial",
       "partialCoverage": [
         "gitlab"
@@ -9293,9 +9394,10 @@
       "kind": "metadata-key",
       "value": "head_sha",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 59,
+      "line": 66,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9306,7 +9408,7 @@
       "kind": "metadata-key",
       "value": "headSha",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 61,
+      "line": 68,
       "matchState": "partial",
       "partialCoverage": [
         "github_actions"
@@ -9317,7 +9419,7 @@
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/metrics/dora/deploys.ts",
-      "line": 162,
+      "line": 170,
       "matchState": "unmatched"
     },
     {
@@ -9325,7 +9427,7 @@
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 35,
+      "line": 42,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -9336,7 +9438,7 @@
       "kind": "metadata-key",
       "value": "bot_pr",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 156,
+      "line": 163,
       "matchState": "unmatched"
     },
     {
@@ -9344,7 +9446,7 @@
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 26,
+      "line": 33,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -9355,7 +9457,7 @@
       "kind": "metadata-key",
       "value": "merged_from_search",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 78,
+      "line": 85,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -9366,7 +9468,7 @@
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 81,
+      "line": 88,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -9377,9 +9479,10 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 82,
+      "line": 89,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -9389,7 +9492,7 @@
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora/lead-time.ts",
-      "line": 87,
+      "line": 94,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -9446,6 +9549,7 @@
       "line": 74,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9459,6 +9563,7 @@
       "line": 76,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9472,6 +9577,7 @@
       "line": 77,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9485,6 +9591,7 @@
       "line": 83,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9498,6 +9605,7 @@
       "line": 85,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9511,6 +9619,7 @@
       "line": 86,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9524,6 +9633,7 @@
       "line": 71,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "bitbucket",
         "circleci",
         "github",
@@ -9884,7 +9994,7 @@
       "kind": "metadata-key",
       "value": "is_read",
       "file": "packages/gateway/src/agents/_lib/briefing-mail.ts",
-      "line": 79,
+      "line": 83,
       "matchState": "unmatched"
     },
     {
@@ -9892,9 +10002,10 @@
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 60,
+      "line": 63,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9905,9 +10016,10 @@
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 62,
+      "line": 65,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -9918,7 +10030,7 @@
       "kind": "metadata-key",
       "value": "due_at_ms",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 139,
+      "line": 142,
       "matchState": "partial",
       "partialCoverage": [
         "jira",
@@ -10076,6 +10188,7 @@
       "line": 116,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -10096,6 +10209,7 @@
       "line": 123,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -10108,6 +10222,7 @@
       "line": 123,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -10120,6 +10235,7 @@
       "line": 161,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -10132,6 +10248,7 @@
       "line": 162,
       "matchState": "partial",
       "partialCoverage": [
+        "azure_devops",
         "github",
         "gitlab"
       ]
@@ -10221,7 +10338,7 @@
     },
     {
       "file": "packages/gateway/src/incident/radar-read.ts",
-      "line": 92
+      "line": 95
     },
     {
       "file": "packages/gateway/src/incident/lanes/data-runs.ts",
@@ -10383,7 +10500,7 @@
     },
     {
       "file": "packages/gateway/src/connectors/azure-devops/changes.ts",
-      "line": 59,
+      "line": 60,
       "value": "ado_project_id"
     }
   ],
@@ -10400,14 +10517,14 @@
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 82
+      "line": 84
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 83
+      "line": 85
     },
     {
       "table": "item",

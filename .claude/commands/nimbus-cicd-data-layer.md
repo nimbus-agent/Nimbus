@@ -113,7 +113,7 @@ The envelope shape is uniform across all four metrics:
 | `sample` | Number of inputs the metric was computed from |
 | `gap` | A reason code or `null` (e.g. `"no_deployment_data"`); some, such as `"low_sample"`, can come with a value |
 
-The three deploy metrics read ONE list, `selectDeployments` in `metrics/dora/deploys.ts`: counted annotations plus the matching CI runs no annotation describes (run id, then address, then commit within 24 hours, each rule over all annotations before the next). Do not add a second selector.
+The three deploy metrics read ONE list, `selectDeployments` in `metrics/dora/deploys.ts`: counted annotations plus the matching CI runs no annotation describes (run id, then address, then commit within 24 hours, each rule over all annotations before the next). Do not add a second selector. Azure Pipelines (`azure_devops`) builds code in Azure Repos and on GitHub: `forgeOf` in `dora-config.ts` says which forge a row's `repo` belongs to, `metrics/dora/rollouts.ts` joins its build with GitHub Actions' run of the same commit within an hour, and a build with `reason` `pullRequest` is no deployment. `agents/_lib/azure-gaps.ts` `azureRepoNote` words the `note` of a number whose builds or pull requests could not all be read.
 
 MTTR's resolution time is the PagerDuty incident's own `resolved_at_ms` (`last_status_change_at`, since IC2), never `modified_at`; a resolved row without it is dropped and reported as `incomplete_resolution_data`.
 

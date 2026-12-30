@@ -262,7 +262,7 @@ an item naming it; the column's settings were not seen on a real account.
 
 ## Azure DevOps
 
-The gateway reads tickets and pull requests itself (`packages/gateway/src/connectors/azure-devops-sync.ts` and the folder
+The gateway reads tickets, pull requests and builds itself (`packages/gateway/src/connectors/azure-devops-sync.ts` and the folder
 beside it); there is no MCP connector yet, so nothing is written. Every request goes through
 `azure-devops/request.ts`: the host is fixed to `https://dev.azure.com`, each path part is encoded, and no
 redirect is followed. Azure DevOps answers a bad token with a redirect to its sign-in page, so a redirect, a
@@ -279,8 +279,9 @@ per project and are kept in memory for a day (`run.ts`).
 The stream leaves out a ticket's parent, however it is asked, so each page is followed by one `workitemsbatch`
 request for `System.Parent` (`changes.ts` `withParents`); a page whose parents cannot be read is read again.
 
-**Pull requests.** A run has two parts, tickets and pull requests, each with its own round in the cursor
-(`cursor.ts`, `pr-cursor.ts`); one that fails does not stop the other, and only a run that read nothing fails.
+**Pull requests.** A run has three parts, tickets, pull requests and builds, each with its own round in the cursor
+(`cursor.ts`, `pr-cursor.ts`, `build-cursor.ts`); one that fails does not stop the others, and only a run that read
+nothing fails. `each-project.ts` is the round over the projects that pull requests and builds share.
 Per project, `pull-requests.ts` reads every open pull request, then those completed and those abandoned since the
 last reading, then up to 20 it knew as open that no list named, one by one: only a 404 for one of this project's own
 removes a row. Limits: 25 pages and 200 single reads a run, 1,000 open ones. The lists shorten the text and leave out
@@ -290,25 +291,38 @@ again when its cursor was lost. Votes are child rows of type `reviewer_state` (`
 answers a token without Code (Read) like a dead one, so before the first answer about code a question that such a
 token may ask decides which of the two it is.
 
+**Builds.** `builds.ts` reads per project the builds that finished since the last reading (7 days the first time), oldest
+first, then the running ones (at most 100), then by their numbers those the index holds as unfinished and no list named.
+Limits: 5 pages of 200 a run. Azure DevOps continues a list by the finish time of the first build it did not send; a page
+that names the place it was asked with is a failure, so a list cannot go round in a circle. A build is a `ci_run` row of
+the shared shape (`build-row.ts`, `ci-run-meta.ts`); while it runs it carries `ado_running`. A pull request is built from
+a merge made up for it: its own branch and commit are taken from the trigger (code on GitHub) or from two named keys of
+the parameters (Azure Repos); nothing else of the parameters, which may hold a team's own values, is read. From a fork
+the branch is left out. Code on GitHub is stored as `<owner>/<repository>`, so `forgeOf` (`metrics/dora-config.ts`)
+decides by the row's service and the shape of the name which forge a build belongs to. `metrics/dora/rollouts.ts` joins a
+GitHub Actions run and an Azure build of one commit, at most an hour apart, into one deployment; a build that checks a
+pull request is none.
+
 **Repository names.** `azure_devops:<organization>/<project>/<repository>`, lower case and encoded as in an address
 (`util/azure-repo-name.ts`), is the one form in settings, in `metadata.repo` and for a local clone's remote.
 
-**Signing in.** `connector.auth` takes `org` and the token and asks four questions behind one egress row:
+**Signing in.** `connector.auth` takes `org` and the token and asks five questions behind one egress row:
 `connectionData`, which must name a user other than the anonymous one, the list of relation types, which needs
-the right Work Items (Read), one project, which needs Project and Team (Read), and through that project one pull request, which needs Code (Read);
-when that last question is refused, the sign-in succeeds and its answer carries a `note`. The old token is deleted first and the new one stored last, so an interrupted
+the right Work Items (Read), one project, which needs Project and Team (Read), and through that project one pull request, which needs Code (Read), and
+one build, which needs Build (Read); when one of the last two is refused, the sign-in succeeds and its answer carries a
+`note`. The old token is deleted first and the new one stored last, so an interrupted
 sign-in never leaves one organization's token beside another's name. `connector.status` adds `organization`,
-`projects`, `projectsNotAllowed`, `projectsNotFound`, `projectsFailed` and `pullRequests`.
+`projects`, `projectsNotAllowed`, `projectsNotFound`, `projectsFailed`, `pullRequests` and `builds`.
 
-**Opening one item.** `fetch-one.ts` takes the address of a ticket or a pull request on `dev.azure.com` or `<organization>.visualstudio.com`,
+**Opening one item.** `fetch-one.ts` takes the address of a ticket, a pull request or a build on `dev.azure.com` or `<organization>.visualstudio.com`,
 only in the stored organization and only in a listed project; any other organization is `unsupported_url`, before an
 egress row.
 
 **In the reports.** Tickets are `issue` rows of the shared tracker shape (`trackers/registry.ts`), and a person has
 an `azure_devops_id` (schema **V129**). `agents/_lib/azure-gaps.ts` turns what the cursor says into the gap
 lines of the briefing, the stand-up, the changelog, the excellence brief and the pre-mortem, and into the `note`
-beside a service's own numbers (lead time, merged pull requests, merge conflicts), only for a service with a
-repository in Azure Repos. An incident record gets only the reasons that last, because its gaps count towards its
+beside a service's own numbers (lead time, merged pull requests, merge conflicts, deployments, failure rate, failing checks), only for a
+service with a repository in Azure Repos; for one on GitHub a conditional sentence says that builds may be missing. An incident record gets only the reasons that last, because its gaps count towards its
 version.
 
 ## Connector migration
