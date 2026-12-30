@@ -277,8 +277,7 @@ describe("the rows without threats", () => {
       store(db, buildRecord({ itemId: `pagerduty:P${String(i)}`, openedAtMs: OPENED - i }));
     }
     if (records > 0) optimizeQueryPlanner(db);
-    expect(plan(db, sql.replace("#", OUTAGE_RECORDS))).toMatch(
-      new RegExp(`^(SEARCH|SCAN) incident_record USING INDEX ${index.replace(/[()?]/g, "\\$&")}$`),
-    );
+    const reads = ["SEARCH", "SCAN"].map((how) => `${how} incident_record USING INDEX ${index}`);
+    expect(reads).toContain(plan(db, sql.replace("#", OUTAGE_RECORDS)));
   });
 });
