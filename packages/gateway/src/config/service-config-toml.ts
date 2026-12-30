@@ -30,6 +30,7 @@ const SERVICE_CONFIG_KNOWN_KEYS: ReadonlySet<string> = new Set([
   "exclude_pr_labels",
   "deploy_environments",
   "jsm_alert_tags",
+  "alert_services",
   "sentry_projects",
   "data_models",
   "depends_on",
@@ -100,6 +101,8 @@ function materializeDeployEnvironments(
 }
 
 const MAX_BINDING_ENTRIES = 50;
+/** As long as a label a monitoring alert keeps. */
+const MAX_ALERT_SERVICE_CHARS = 200;
 const MAX_JSM_TAG_CHARS = 128;
 const MAX_DATA_MODEL_GLOB_CHARS = 200;
 const MIN_CHAT_ALIAS_CHARS = 3;
@@ -154,7 +157,7 @@ function parseFeatureFlagBinding(entry: string, label: string): FeatureFlagBindi
 }
 
 /**
- * One binding list (`jsm_alert_tags`, `sentry_projects`, `data_models`, `depends_on`): an array of
+ * One binding list (`jsm_alert_tags`, `alert_services`, `sentry_projects`, `data_models`, `depends_on`): an array of
  * non-empty trimmed strings, at most `MAX_BINDING_ENTRIES`, each entry checked by `checkEntry` (which
  * returns the stored form or throws a message). Absent means `[]`.
  */
@@ -177,8 +180,9 @@ function materializeBindingList(
 }
 
 /**
- * The four incident-engine binding keys (Phase 10 IC2). They bind other systems' items to this service:
- * `jsm_alert_tags` (JSM Operations alert tags), `sentry_projects` (Sentry project slugs), `data_models`
+ * The binding keys (Phase 10 IC2). They bind other systems' items to this service:
+ * `jsm_alert_tags` (JSM Operations alert tags), `alert_services` (what monitoring alerts call it),
+ * `sentry_projects` (Sentry project slugs), `data_models`
  * (warehouse model globs, `*` only) and `depends_on` (a direct list of service ids this one depends on;
  * IC4's cascade reads it, IC2 only stores it). A dangling `depends_on` target is not an error here: the two
  * tables are merged later, and the merge warns.
@@ -199,6 +203,7 @@ function materializeBindings(
 ): Pick<
   ServiceConfig,
   | "jsmAlertTags"
+  | "alertServices"
   | "sentryProjects"
   | "dataModels"
   | "dependsOn"
@@ -217,6 +222,14 @@ function materializeBindings(
         );
       }
       return tag;
+    }),
+    alertServices: materializeBindingList(kv, "alert_services", label, (name) => {
+      if (name.length > MAX_ALERT_SERVICE_CHARS) {
+        throw new Error(
+          `${label}.alert_services entry is longer than ${String(MAX_ALERT_SERVICE_CHARS)} characters`,
+        );
+      }
+      return name;
     }),
     sentryProjects: materializeBindingList(kv, "sentry_projects", label, (slug) => {
       if (!SENTRY_SLUG_PATTERN.test(slug)) {

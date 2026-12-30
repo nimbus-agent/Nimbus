@@ -43,6 +43,11 @@ export const FLAG_SIGN_IN_HELP: Readonly<Record<FlagSignInService, string>> = {
   pagerduty: `PagerDuty: --token (REST API token) or env NIMBUS_PAGERDUTY_API_TOKEN / PAGERDUTY_API_TOKEN (vault key pagerduty.api_token). Indexes open incidents for search.
   --username <email> (or env NIMBUS_PAGERDUTY_FROM_EMAIL; vault key pagerduty.from_email): the e-mail of a valid PagerDuty user. PagerDuty requires it as the From header on every incident write (acknowledge, resolve, escalate); without it incidents are read and indexed but those writes are not offered to the model.`,
   grafana: `Grafana: --api-base https://grafana.example.com --token <API token> or env NIMBUS_GRAFANA_URL, NIMBUS_GRAFANA_API_TOKEN.`,
+  prometheus: `Prometheus: --api-base https://prometheus.example.com, with --token <token> or --username <user> --password <password> if the server asks for one.
+  Alertmanager says which alerts are muted: --alertmanager-url <url> [--alertmanager-token <token> | --alertmanager-username <user> --alertmanager-password <password>].
+  An http:// address works only without a token or password, and Nimbus asks first (--allow-http answers yes). Signing in again replaces all of it.
+  Or env NIMBUS_PROMETHEUS_URL, NIMBUS_PROMETHEUS_TOKEN, NIMBUS_PROMETHEUS_USERNAME, NIMBUS_PROMETHEUS_PASSWORD,
+  NIMBUS_ALERTMANAGER_URL, NIMBUS_ALERTMANAGER_TOKEN, NIMBUS_ALERTMANAGER_USERNAME, NIMBUS_ALERTMANAGER_PASSWORD.`,
   sentry: `Sentry: --token <auth token> --sentry-org <slug> [--sentry-url <url of your own server>]
   or env NIMBUS_SENTRY_AUTH_TOKEN, NIMBUS_SENTRY_ORG, NIMBUS_SENTRY_URL. Without the event:read scope the token finds no issues.`,
   newrelic: `New Relic (newrelic): --token <user API key> [--newrelic-account-id <id>] or env NIMBUS_NEW_RELIC_API_KEY, NIMBUS_NEW_RELIC_ACCOUNT_ID.`,

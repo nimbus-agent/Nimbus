@@ -1,6 +1,7 @@
 import { printConnectorAuthHelpPointer } from "../../lib/connector-oauth-env-help.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { applyConnectorAuthParamsForService } from "./auth-appliers.ts";
+import { confirmUnencrypted, unencryptedRefusal } from "./auth-appliers-prometheus.ts";
 import type { ConnectorAuthParams } from "./auth-env.ts";
 import { parseFlags } from "./flags.ts";
 import { withIpc } from "./shared.ts";
@@ -50,6 +51,19 @@ The browser sign-in may still have completed — the gateway finishes the flow `
   }
 }
 
+/** Signs in; when the gateway refuses an address without encryption, the owner is asked once. */
+async function signIn(params: ConnectorAuthParams, service: string): Promise<AuthReply> {
+  try {
+    return await authCallWithTimeoutGuidance(params, service);
+  } catch (err) {
+    const refusal = unencryptedRefusal(err);
+    if (refusal === null) throw err;
+    if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) throw new Error(refusal);
+  }
+  if (!(await confirmUnencrypted())) throw new Error("Not connected. Nothing was stored.");
+  return authCallWithTimeoutGuidance({ ...params, allowHttp: true }, service);
+}
+
 export async function runConnectorAuth(tail: string[]): Promise<void> {
   const f = parseFlags(tail);
   const service = f.rest[0];
@@ -86,7 +100,7 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
   // finishes the flow after the client gives up, so a sign-in completed past the deadline still
   // stores a credential while the user has been told it timed out. The CLI's report and the
   // vault's state then disagree with no way to tell which happened.
-  printSignInResult(await authCallWithTimeoutGuidance(params, service));
+  printSignInResult(await signIn(params, service));
 }
 
 function printSignInResult(res: AuthReply): void {

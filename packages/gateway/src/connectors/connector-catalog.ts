@@ -21,6 +21,7 @@ export const CONNECTOR_SERVICE_IDS = [
   "anthropic_billing",
   "backstage",
   "statsig",
+  "prometheus",
   "gitlab_billing",
   "aws_billing",
   "aws_access",
@@ -186,6 +187,7 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   anthropic_billing: 24 * 60 * MIN1,
   backstage: 60 * MIN1,
   statsig: 60 * MIN1,
+  prometheus: 2 * MIN1,
   // Phase 7 slice 8: GitLab compute minutes, daily.
   gitlab_billing: 24 * 60 * MIN1,
   // Phase 7 slice 11a: AWS cost from a FOCUS Data Export in S3, daily.

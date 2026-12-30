@@ -1,0 +1,212 @@
+// Turns what a monitoring tool says ("this alert fired at these minutes") into episodes: one per time an
+// alert goes off, with a stable id. Pure: the caller brings the stored episodes, the answer and the tool's
+// own clock.
+
+import { createHash } from "node:crypto";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { flattenOncallText } from "../oncall-shift-items.ts";
+
+/** Quiet for less than this, and an alert that fires again is still the same episode. */
+export const CONTINUE_MS = 30 * 60_000;
+/** Quiet for this long, and an episode is over. */
+export const QUIET_MS = 10 * 60_000;
+
+export const MAX_LABEL_CHARS = 200;
+
+export type AlertKey = {
+  readonly name: string;
+  readonly service: string;
+  readonly environment: string;
+  readonly severity: string;
+};
+
+/** When an alert fired: `[minute in epoch ms, number of instances]`, ascending. */
+export type AlertSeries = {
+  readonly key: AlertKey;
+  readonly points: readonly (readonly [number, number])[];
+};
+
+export type MuteState = "yes" | "no" | "unknown";
+
+type EpisodeCore = {
+  readonly externalId: string;
+  readonly keyHash: string;
+  readonly key: AlertKey;
+  readonly status: "open" | "closed";
+  readonly openedAtMs: number;
+  /** False when the alert was already firing at the first moment asked about. */
+  readonly openedExact: boolean;
+  readonly lastSeenAtMs: number;
+  readonly closedAtMs: number | null;
+  readonly reopenedAtMs: number | null;
+  readonly instances: number;
+};
+
+export type StoredEpisode = EpisodeCore & {
+  readonly baseline: boolean;
+  readonly muted: MuteState;
+  readonly preview: string;
+};
+
+export type Episode = EpisodeCore & { readonly previous: StoredEpisode | null };
+
+type Draft = {
+  readonly externalId: string;
+  readonly keyHash: string;
+  readonly key: AlertKey;
+  readonly openedAtMs: number;
+  readonly openedExact: boolean;
+  lastSeenAtMs: number;
+  instances: number;
+  /** The first minute it fired at after the stored end. */
+  resumedAtMs: number | null;
+  readonly previous: StoredEpisode | null;
+};
+
+type Stretch = { readonly firstMs: number; readonly lastMs: number; readonly instances: number };
+
+/** One short printable line; anything but text is empty. */
+export function cleanLabel(raw: unknown, max = MAX_LABEL_CHARS): string {
+  return typeof raw === "string" ? flattenOncallText(raw, max) : "";
+}
+
+export function alertKeyHash(key: AlertKey): string {
+  return createHash("sha256")
+    .update(JSON.stringify([key.name, key.service, key.environment, key.severity]))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+/** One series per alert: the counts of all its series added up, minute by minute. */
+export function mergeSeries(series: readonly AlertSeries[]): AlertSeries[] {
+  const byKey = new Map<string, { key: AlertKey; minutes: Map<number, number> }>();
+  for (const { key, points } of series) {
+    const hash = alertKeyHash(key);
+    const entry = byKey.get(hash) ?? { key, minutes: new Map<number, number>() };
+    byKey.set(hash, entry);
+    for (const [at, count] of points) {
+      entry.minutes.set(at, (entry.minutes.get(at) ?? 0) + count);
+    }
+  }
+  return [...byKey.values()].map(({ key, minutes }) => ({
+    key,
+    points: [...minutes].sort(([a], [b]) => a - b),
+  }));
+}
+
+function stretchesOf(points: AlertSeries["points"]): Stretch[] {
+  const out: Stretch[] = [];
+  for (const [at, instances] of points) {
+    const last = out.at(-1);
+    if (last !== undefined && at - last.lastMs < CONTINUE_MS) {
+      out[out.length - 1] = { firstMs: last.firstMs, lastMs: at, instances };
+    } else {
+      out.push({ firstMs: at, lastMs: at, instances });
+    }
+  }
+  return out;
+}
+
+/** An open one last seen after `nowMs` was seen by a clock that ran ahead: it counts from now on. */
+function draftOf(stored: StoredEpisode, nowMs: number): Draft {
+  const { status, openedAtMs, lastSeenAtMs } = stored;
+  const ahead = status === "open" && lastSeenAtMs > nowMs;
+  return {
+    externalId: stored.externalId,
+    keyHash: stored.keyHash,
+    key: stored.key,
+    openedAtMs,
+    openedExact: stored.openedExact,
+    lastSeenAtMs: ahead ? Math.max(openedAtMs, nowMs) : lastSeenAtMs,
+    instances: stored.instances,
+    resumedAtMs: null,
+    previous: stored,
+  };
+}
+
+/** The latest episode the stretch overlaps, or that ended shortly before it; none that ended after `nowMs`. */
+function continuedBy(drafts: readonly Draft[], stretch: Stretch, nowMs: number): Draft | null {
+  let best: Draft | null = null;
+  for (const d of drafts) {
+    const continues =
+      d.lastSeenAtMs <= nowMs &&
+      stretch.lastMs >= d.openedAtMs &&
+      stretch.firstMs - d.lastSeenAtMs < CONTINUE_MS;
+    if (continues && (best === null || d.lastSeenAtMs > best.lastSeenAtMs)) best = d;
+  }
+  return best;
+}
+
+function finish(d: Draft, nowMs: number): Episode {
+  const before = d.previous;
+  // The server's clock may be set back: only being seen again opens what is over, and nothing stays open
+  // because of a time that has not come yet.
+  const isOver = before?.status === "closed" && d.lastSeenAtMs === before.lastSeenAtMs;
+  const open = !isOver && Math.abs(nowMs - d.lastSeenAtMs) < QUIET_MS;
+  return {
+    externalId: d.externalId,
+    keyHash: d.keyHash,
+    key: d.key,
+    status: open ? "open" : "closed",
+    openedAtMs: d.openedAtMs,
+    openedExact: d.openedExact,
+    lastSeenAtMs: d.lastSeenAtMs,
+    closedAtMs: open ? null : d.lastSeenAtMs,
+    reopenedAtMs:
+      open && before?.status === "closed" ? d.resumedAtMs : (before?.reopenedAtMs ?? null),
+    instances: d.instances,
+    previous: before,
+  };
+}
+
+function changed(e: Episode): boolean {
+  const before = e.previous;
+  return before?.status !== e.status || before.lastSeenAtMs !== e.lastSeenAtMs;
+}
+
+/**
+ * Only the new and the changed episodes, oldest first. `nowMs` is the tool's own clock, so a wrong clock on
+ * this computer ends nothing early; `fromMs` is the first moment the tool was asked about.
+ */
+export function advanceEpisodes(input: {
+  readonly stored: readonly StoredEpisode[];
+  readonly seen: readonly AlertSeries[];
+  readonly fromMs: number;
+  readonly nowMs: number;
+}): Episode[] {
+  const drafts = new Map<string, Draft[]>();
+  for (const s of input.stored) {
+    drafts.set(s.keyHash, [...(drafts.get(s.keyHash) ?? []), draftOf(s, input.nowMs)]);
+  }
+  for (const { key, points } of mergeSeries(input.seen)) {
+    const keyHash = alertKeyHash(key);
+    const known = drafts.get(keyHash) ?? [];
+    drafts.set(keyHash, known);
+    for (const stretch of stretchesOf(points)) {
+      const d = continuedBy(known, stretch, input.nowMs);
+      if (d === null) {
+        known.push({
+          externalId: `${keyHash}:${stretch.firstMs}`,
+          keyHash,
+          key,
+          openedAtMs: stretch.firstMs,
+          openedExact: stretch.firstMs > input.fromMs,
+          lastSeenAtMs: stretch.lastMs,
+          instances: stretch.instances,
+          resumedAtMs: null,
+          previous: null,
+        });
+      } else if (stretch.lastMs > d.lastSeenAtMs) {
+        const after = points.find(([at]) => at > d.lastSeenAtMs);
+        d.resumedAtMs ??= after === undefined ? null : after[0];
+        d.lastSeenAtMs = stretch.lastMs;
+        d.instances = stretch.instances;
+      }
+    }
+  }
+  return [...drafts.values()]
+    .flat()
+    .map((d) => finish(d, input.nowMs))
+    .filter(changed)
+    .sort((a, b) => a.openedAtMs - b.openedAtMs || codeUnitCompare(a.externalId, b.externalId));
+}

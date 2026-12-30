@@ -7,6 +7,8 @@ import { cloudhealthProbe } from "./cloudhealth-credential-probe.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
 import { flexeraProbe } from "./flexera-credential-probe.ts";
 import { resolveGithubBase } from "./github-api-base.ts";
+import { parseServerTime } from "./prometheus-api.ts";
+import { isAlertmanagerProbe, prometheusProbe } from "./prometheus-credential-probe.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { snowflakeProbe } from "./snowflake-credential-probe.ts";
 
@@ -94,6 +96,8 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
     headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
   }),
+  // The server's clock: answered by every Prometheus, and nothing is counted or listed.
+  prometheus: prometheusProbe,
   // Phase 8 S5a-1: CCF has no auth; the probe proves the address answers as a CCF API (a list of emissions factors).
   cloud_carbon_footprint: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/regions/emissions-factors`,
@@ -231,6 +235,7 @@ async function isJsonObject(res: Response): Promise<boolean> {
 const SAME_ORIGIN_PROBES: ReadonlySet<string> = new Set([
   "github",
   "backstage",
+  "prometheus",
   "statsig",
   "cloud_carbon_footprint",
   "climatiq",
@@ -265,8 +270,14 @@ async function isCatalogPage(res: Response): Promise<boolean> {
 }
 
 /** Per service, the body a 2xx must carry to be `valid`. */
-const BODY_CHECKS: Partial<Record<ConnectorServiceId, (res: Response) => Promise<boolean>>> = {
+const BODY_CHECKS: Partial<
+  Record<ConnectorServiceId, (res: Response, creds: Record<string, string>) => Promise<boolean>>
+> = {
   backstage: isCatalogPage,
+  prometheus: async (res, creds) =>
+    isAlertmanagerProbe(creds)
+      ? isJsonArray(res)
+      : parseServerTime((await readProbeBody(res)) ?? "") !== null,
   cloud_carbon_footprint: isJsonArray,
   climatiq: isJsonObject,
 };
@@ -305,7 +316,7 @@ export async function runCredentialProbe(
     }
     // A 2xx whose body is not the service's own shape (e.g. an HTML fallback) is unconfirmed, never valid.
     const bodyCheck = BODY_CHECKS[serviceId];
-    if (verdict.kind === "valid" && bodyCheck !== undefined && !(await bodyCheck(res))) {
+    if (verdict.kind === "valid" && bodyCheck !== undefined && !(await bodyCheck(res, creds))) {
       return { kind: "unconfirmed" };
     }
     if (res.status === 403 && REJECTED_ON_403.has(serviceId))

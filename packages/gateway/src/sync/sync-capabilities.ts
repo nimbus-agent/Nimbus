@@ -46,6 +46,11 @@ import { type PrCandidateScope, selectPrFileCandidates } from "../prfiles/pr-fil
 import { type BlameRow, pruneBlameForFile, upsertBlameLines } from "../security/blame-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { resolveAccessTokenForService } from "./access-token-registry.ts";
+import {
+  type AlertSyncCapabilities,
+  buildAlertSyncCapabilities,
+  refusingAlertSyncCapabilities,
+} from "./alert-capabilities.ts";
 import { type CallBudget, callBudgetFor } from "./call-budget-capabilities.ts";
 import {
   buildCiRunSyncCapabilities,
@@ -67,52 +72,18 @@ import {
   type RepoFileSyncCapabilities,
   refusingRepoFileSyncCapabilities,
 } from "./repo-file-capabilities.ts";
+import { grantsFor } from "./shared-credential-grants.ts";
 
 /**
  * What a syncable may reach, in place of the raw `vault` and `db` handles. Each capability is bound to
  * ONE service by the gateway: a caller-supplied id would make `getSecret` a vault handle with extra steps.
  */
 
-/**
- * The ONLY cross-service credential reads in the codebase, enumerated rather than inferred: a named,
- * checked grant, so a NEW one is a deliberate edit here. `isConnectorConfigured`'s
- * DERIVED_CONFIGURED_CHECKS encodes the same relationships for I29's egress gating.
- */
-export const SHARED_CREDENTIAL_GRANTS = {
-  bigquery: ["gcp"],
-  cloud_logging: ["gcp"],
-  vertex_ai: ["gcp"],
-  github_actions: ["github"],
-  github_billing: ["github"],
-  supply_chain: ["github"],
-  gitlab_billing: ["gitlab"],
-  bitbucket_billing: ["bitbucket"],
-  jenkins_billing: ["jenkins"],
-  aws_billing: ["aws"],
-  aws_access: ["aws"],
-  azure_billing: ["azure"],
-  gcp_billing: ["gcp"],
-  bigquery_jobs: ["gcp"],
-  snowflake_usage: ["snowflake"],
-  databricks_usage: ["databricks"],
-  athena: ["aws"],
-  cloudwatch: ["aws"],
-  sagemaker: ["aws"],
-  aws: ["aws"],
-} as const satisfies Partial<Record<ConnectorServiceId, readonly ConnectorServiceId[]>>;
-
-function grantsFor(serviceId: ConnectorServiceId): readonly ConnectorServiceId[] {
-  return (
-    (
-      SHARED_CREDENTIAL_GRANTS as Partial<Record<ConnectorServiceId, readonly ConnectorServiceId[]>>
-    )[serviceId] ?? []
-  );
-}
-
 export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServiceId>
   extends CiRunSyncCapabilities,
     CostSyncCapabilities,
     GithubRowCapabilities,
+    AlertSyncCapabilities,
     RepoFileSyncCapabilities {
   /**
    * Resolves `<serviceId>.<keyName>` against the vault. A syncable cannot name another service's
@@ -312,7 +283,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
       if (!grantsFor(serviceId).includes(family)) {
         throw new Error(
           `${serviceId} has no shared-credential grant for "${family}". Add one to ` +
-            "SHARED_CREDENTIAL_GRANTS in sync/sync-capabilities.ts if that is intended.",
+            "SHARED_CREDENTIAL_GRANTS in sync/shared-credential-grants.ts if that is intended.",
         );
       }
       return readConnectorSecret(deps.vault, family, keyName);
@@ -370,6 +341,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     listIndexedMetadataValuesForOrigin: (service, key, webOrigin) =>
       listDistinctMetadataValuesForOrigin(deps.db, service, key, webOrigin),
     ...buildGithubRowCapabilities(deps.db, serviceId),
+    ...buildAlertSyncCapabilities(deps.db, serviceId, configDir),
     writeObsidianVault: (input) => writeObsidianVault(deps, input),
     writeApiEndpointsForSpec: (input) => writeApiEndpointsForSpec(deps, input),
     prFileCandidates: (service, limit, scope) =>
@@ -445,6 +417,7 @@ export function buildLocalOnlySyncCapabilities(
     ...refusingCiRunSyncCapabilities(noCredentials),
     ...refusingRepoFileSyncCapabilities(noCredentials),
     ...refusingGithubRowCapabilities(noCredentials),
+    ...refusingAlertSyncCapabilities(noCredentials),
     // A local-only syncable with its own `REPLACE_ITEM_SET_TYPES` entry (trivy) sweeps its OWN rows.
     replaceItemSet: Object.hasOwn(REPLACE_ITEM_SET_TYPES, serviceId)
       ? (type, keep, opts) => replaceItemSetRows(deps.db, serviceId, type, keep, opts)
@@ -477,6 +450,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     listIndexedMetadataValues: () => refuse("listIndexedMetadataValues"),
     listIndexedMetadataValuesForOrigin: () => refuse("listIndexedMetadataValuesForOrigin"),
     ...refusingGithubRowCapabilities(refuse),
+    ...refusingAlertSyncCapabilities(refuse),
     writeObsidianVault: () => refuse("writeObsidianVault"),
     writeApiEndpointsForSpec: () => refuse("writeApiEndpointsForSpec"),
     prFileCandidates: () => refuse("prFileCandidates"),

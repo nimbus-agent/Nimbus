@@ -44,6 +44,21 @@ export function redirectRefused(what: string): SyncRequestFailedError {
   );
 }
 
+/** A body over the reader's size limit. */
+export function tooLarge(what: string): SyncRequestFailedError {
+  return new SyncRequestFailedError(`${what}: the answer was too large`);
+}
+
+/** A stored server address that must not be used, for example plain http together with a secret. */
+export function addressRefused(what: string): SyncRequestFailedError {
+  return new SyncRequestFailedError(`${what}: the stored address cannot be used, sign in again`);
+}
+
+/** Address and secret were not read as one pair: nothing was requested. */
+export function addressChanged(what: string): SyncRequestFailedError {
+  return new SyncRequestFailedError(`${what}: the address was changed while the run began`);
+}
+
 export function requestFailed(what: string, failure: FailedRequest): SyncRequestFailedError {
   return failure.kind === "http_error" ? httpFailed(what, failure.status) : notJson(what);
 }

@@ -86,4 +86,11 @@ export type ConnectorAuthParams = {
   datadogApiKey?: string;
   datadogAppKey?: string;
   datadogSite?: string;
+  password?: string;
+  alertmanagerUrl?: string;
+  alertmanagerToken?: string;
+  alertmanagerUsername?: string;
+  alertmanagerPassword?: string;
+  /** The owner accepts an address without encryption (Prometheus, Alertmanager). */
+  allowHttp?: boolean;
 };

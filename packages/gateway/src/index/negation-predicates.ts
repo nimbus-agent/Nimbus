@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { quietMonitoringAlertsSql } from "./quiet-monitoring-alerts.ts";
 
 export type SubstrateProbe = {
   readonly probeSql: string;
@@ -209,6 +210,9 @@ export function buildNotTouchingSql(pathGlob: string): {
  * would match nothing and silently return every deployment as "clean" — the exact false positive
  * this feature exists to prevent.
  *
+ * An alert of a monitoring tool counts only when it is severe and not muted: these tools index warnings
+ * too. One whose metadata cannot be read counts, so no deployment is called clean by mistake.
+ *
  * No time filter, deliberately: `CORRELATION_WINDOW_MS` is applied at WRITE time by the populator
  * and `graph_relation.created_at` is the write timestamp, not the event time. See spec § 4.2.
  */
@@ -216,6 +220,7 @@ export function buildNoDownstreamIncidentSql(): {
   sql: string;
   vals: Array<string | number>;
 } {
+  const quiet = quietMonitoringAlertsSql();
   return {
     sql: `SELECT i.id AS id
             FROM item i
@@ -226,9 +231,10 @@ export function buildNoDownstreamIncidentSql(): {
                     JOIN graph_entity t ON t.id = r.to_id
                     WHERE r.from_id = e.id AND r.type = 'correlates_with'
                       AND t.type IN ('incident', 'alert')
+                      AND NOT (t.type = 'alert' AND t.external_id IN (${quiet.sql}))
                  )
            ORDER BY i.id`,
-    vals: [],
+    vals: quiet.vals,
   };
 }
 

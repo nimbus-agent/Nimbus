@@ -6,7 +6,7 @@ import {
   credentialsReusedFrom,
 } from "../../connectors/connector-catalog.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
-import { SHARED_CREDENTIAL_GRANTS } from "../../sync/sync-capabilities.ts";
+import { SHARED_CREDENTIAL_GRANTS } from "../../sync/shared-credential-grants.ts";
 import { reinstateConnectorSync, withCompanions } from "./companions.ts";
 
 test("a connector goes with the syncs that use its credentials; most have none", () => {

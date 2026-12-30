@@ -4,6 +4,8 @@ import { describe, expect, test } from "bun:test";
 import { mapBigeyeIssueToItem } from "../connectors/bigeye-dq-mapping.ts";
 import { EMPTY_NIMBUS_VAULT, syncTestContext } from "../connectors/connector-sync-test-helpers.ts";
 import { mapJsmAlertToItem } from "../connectors/jsm-alert-mapping.ts";
+import type { Episode } from "../connectors/monitoring/alert-episodes.ts";
+import { alertItem } from "../connectors/monitoring/alert-item.ts";
 import { mapMonteCarloIncidentToItem } from "../connectors/monte-carlo-dq-mapping.ts";
 import { syncPagerdutyIncidentItems } from "../connectors/pagerduty-sync.ts";
 import { mapSentryIssueToItem } from "../connectors/sentry-issue-mapping.ts";
@@ -44,7 +46,7 @@ function freshDb(): Database {
 
 function ctxFor(
   db: Database,
-  service: "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye",
+  service: "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus",
 ): SyncContext {
   return syncTestContext(db, EMPTY_NIMBUS_VAULT, service, "full", resolver);
 }
@@ -228,6 +230,43 @@ describe("the open-time anchor", () => {
     const db = freshDb();
     alert(db, OPEN);
     expect(entityMeta(db, "alert")["occurredAt"]).toBe(OPEN);
+  });
+
+  test("a monitoring alert anchors on its opening time and names its service, also once it is closed", () => {
+    const db = freshDb();
+    const episode = (over: Partial<Episode>): Episode => ({
+      externalId: "k:1",
+      keyHash: "k",
+      key: { name: "High", service: "Payments", environment: "production", severity: "critical" },
+      status: "open",
+      openedAtMs: OPEN,
+      openedExact: true,
+      lastSeenAtMs: OPEN + HOUR,
+      closedAtMs: null,
+      reopenedAtMs: null,
+      instances: 1,
+      previous: null,
+      ...over,
+    });
+    for (const e of [
+      episode({}),
+      episode({ status: "closed", closedAtMs: OPEN + HOUR, previous: null }),
+    ]) {
+      ctxFor(db, "prometheus").upsertItem(
+        alertItem({
+          service: "prometheus",
+          episode: e,
+          summary: undefined,
+          muted: "no",
+          baseline: false,
+          syncedAtMs: OPEN + HOUR,
+        }),
+      );
+      expect(entityMeta(db, "alert")).toMatchObject({
+        occurredAt: OPEN,
+        affectedService: "payments",
+      });
+    }
   });
 
   test("a malformed or absent open time falls to the next rule and never throws", () => {

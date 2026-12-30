@@ -76,6 +76,8 @@ export async function verifyBeforeStoreWithScopes(
   ctx: ConnectorRpcHandlerContext,
   serviceId: ConnectorServiceId,
   creds: Record<string, string>,
+  /** What refused it, when that is not the service itself (Prometheus's Alertmanager). */
+  asked: string = serviceId,
 ): Promise<{ readonly state: VerifiedState; readonly scopes: readonly string[] }> {
   if (hasCredentialProbe(serviceId)) appendProbeRow(ctx, serviceId);
   const probe = ctx.runCredentialProbe ?? runCredentialProbe;
@@ -88,7 +90,7 @@ export async function verifyBeforeStoreWithScopes(
     // carry the credential or the Vault-stored base_url.
     throw new ConnectorRpcError(
       -32602,
-      `${serviceId} rejected the credential (HTTP ${String(verdict.httpStatus)}). Nothing was stored.`,
+      `${asked} rejected the credential (HTTP ${String(verdict.httpStatus)}). Nothing was stored.`,
     );
   }
   if (verdict.kind === "valid") {
@@ -101,6 +103,7 @@ export async function verifyBeforeStore(
   ctx: ConnectorRpcHandlerContext,
   serviceId: ConnectorServiceId,
   creds: Record<string, string>,
+  asked?: string,
 ): Promise<VerifiedState> {
-  return (await verifyBeforeStoreWithScopes(ctx, serviceId, creds)).state;
+  return (await verifyBeforeStoreWithScopes(ctx, serviceId, creds, asked)).state;
 }
