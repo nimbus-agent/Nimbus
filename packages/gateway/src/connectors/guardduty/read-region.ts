@@ -61,6 +61,19 @@ function write(run: RegionRun, rows: readonly SyncUpsertRow[]): void {
   });
 }
 
+/** An archived threat as closed. One that was never stored does not count. */
+function archivedRow(
+  { ctx, nowMs }: RegionRun,
+  detectorId: string,
+  raw: unknown,
+  id: string,
+): SyncUpsertRow | null {
+  const known = ctx.storedThreat(id);
+  if (known === null) return null;
+  const again = mapThreat(raw, { detectorId, nowMs, priorClosedAtMs: known.closedAtMs });
+  return again === null || again === "sample" ? null : again.row;
+}
+
 /** Fetches `ids` and stores at most `room` of them. An archived one counts only when it was stored before. */
 async function fetchAndStore(
   run: RegionRun,
@@ -69,7 +82,7 @@ async function fetchAndStore(
   room: number,
   tally: Tally,
 ): Promise<{ readonly stored: number; readonly left: boolean }> {
-  const { ctx, client, nowMs } = run;
+  const { client, nowMs } = run;
   const { detectorId } = m;
   const rows: SyncUpsertRow[] = [];
   let left = false;
@@ -82,10 +95,8 @@ async function fetchAndStore(
       else left = true;
       continue;
     }
-    const known = ctx.storedThreat(first.id);
-    if (known === null) continue;
-    const again = mapThreat(raw, { detectorId, nowMs, priorClosedAtMs: known.closedAtMs });
-    if (again !== null && again !== "sample") rows.push(again.row);
+    const row = archivedRow(run, detectorId, raw, first.id);
+    if (row !== null) rows.push(row);
   }
   write(run, rows);
   tally.stored += rows.length;

@@ -67,7 +67,7 @@ async function withOwnName(
 ): Promise<readonly RegionMemory[]> {
   const [own] = memory;
   if (own?.region !== null) return memory;
-  const named = storedRegion === undefined ? await client.profileRegion() : storedRegion;
+  const named = storedRegion ?? (await client.profileRegion());
   const name = named !== null && isAwsRegion(named) ? named : null;
   const moved = own.name !== null && name !== null && own.name !== name;
   return [{ ...(moved ? unreadRegion(null) : own), name }];

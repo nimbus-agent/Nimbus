@@ -201,7 +201,7 @@ describe("mapThreat", () => {
   test("control characters cannot begin a line of their own, and a title is at most 300", () => {
     const { title } = mapped(finding({ title: `a\u001b[2J\nb${"c".repeat(400)}` })).row;
     expect(title).toStartWith("a [2J b");
-    expect(title.length).toBe(300);
+    expect(title).toHaveLength(300);
   });
 
   test("a title without text gives way to the finding's type", () => {
