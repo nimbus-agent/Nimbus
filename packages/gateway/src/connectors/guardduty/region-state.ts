@@ -3,6 +3,7 @@
 // threats. Pure.
 
 import { isAwsRegion } from "../../config/aws-security-toml.ts";
+import { carryRegions } from "../_lib/aws-security-run.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
 import { isGuarddutyId } from "./threat-mapping.ts";
 
@@ -116,20 +117,6 @@ export function decodeRegions(
   return regions.flatMap((r) => decodeRegion(r, nowMs) ?? []);
 }
 
-/** The memory for the Regions in the settings, none of them meaning the profile's own. */
-export function carryRegions(
-  before: readonly RegionMemory[] | null,
-  regions: readonly string[],
-): readonly RegionMemory[] {
-  const wanted: readonly (string | null)[] = regions.length === 0 ? [null] : regions;
-  return wanted.map((region) => before?.find((r) => r.region === region) ?? unreadRegion(region));
-}
-
-/** Those never tried, then the one tried longest ago. */
-export function turnOrder(memory: readonly RegionMemory[]): readonly RegionMemory[] {
-  return memory.toSorted((a, b) => (a.attemptMs ?? -1) - (b.attemptMs ?? -1));
-}
-
 export type RegionReport = {
   /** Null: the profile's own Region, before a run found its name. */
   readonly name: string | null;
@@ -145,7 +132,7 @@ export function guarddutyRegions(
   regions: readonly string[],
   nowMs: number,
 ): readonly RegionReport[] {
-  return carryRegions(decodeRegions(cursor, nowMs), regions).map((r) => {
+  return carryRegions(decodeRegions(cursor, nowMs), regions, unreadRegion).map((r) => {
     const answeredMs = r.state === "no_detector" ? r.attemptMs : r.completeMs;
     const answered = wasRead(r.state) || r.state === "no_detector";
     const old = answered && nowMs - (answeredMs ?? 0) > OLD_AFTER_MS;

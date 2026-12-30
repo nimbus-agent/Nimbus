@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
-  carryRegions,
   decodeRegions,
   encodeRegions,
   guarddutyRegions,
   type RegionMemory,
-  turnOrder,
   unreadRegion,
 } from "./region-state.ts";
 import { DETECTOR, findingId } from "./testing/findings.ts";
@@ -56,30 +54,6 @@ describe("the cursor", () => {
   test("an entry whose Region is no Region is left out", () => {
     expect(decodeRegions(encodeRegions([region({ region: "--debug" })]), NOW)).toEqual([]);
   });
-});
-
-describe("carryRegions", () => {
-  test("keeps what is known, in the order of the settings, and forgets what is no longer named", () => {
-    const eu = region();
-    const us = region({ region: "us-east-1" });
-    expect(carryRegions([us, eu], ["eu-west-1", "ap-south-1"])).toEqual([
-      eu,
-      unreadRegion("ap-south-1"),
-    ]);
-  });
-
-  test("no Region named is the profile's own", () => {
-    expect(carryRegions(null, [])).toEqual([unreadRegion(null)]);
-    const own = region({ region: null });
-    expect(carryRegions([own, region()], [])).toEqual([own]);
-  });
-});
-
-test("the Region tried longest ago comes first, one never tried before all", () => {
-  const at = (name: string, attemptMs: number | null) => region({ region: name, attemptMs });
-  expect(
-    turnOrder([at("a", 5), at("b", null), at("c", 1), at("d", null)]).map((r) => r.region),
-  ).toEqual(["b", "d", "c", "a"]);
 });
 
 describe("guarddutyRegions, for the reports", () => {

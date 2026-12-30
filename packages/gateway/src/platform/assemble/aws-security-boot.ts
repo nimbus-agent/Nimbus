@@ -3,12 +3,12 @@
 // a restart; after that the section is read at every run.
 import type { Database } from "bun:sqlite";
 import { loadAwsSecurityConfig } from "../../config/aws-security-toml.ts";
+import { isAwsSecurityRefusal } from "../../connectors/_lib/aws-security-run.ts";
 import { GUARDDUTY_SERVICE_ID } from "../../connectors/guardduty/threat-mapping.ts";
 import {
   closeUnwatched,
   createGuarddutySyncable,
   type GuarddutySyncable,
-  isAwsSecurityRefusal,
 } from "../../connectors/guardduty-sync.ts";
 import { dbTransaction, type SyncOnly } from "../../db/write.ts";
 import { upsertIndexedItem } from "../../index/item-store.ts";

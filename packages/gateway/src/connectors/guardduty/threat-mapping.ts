@@ -8,7 +8,7 @@ import { isAwsRegion } from "../../config/aws-security-toml.ts";
 import { classifyAddress } from "../../util/ip-address.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
 import { positiveIntegerOrNull } from "../../util/json-values.ts";
-import { oneLine } from "../../util/one-line.ts";
+import { awsAccountId, awsText } from "../_lib/aws-text.ts";
 import { parseIsoMs } from "../_lib/field-helpers.ts";
 import type { SyncUpsertRow } from "../_lib/paginated-sync.ts";
 import { serviceTagOf } from "../_lib/service-tag.ts";
@@ -38,7 +38,6 @@ const MAX_ADDRESSES = 20;
 const ID = /^[A-Za-z0-9]{1,300}$/;
 const ARN =
   /^arn:(aws[a-z-]{0,20}):guardduty:([a-z0-9-]{1,40}):\d{12}:detector\/[A-Za-z0-9]{1,300}\/finding\/([A-Za-z0-9]{1,300})$/;
-const KEY_ID = /(?:AKIA|ASIA)[A-Z0-9]{16}/g;
 const ONE_KEY_ID = /^(?:AKIA|ASIA)[A-Z0-9]{16}$/;
 
 /** An id of a finding or a detector. It becomes an argument of the `aws` program, so nothing else may pass. */
@@ -55,15 +54,7 @@ export function severityWord(score: number): ThreatSeverity {
 const recordOf = (v: unknown): Rec => asRecord(v) ?? {};
 const listOf = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
 
-/** Invisible characters go first, for they could stand inside a key; the cut comes last, for it could halve one. */
-function text(v: unknown, max: number = MAX_TEXT): string | null {
-  if (typeof v !== "string") return null;
-  const masked = oneLine(v, Number.POSITIVE_INFINITY).replace(
-    KEY_ID,
-    (key) => `****${key.slice(-4)}`,
-  );
-  return masked === "" ? null : oneLine(masked, max);
-}
+const text = (v: unknown, max: number = MAX_TEXT): string | null => awsText(v, max);
 
 type FindingArn = { readonly partition: string; readonly region: string };
 
@@ -186,7 +177,6 @@ export function mapThreat(
   const state = service["Archived"] === true ? "archived" : "open";
   const updatedMs = parseIsoMs(f["UpdatedAt"]);
   const lastSeenMs = parseIsoMs(service["EventLastSeen"]);
-  const accountId = f["AccountId"];
   const title = text(f["Title"], MAX_TITLE) ?? findingType;
   const url = consoleUrl(arn, id);
   return {
@@ -211,7 +201,7 @@ export function mapThreat(
         severity: severityWord(score),
         severity_score: score,
         state,
-        account_id: typeof accountId === "string" && /^\d{12}$/.test(accountId) ? accountId : null,
+        account_id: awsAccountId(f["AccountId"]),
         region: arn.region,
         resource_type: text(resource["ResourceType"]),
         resource_name: about.name,
