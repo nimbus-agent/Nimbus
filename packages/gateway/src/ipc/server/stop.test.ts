@@ -87,7 +87,9 @@ describe("gateway.stop", () => {
 
   test.each(["editor", "mcp", "unknown"])("a connection of kind %s is refused", async (kind) => {
     const path = await boot(handler({ stopping: true, changes: [] }));
-    expect(JSON.stringify((await call(path, kind, PID))["error"])).toContain("ERR_OWNER_ONLY");
+    expect(JSON.stringify((await call(path, kind, PID))["error"])).toContain(
+      kind === "mcp" ? "ERR_MCP_FORBIDDEN_METHOD" : "ERR_OWNER_ONLY",
+    );
     expect(asked).toEqual([]);
   });
 

@@ -35,6 +35,24 @@ export const OWNER_READ_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   push: false,
 };
 
+/**
+ * The kinds that may answer an approval question (`consent.respond`), always and only one of their own
+ * connection. `editor` may: the VS Code extension shows the question to the person itself. `mcp` may not: the
+ * program that asks would approve its own request. `unknown` still may, with a line in the log, until a later
+ * release. The kind is the program's own claim, so this stops no program that lies (I63). TOTAL over `ClientKind`.
+ */
+export const CONSENT_ANSWER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  cli: true,
+  ui: true,
+  editor: true,
+  unknown: true,
+  mcp: false,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
+};
+
 export function isOwnerWriteKind(kind: ClientKind): boolean {
   return OWNER_WRITE_BY_KIND[kind];
 }

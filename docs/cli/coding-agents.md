@@ -252,8 +252,9 @@ stdout carries one `{accepted, total, more, results}` object and the listing and
 (the executor's HITL prompt needs a human); without one it prints `nimbus captures accept requires an interactive
 terminal (TTY) to approve an agent-proposed action.` and exits 1: it calls `captures.get` to learn the capture's kind,
 but never `approvals.approve` or `captures.accept`. With a terminal it declares the `cli` kind and calls `approvals.approve` (the same path as `nimbus approvals <id>`). A `captures.get` that names no kind is refused the same way without a TTY. The check is
-the CLI's own guard, not the gateway's: a raw local-owner socket client can accept and answer its own consent prompt,
-which is within the local-owner trust model. On a TTY it asks you to
+the CLI's own guard, not the gateway's. A connection that declared `mcp`, as the Nimbus MCP server does, can neither
+accept nor answer an approval question; a local program that says it is the CLI can, which is within the local-owner
+trust model. On a TTY it asks you to
 approve the executor's own prompt (the typed preview where the write has one, otherwise the verbatim input, with agent-written strings and invisible characters shown escaped) and then prints one line:
 
 | Outcome | Line | Exit |

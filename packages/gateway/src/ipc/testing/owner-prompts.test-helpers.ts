@@ -61,7 +61,9 @@ export async function expectOnlyTheOwnerAnswers(path: string, prompt: OwnerPromp
     // Even with the id in hand, the answer is refused and the prompt stays open.
     const error = (await yes(client))["error"] as { code: number; message: string } | undefined;
     expect(error?.code, kind).toBe(-32000);
-    expect(error?.message, kind).toStartWith(`${refusal}: `);
+    expect(error?.message, kind).toStartWith(
+      `${kind === "mcp" ? "ERR_MCP_FORBIDDEN_METHOD" : refusal}: `,
+    );
     // The refused reply came after the prompt was sent, so a prompt sent here would have arrived.
     expect(client.seen(isPrompt), kind).toEqual([]);
   }

@@ -7,6 +7,6 @@
     "packages/gateway/src/engine/executor.ts": 1522,
     "packages/gateway/src/engine/run-ask.ts": 576,
     "packages/gateway/src/platform/assemble.ts": 1114,
-    "packages/gateway/test/e2e/user-mcp.e2e.test.ts": 1021
+    "packages/gateway/test/e2e/user-mcp.e2e.test.ts": 1019
   }
 }

@@ -8,7 +8,7 @@ import { caughtHoneytoken } from "../../honeytoken/report.ts";
 import type { Updater } from "../../updater/updater.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "../_lib/owner-kinds.ts";
 import type { AgentInvokeHandler } from "../agent-invoke.ts";
-import { ConsentCoordinatorImpl } from "../consent.ts";
+import { ConsentCoordinatorImpl, type ConsentSessionWriter } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
 import { createCancelStreamHandler } from "../engine-cancel-stream.ts";
 import {
@@ -67,6 +67,7 @@ import {
   rpcGatewayPing,
   rpcIndexSearchRanked,
 } from "./inline-handlers.ts";
+import { createKindPolicy } from "./kind-policy.ts";
 import type { BunSessionData, CreateIpcServerOptions } from "./options.ts";
 import { RpcMethodError } from "./rpc-error.ts";
 import { RunningRequests } from "./running-requests.ts";
@@ -118,10 +119,10 @@ export function createIpcServer(
       defaultProofKeyPublisher(options.runtimeDir ?? options.dataDir, options.listenPath, proofLog),
     proofLog,
   );
-  const consentImpl = new ConsentCoordinatorImpl((clientId) => {
-    const session = sessions.get(clientId);
-    return session === undefined ? undefined : (n) => session.writeNotification(n);
-  });
+  const kindPolicy = createKindPolicy((clientId) => clientKinds.get(clientId));
+  const writerOf = (clientId: string): ConsentSessionWriter | undefined =>
+    sessions.has(clientId) ? (n) => sessions.get(clientId)?.writeNotification(n) : undefined;
+  const consentImpl = new ConsentCoordinatorImpl(writerOf, undefined, kindPolicy.mayAnswer);
 
   const streamRegistry = createStreamRegistry();
   const runningRequests = new RunningRequests();
@@ -216,6 +217,7 @@ export function createIpcServer(
         sessions.delete(cid);
         clientKinds.forget(cid);
         proof.forget(cid);
+        kindPolicy.forget(cid);
         consentImpl.onClientDisconnect(cid);
         cancelSecurityScansOf(cid);
         options.onClientDisconnected?.(cid);
@@ -291,6 +293,7 @@ export function createIpcServer(
       const p = params as { kind?: unknown } | undefined;
       return { kind: clientKinds.declare(clientId, p?.kind) };
     }
+    kindPolicy.requireMayCall(clientId, method);
 
     const proofOutcome = proof.tryHandle(clientId, method, params);
     if (proofOutcome !== undefined) return proofOutcome.value;

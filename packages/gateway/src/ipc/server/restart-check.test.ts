@@ -166,7 +166,9 @@ describe("gateway.restartCheck", () => {
     for (const kind of ["editor", "mcp", "something"]) {
       const client = await connectAs(path, kind);
       const reply = await rpc(client, METHOD, { root: dir });
-      expect(JSON.stringify(reply["error"])).toContain("ERR_OWNER_ONLY");
+      expect(JSON.stringify(reply["error"])).toContain(
+        kind === "mcp" ? "ERR_MCP_FORBIDDEN_METHOD" : "ERR_OWNER_ONLY",
+      );
     }
     expect(() => checkLanMethodAllowed(METHOD, { peerId: "p", writeAllowed: true })).toThrow(
       /not callable over LAN/,

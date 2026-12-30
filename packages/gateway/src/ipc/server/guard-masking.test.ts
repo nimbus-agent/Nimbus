@@ -60,10 +60,11 @@ describe("customer-data masking at the IPC write boundary (I67)", () => {
     expect((await mcp.next(isNote))["params"]).toEqual({ to: EMAIL_STAND_IN });
   });
 
-  test("an error reply to an mcp connection is masked too", async () => {
+  // An mcp connection reaches neither an unknown method nor a model turn (I63), so these use the other masked kind.
+  test("an error reply to an undeclared connection is masked too", async () => {
     const { path } = await bootMaskingServer();
-    const mcp = await declared(path, "mcp");
-    const reply = await rpc(mcp, `missing ${CUSTOMER_EMAIL}`, {});
+    const undeclared = await declared(path, undefined);
+    const reply = await rpc(undeclared, `missing ${CUSTOMER_EMAIL}`, {});
     expect(reply["error"]).toEqual({
       code: -32601,
       message: `Method not found: missing ${EMAIL_STAND_IN}`,
@@ -86,14 +87,14 @@ describe("customer-data masking at the IPC write boundary (I67)", () => {
     return client.seen(isToken).map((m) => String((m["params"] as { text: unknown }).text));
   }
 
-  test("engine.askStream: an email and a phone split across tokens reach mcp masked, cli as sent", async () => {
+  test("engine.askStream: an email and a phone split across tokens reach an undeclared connection masked, cli as sent", async () => {
     const { path, server } = await bootMaskingServer();
     server.setAgentInvokeHandler(async (ctx) => {
       for (const t of TOKENS) ctx.sendChunk(t);
       return { reply: STREAMED };
     });
     for (const [kind, expected] of [
-      ["mcp", ["Write to <customer-email-1> or call <customer-phone-1> today.\n", "Next line"]],
+      [undefined, ["Write to <customer-email-1> or call <customer-phone-1> today.\n", "Next line"]],
       ["cli", TOKENS],
     ] as const) {
       const client = await declared(path, kind);
@@ -101,22 +102,26 @@ describe("customer-data masking at the IPC write boundary (I67)", () => {
       await client.next((m) => m["method"] === "engine.streamDone");
       const texts = await streamTexts(client, "engine.streamToken");
       expect(texts).toEqual([...expected]);
-      if (kind === "mcp") {
+      if (kind === undefined) {
         expect(texts.join("")).not.toContain("415");
         expect(texts.join("")).not.toContain("cust.com");
       }
     }
   });
 
-  test("agent.invoke with stream: agent.chunk frames to mcp are masked, and all come before the reply", async () => {
+  test("agent.invoke with stream: agent.chunk frames to an undeclared connection are masked, and all come before the reply", async () => {
     const { path, server } = await bootMaskingServer();
     server.setAgentInvokeHandler(async (ctx) => {
       for (const t of TOKENS) ctx.sendChunk(t);
       return { reply: STREAMED };
     });
-    const mcp = await declared(path, "mcp");
-    const reply = await rpc(mcp, "agent.invoke", { input: "hi", stream: true, streamId: "s1" });
-    expect(await streamTexts(mcp, "agent.chunk")).toEqual([
+    const undeclared = await declared(path, undefined);
+    const reply = await rpc(undeclared, "agent.invoke", {
+      input: "hi",
+      stream: true,
+      streamId: "s1",
+    });
+    expect(await streamTexts(undeclared, "agent.chunk")).toEqual([
       "Write to <customer-email-1> or call <customer-phone-1> today.\n",
       "Next line",
     ]);
