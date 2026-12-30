@@ -105,6 +105,7 @@ describe("guarddutyRegions, for the reports", () => {
       guarddutyRegions(encodeRegions([region(over)]), ["eu-west-1"], NOW)[0]?.state;
     expect(of(old)).toBe("old");
     expect(of({ ...old, state: "cut" })).toBe("old");
+    expect(of({ ...old, state: "unreadable" })).toBe("old");
     expect(of({ ...old, state: "failed" })).toBe("failed");
     expect(of({ completeMs: NOW - 48 * HOUR })).toBe("read");
   });

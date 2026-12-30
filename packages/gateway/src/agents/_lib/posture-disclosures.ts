@@ -17,6 +17,7 @@ export const SOURCE_STATE_TEXT: Readonly<
   Record<Exclude<PostureSourceState, "ok" | "partly_read">, string>
 > = {
   off: "is switched off",
+  misconfigured: "is not read, because its settings hold a mistake",
   not_connected: "is not connected",
   paused: "is paused",
   unauthenticated: "was refused at its last sync (sign in again)",
@@ -48,6 +49,30 @@ function counted(n: number, one: string, many: string): string | null {
   return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
 }
 
+type UnplacedBy = PostureBrief["coverage"]["guarddutyUnplacedBy"];
+
+const UNPLACED_REMEDY: Readonly<Record<UnplacedBy, string>> = {
+  project: "GuardDuty does not know Wiz projects",
+  name: "write the 12-digit id into `accounts`",
+  asked_name: "ask for the account by its 12-digit id",
+};
+
+function unplacedThreatsLine(c: PostureBrief["coverage"]): string | null {
+  const remedy = UNPLACED_REMEDY[c.guarddutyUnplacedBy];
+  const [one, many] =
+    c.guarddutyUnplacedBy === "project"
+      ? ["an account that `accounts` does not name", "accounts that `accounts` does not name"]
+      : [
+          "an account that is known only by its number",
+          "accounts that are known only by their number",
+        ];
+  return counted(
+    c.guarddutyUnplaced,
+    `open GuardDuty threat is in ${one}, so it may belong here and is not shown: ${remedy}.`,
+    `open GuardDuty threats are in ${many}, so they may belong here and are not shown: ${remedy}.`,
+  );
+}
+
 export function postureDisclosures(b: Pick<PostureBrief, "coverage">): readonly Disclosure[] {
   const c = b.coverage;
   const lack = c.wizUnplacedLack;
@@ -60,11 +85,7 @@ export function postureDisclosures(b: Pick<PostureBrief, "coverage">): readonly 
       `open Wiz finding has no ${lack}, so it may belong here and is not shown.`,
       `open Wiz findings have no ${lack}, so they may belong here and are not shown.`,
     ),
-    counted(
-      c.guarddutyUnplaced,
-      "open GuardDuty threat is in an account that is known only by its number, so it may belong here and is not shown: write the 12-digit id into `accounts`.",
-      "open GuardDuty threats are in accounts that are known only by their number, so they may belong here and are not shown: write the 12-digit id into `accounts`.",
-    ),
+    unplacedThreatsLine(c),
     counted(
       c.uncheckedWorkloads,
       "workload was indexed without its security checks and is not judged.",

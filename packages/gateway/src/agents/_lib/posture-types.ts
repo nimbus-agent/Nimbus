@@ -79,6 +79,8 @@ export type PostureLine = {
 export type PostureSourceState =
   | "ok"
   | "off"
+  /** Its section of nimbus.toml is refused: only GuardDuty has one that says so here. */
+  | "misconfigured"
   | "not_connected"
   | "paused"
   | "unauthenticated"
@@ -129,6 +131,8 @@ export type PostureBrief = {
     guarddutyNotRead: readonly RegionNotRead[];
     /** Open threats of accounts that cannot be compared with those the scope names. */
     guarddutyUnplaced: number;
+    /** Why: the target goes by a Wiz project, or by a name, in its table or on the command line. */
+    guarddutyUnplacedBy: "project" | "name" | "asked_name";
     /** Workloads indexed before their checks were. */
     uncheckedWorkloads: number;
     /** Open Trivy misconfigurations of a repository that no forge address and no `[security.project_repos]` entry names. */

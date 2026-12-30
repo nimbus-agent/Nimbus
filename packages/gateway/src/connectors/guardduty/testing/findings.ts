@@ -116,7 +116,7 @@ export function attackSequence(): Rec {
             },
           ],
           Endpoints: [
-            { Id: "e1", Ip: "198.51.100.7" },
+            { Id: "e1", Ip: "81.2.69.7" },
             { Id: "e2", Domain: "x.example" },
           ],
         },

@@ -12,12 +12,17 @@ const OLD_AFTER_MS = 48 * 60 * 60_000;
 const REGION_STATES = [
   "read",
   "cut",
+  "unreadable",
   "not_read_yet",
   "no_detector",
   "not_allowed",
   "failed",
 ] as const;
 export type RegionState = (typeof REGION_STATES)[number];
+
+/** The states of a Region that was read to some time; `unreadable`: some findings were not what AWS documents. */
+const READ_STATES: ReadonlySet<string> = new Set<RegionState>(["read", "cut", "unreadable"]);
+export const wasRead = (state: string): boolean => READ_STATES.has(state);
 
 export type RegionMemory = {
   /** Null: the Region of the stored credentials. */
@@ -87,8 +92,7 @@ function decodeRegion(raw: unknown, nowMs: number): RegionMemory | null {
   ) {
     return unreadRegion(region);
   }
-  const saysRead = state === "read" || state === "cut";
-  if (saysRead && completeMs === null) return unreadRegion(region);
+  if (wasRead(state) && completeMs === null) return unreadRegion(region);
   return {
     region,
     state,
@@ -143,7 +147,7 @@ export function guarddutyRegions(
 ): readonly RegionReport[] {
   return carryRegions(decodeRegions(cursor, nowMs), regions).map((r) => {
     const answeredMs = r.state === "no_detector" ? r.attemptMs : r.completeMs;
-    const answered = r.state === "read" || r.state === "cut" || r.state === "no_detector";
+    const answered = wasRead(r.state) || r.state === "no_detector";
     const old = answered && nowMs - (answeredMs ?? 0) > OLD_AFTER_MS;
     return { name: r.name, state: old ? "old" : r.state, readMs: r.completeMs };
   });

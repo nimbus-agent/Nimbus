@@ -5,6 +5,7 @@
 import { isIP } from "node:net";
 
 import { isAwsRegion } from "../../config/aws-security-toml.ts";
+import { classifyAddress } from "../../util/ip-address.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
 import { positiveIntegerOrNull } from "../../util/json-values.ts";
 import { oneLine } from "../../util/one-line.ts";
@@ -93,7 +94,8 @@ type Named = { readonly name: string | null; readonly service: string | null };
 function named(resource: Rec, nameKey: string): Named {
   const tags = listOf(resource["Tags"]).flatMap((t) => {
     const { Key: key, Value: value } = recordOf(t);
-    return typeof key === "string" ? [[key, value] as const] : [];
+    // Without its keys before it is cut, for the cut could halve one.
+    return typeof key === "string" ? [[key, text(value, Number.POSITIVE_INFINITY)] as const] : [];
   });
   return { name: text(resource[nameKey]), service: text(serviceTagOf(tags)) };
 }
@@ -134,6 +136,9 @@ const REMOTE_ACTIONS = [
   "RdsLoginAttemptAction",
 ];
 
+/** An address inside somebody's own network names nobody out there. */
+const isPublic = (ip: string): boolean => isIP(ip) !== 0 && classifyAddress(ip) === "public";
+
 function addressesOf(action: Rec, sequence: Rec): readonly string[] {
   const sides = [
     ...REMOTE_ACTIONS.map((key) => action[key]),
@@ -143,7 +148,7 @@ function addressesOf(action: Rec, sequence: Rec): readonly string[] {
     ...sides.flatMap((ip) => [ip["IpAddressV4"], ip["IpAddressV6"]]),
     ...listOf(sequence["Endpoints"]).map((e) => recordOf(e)["Ip"]),
   ];
-  const valid = all.filter((ip): ip is string => typeof ip === "string" && isIP(ip) !== 0);
+  const valid = all.filter((ip): ip is string => typeof ip === "string" && isPublic(ip));
   return [...new Set(valid)].slice(0, MAX_ADDRESSES);
 }
 

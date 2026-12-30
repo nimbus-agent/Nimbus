@@ -197,9 +197,9 @@ async function stillOpen(run: RegionRun, m: Detected, tally: Tally): Promise<Reg
   }
 }
 
+/** Once a day, for whatever a list of changes did not show. */
 function wholeIsDue(m: RegionMemory, nowMs: number): boolean {
-  if (m.wholeMs === null) return true;
-  return m.state === "cut" && nowMs - m.wholeMs >= WHOLE_INTERVAL_MS;
+  return m.wholeMs === null || nowMs - m.wholeMs >= WHOLE_INTERVAL_MS;
 }
 
 export async function readRegion(run: RegionRun, before: RegionMemory): Promise<RegionTurn> {
@@ -215,6 +215,8 @@ export async function readRegion(run: RegionRun, before: RegionMemory): Promise<
         : await readChanged(run, after, completeMs, tally);
     after = read;
     if (hasDetector(read)) after = await stillOpen(run, read, tally);
+    // Stays until a whole read finds none: an unread threat must not pass for no threat.
+    if (tally.unreadable > 0) after = { ...after, state: "unreadable" };
     return { after, error: null, ...tally };
   } catch (e) {
     if (!(e instanceof GuarddutyError)) throw e;

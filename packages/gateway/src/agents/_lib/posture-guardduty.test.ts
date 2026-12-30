@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { PostureTarget } from "../../config/posture-toml.ts";
-import { ACCESS_KEY } from "../../connectors/guardduty/testing/findings.ts";
+import { ACCESS_KEY, findingId } from "../../connectors/guardduty/testing/findings.ts";
 import { transitionHealth } from "../../connectors/health.ts";
 import { runPosture } from "../posture.ts";
 import { guarddutySynced, ON, readAt, threat } from "./__fixtures__/guardduty-seed.ts";
@@ -115,17 +115,36 @@ describe("whose threat it is", () => {
     expect(b.coverage.guarddutyUnplaced).toBe(0);
   });
 
-  test.each<[string, PostureTarget, number]>([
-    ["another account's id", cloud(["210987654321"]), 0],
-    ["a name, and nothing knows this account's", cloud(["aws-prod"]), 1],
-    ["a Wiz project, which GuardDuty does not know", cloud(["210987654321"], ["Payments"]), 1],
-  ])("a target with %s", async (_name, t, unplaced) => {
+  test.each<[string, PostureTarget, string | null]>([
+    ["another account's id", cloud(["210987654321"]), null],
+    [
+      "a name, and nothing knows this account's",
+      cloud(["aws-prod"]),
+      "1 open GuardDuty threat is in an account that is known only by its number, so it may belong here and is not shown: write the 12-digit id into `accounts`.",
+    ],
+    [
+      "a Wiz project, which GuardDuty does not know",
+      cloud(["210987654321"], ["Payments"]),
+      "1 open GuardDuty threat is in an account that `accounts` does not name, so it may belong here and is not shown: GuardDuty does not know Wiz projects.",
+    ],
+  ])("a target with %s", async (_name, t, said) => {
     threat(db);
     guarddutySynced(db, readAt("eu-west-1"));
     const { ids, b, text } = await brief({ target: "prod", targets: [t] });
     expect(ids).toEqual([]);
-    expect(b.coverage.guarddutyUnplaced).toBe(unplaced);
-    expect(text.includes("12-digit id")).toBe(unplaced === 1);
+    expect(b.coverage.guarddutyUnplaced).toBe(said === null ? 0 : 1);
+    if (said !== null) expect(text).toContain(said);
+    expect(text.includes("may belong here")).toBe(said !== null);
+  });
+
+  test("asked for by a name on the command line, there is no table to write an id into", async () => {
+    threat(db);
+    threat(db, { id: findingId(2) });
+    wiz(db, "1", { account_id: "210987654321", account_name: "staging" });
+    const { text } = await brief({ target: "staging" });
+    expect(text).toContain(
+      "2 open GuardDuty threats are in accounts that are known only by their number, so they may belong here and are not shown: ask for the account by its 12-digit id.",
+    );
   });
 
   test("a known name that is another one is not in doubt", async () => {
@@ -158,7 +177,15 @@ describe("what was read", () => {
   test("each Region that was not says why, and nothing is called free of risks", async () => {
     synced(db, "wiz");
     synced(db, "kubernetes");
-    const names = ["eu-west-1", "us-east-1", "us-west-2", "ap-south-1", "eu-north-1", "sa-east-1"];
+    const names = [
+      "eu-west-1",
+      "us-east-1",
+      "us-west-2",
+      "ap-south-1",
+      "eu-north-1",
+      "sa-east-1",
+      "ca-central-1",
+    ];
     guarddutySynced(
       db,
       readAt("eu-west-1"),
@@ -166,11 +193,12 @@ describe("what was read", () => {
       readAt("us-west-2", { state: "no_detector", detectorId: null, attemptMs: NOW }),
       readAt("ap-south-1", { state: "cut" }),
       readAt("eu-north-1", { completeMs: NOW - 3 * DAY }),
+      readAt("ca-central-1", { state: "unreadable" }),
     );
     const { text, source } = await brief({ setting: { kind: "on", regions: names } });
     expect(source).toMatchObject({ state: "partly_read", lastSyncMs: NOW - 60_000 });
     expect(text).toContain(
-      "GuardDuty was not read whole in: us-east-1 (not allowed), us-west-2 (GuardDuty is not switched on there), ap-south-1 (it has more open threats than one read takes), eu-north-1 (last read more than two days ago), sa-east-1 (not read yet).",
+      "GuardDuty was not read whole in: us-east-1 (not allowed), us-west-2 (GuardDuty is not switched on there), ap-south-1 (it has more open threats than one read takes), eu-north-1 (last read more than two days ago), sa-east-1 (not read yet), ca-central-1 (Nimbus could not read some of its findings).",
     );
     expect(text).toContain("- GuardDuty: partly read, last synced");
     expect(text).not.toContain("No open risks");
@@ -237,12 +265,18 @@ describe("switched off", () => {
     expect(text.indexOf("GuardDuty")).toBeGreaterThan(text.indexOf("## Summary"));
   });
 
-  test("a refused section is off too, and the gap says how to find the mistake", async () => {
-    synced(db, "aws");
-    const { b } = await brief({ setting: { kind: "refused" } });
-    expect(b.gaps.find((g) => /guardduty/i.test(g.detail))?.remediation).toBe(
-      "`nimbus config explain aws_security` names the mistake",
-    );
+  test("a section with a mistake: somebody wants it read, so it is said above the summary", async () => {
+    synced(db, "wiz");
+    synced(db, "kubernetes");
+    const { b, text, source } = await brief({ setting: { kind: "refused" } });
+    expect(source?.state).toBe("misconfigured");
+    const line = text.indexOf("GuardDuty is not read, because its settings hold a mistake");
+    expect(line).toBeGreaterThan(-1);
+    expect(line).toBeLessThan(text.indexOf("## Summary"));
+    expect(text).not.toContain("No open risks");
+    expect(b.gaps.filter((g) => /guardduty/i.test(g.detail)).map((g) => g.remediation)).toEqual([
+      "`nimbus config explain aws_security` names the mistake, then restart the gateway",
+    ]);
   });
 
   test("threats still stored are shown, and said to be old", async () => {

@@ -102,7 +102,6 @@ describe("the first read", () => {
     aws.put(REGION, ...many(900, 1, { sample: true, severity: 9 }), ...many(5, 1000));
     aws.put(REGION, finding({ id: findingId(2000), top: { Type: null } }));
     expect(await turn()).toMatchObject({ stored: 5, unreadable: 1 });
-    expect(memory.state).toBe("read");
     expect(count()).toBe(5);
   });
 
@@ -111,6 +110,32 @@ describe("the first read", () => {
     await turn();
     expect(memory.state).toBe("cut");
     expect(aws.asked("get-findings")).toHaveLength(60);
+  });
+});
+
+describe("a finding that cannot be read", () => {
+  const broken = (updatedAt: string) =>
+    finding({ id: findingId(7), top: { Severity: "8" }, updatedAt });
+
+  test("in the first read: the Region does not count as read until a whole read finds none", async () => {
+    aws.put(REGION, broken(at(START)));
+    await turn();
+    expect(memory.state).toBe("unreadable");
+    await turn();
+    expect(wasWhole()).toBe(false);
+    expect(memory.state).toBe("unreadable");
+    aws.region(REGION).findings.clear();
+    now += DAY;
+    await turn();
+    expect(memory.state).toBe("read");
+  });
+
+  test("among the changes", async () => {
+    await turn();
+    expect(memory.state).toBe("read");
+    aws.put(REGION, broken(at(now + MINUTE)));
+    await turn();
+    expect(memory.state).toBe("unreadable");
   });
 });
 
@@ -172,6 +197,22 @@ describe("what changed", () => {
     expect(state(9)).toBe("open");
     expect(memory).toMatchObject({ completeMs: now, wholeMs: now });
   });
+});
+
+test("once a day everything open is read, so what no list of changes showed is found", async () => {
+  aws.put(REGION, finding({ id: findingId(1) }));
+  await turn();
+  aws.archive(REGION, findingId(1), at(now + MINUTE));
+  await turn();
+  expect(state(1)).toBe("archived");
+  aws.archive(REGION, findingId(1), at(START - DAY), false);
+  aws.put(REGION, finding({ id: findingId(2), updatedAt: at(START - DAY) }));
+  await turn();
+  expect([1, 2].map(state)).toEqual(["archived", undefined]);
+  now += DAY;
+  await turn();
+  expect(wasWhole()).toBe(true);
+  expect([1, 2].map(state)).toEqual(["open", "open"]);
 });
 
 describe("a Region that was cut", () => {

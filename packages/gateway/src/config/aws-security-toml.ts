@@ -22,7 +22,7 @@ import {
 
 const SECTION = "aws_security";
 export const MAX_AWS_SECURITY_REGIONS = 10;
-const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
+const REGION = /^[a-z]{2,4}(?:-[a-z]+)+-\d{1,2}$/;
 
 /** An AWS Region's name. It becomes an argument of the `aws` program, so nothing else may pass. */
 export function isAwsRegion(value: string): boolean {

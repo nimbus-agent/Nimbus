@@ -24,12 +24,12 @@ describe("[aws_security]", () => {
     expect(
       read(
         main(
-          'guardduty = true\nregions = ["eu-west-1", "us-gov-west-1", "ap-southeast-2", "us-iso-east-1"]',
+          'guardduty = true\nregions = ["eu-west-1", "us-gov-west-1", "ap-southeast-2", "us-iso-east-1", "eusc-de-east-1"]',
         ),
       ),
     ).toEqual({
       guardduty: true,
-      regions: ["eu-west-1", "us-gov-west-1", "ap-southeast-2", "us-iso-east-1"],
+      regions: ["eu-west-1", "us-gov-west-1", "ap-southeast-2", "us-iso-east-1", "eusc-de-east-1"],
     });
   });
 

@@ -149,6 +149,15 @@ describe("what is said of GuardDuty itself", () => {
     );
   });
 
+  test("a mistake in the settings is no switch", () => {
+    const id = threat(db);
+    const { b, text } = brief(id, { kind: "refused" });
+    expect(text).toContain("GuardDuty is not read, because its settings hold a mistake");
+    expect(b.gaps.find((g) => g.detail.includes("guardduty"))?.remediation).toContain(
+      "nimbus config explain aws_security",
+    );
+  });
+
   test("an incident of another source does not speak of it", () => {
     synced(db, "aws");
     signIn({});

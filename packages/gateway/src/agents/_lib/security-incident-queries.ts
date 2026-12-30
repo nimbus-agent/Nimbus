@@ -266,7 +266,7 @@ function gapsOf(
   services: AffectedServices,
 ): GapNote[] {
   const gaps: GapNote[] = sources
-    .filter((s) => ["not_connected", "off", "unauthenticated"].includes(s.state))
+    .filter((s) => ["not_connected", "off", "misconfigured", "unauthenticated"].includes(s.state))
     .map(({ source }) => ({
       category: "missing_connector",
       detail: `\`${source}\` cannot be read for this incident.`,

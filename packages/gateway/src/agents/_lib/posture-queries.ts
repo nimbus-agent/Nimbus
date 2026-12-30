@@ -22,6 +22,7 @@ import type {
   PostureScope,
   PostureService,
   PostureSource,
+  PostureSourceState,
 } from "./posture-types.ts";
 import { hardenedPlain } from "./render.ts";
 
@@ -99,6 +100,13 @@ const REMEDY: Readonly<Record<Exclude<PostureSource, "guardduty">, string>> = {
   trivy: "set `[trivy] enabled = true` in nimbus.toml, then restart the gateway",
 };
 
+const UNREADABLE: ReadonlySet<string> = new Set<PostureSourceState>([
+  "not_connected",
+  "off",
+  "misconfigured",
+  "unauthenticated",
+]);
+
 function targetGaps({ scope, guardduty }: PostureBuildContext): GapNote[] {
   const gap = (detail: string, remediation: string): GapNote => ({
     category: "missing_relation_emit",
@@ -153,7 +161,7 @@ function gapsOf(
 ): GapNote[] {
   const gaps = targetGaps(ctx);
   for (const s of sources) {
-    if (s.state !== "not_connected" && s.state !== "off" && s.state !== "unauthenticated") continue;
+    if (!UNREADABLE.has(s.state)) continue;
     gaps.push({
       category: "missing_connector",
       detail: `\`${s.source}\` cannot be read for this target.`,
@@ -186,6 +194,11 @@ function unplacedLack(cloud: PostureScope["cloud"]): PostureBrief["coverage"]["w
   return cloud.accounts.length === 0 ? "project" : "account or project";
 }
 
+function unplacedBy(scope: PostureScope): PostureBrief["coverage"]["guarddutyUnplacedBy"] {
+  if (typeof scope.cloud === "object" && scope.cloud.projects.length > 0) return "project";
+  return scope.kind === "target" ? "name" : "asked_name";
+}
+
 export function buildPostureBrief(
   db: Database,
   input: PostureInput,
@@ -211,7 +224,7 @@ export function buildPostureBrief(
   if (hasCloud) need("wiz");
   const { notRead, ...guardduty } = guarddutyCoverage(db, ctx.guardduty, ctx.now);
   // Switched off it is no source of this report, unless it still shows what was read before.
-  const hasGuardduty = hasCloud && (ctx.guardduty.kind === "on" || threats.stored > 0);
+  const hasGuardduty = hasCloud && (ctx.guardduty.kind !== "off" || threats.stored > 0);
   if (hasGuardduty) sources.push({ source: "guardduty", ...guardduty });
   if (scope.cluster) need("kubernetes");
   if (scope.repos.length > 0) need("trivy");
@@ -247,6 +260,7 @@ export function buildPostureBrief(
       wizUnplacedLack: unplacedLack(scope.cloud),
       guarddutyNotRead: hasGuardduty ? notRead : [],
       guarddutyUnplaced: threats.unplaced,
+      guarddutyUnplacedBy: unplacedBy(scope),
       uncheckedWorkloads: workloads.unchecked,
       trivyUnplaced: trivy.unplaced,
       reposNotRead: trivy.reposNotRead.map((r) => hardenedPlain(r, ID_MAX)),

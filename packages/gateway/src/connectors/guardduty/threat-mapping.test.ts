@@ -28,9 +28,7 @@ describe("mapThreat", () => {
     const id = findingId(1);
     const url = `https://console.aws.amazon.com/guardduty/home?region=eu-west-1#/findings?search=id%3D${id}`;
     const title = "The EC2 instance i-0abc is communicating with a known mining pool.";
-    expect(
-      mapped(finding({ action: { NetworkConnectionAction: remote("198.51.100.7") } })),
-    ).toEqual({
+    expect(mapped(finding({ action: { NetworkConnectionAction: remote("81.2.69.7") } }))).toEqual({
       id,
       updatedMs: Date.parse("2026-12-30T08:00:00Z"),
       state: "open",
@@ -63,7 +61,7 @@ describe("mapThreat", () => {
           sequence_arn: null,
           user_name: null,
           user_session: null,
-          remote_ips: ["198.51.100.7"],
+          remote_ips: ["81.2.69.7"],
           access_key_last4: null,
         },
       },
@@ -100,28 +98,34 @@ describe("mapThreat", () => {
   });
 
   test.each<[string, Record<string, unknown>]>([
-    ["AwsApiCallAction", remote("198.51.100.7")],
-    ["NetworkConnectionAction", remote("198.51.100.7")],
-    ["KubernetesApiCallAction", remote("198.51.100.7")],
-    ["RdsLoginAttemptAction", remote("198.51.100.7")],
-    ["PortProbeAction", { PortProbeDetails: [remote("198.51.100.7")] }],
+    ["AwsApiCallAction", remote("81.2.69.7")],
+    ["NetworkConnectionAction", remote("81.2.69.7")],
+    ["KubernetesApiCallAction", remote("81.2.69.7")],
+    ["RdsLoginAttemptAction", remote("81.2.69.7")],
+    ["PortProbeAction", { PortProbeDetails: [remote("81.2.69.7")] }],
   ])("takes the remote address out of %s", (key, action) => {
-    expect(meta(finding({ action: { [key]: action } }))["remote_ips"]).toEqual(["198.51.100.7"]);
+    expect(meta(finding({ action: { [key]: action } }))["remote_ips"]).toEqual(["81.2.69.7"]);
   });
 
   test("keeps at most 20 addresses, no broken one and none twice", () => {
     const details = [
       remote("not an address"),
-      { RemoteIpDetails: { IpAddressV6: "2001:db8::1" } },
-      ...Array.from({ length: 30 }, (_, i) => remote(`198.51.100.${String(i)}`)),
-      remote("198.51.100.1"),
+      { RemoteIpDetails: { IpAddressV6: "2606:4700::1111" } },
+      ...Array.from({ length: 30 }, (_, i) => remote(`81.2.69.${String(i)}`)),
+      remote("81.2.69.1"),
     ];
     const ips = meta(finding({ action: { PortProbeAction: { PortProbeDetails: details } } }))[
       "remote_ips"
     ] as string[];
     expect(ips).toHaveLength(20);
-    expect(ips[0]).toBe("2001:db8::1");
+    expect(ips[0]).toBe("2606:4700::1111");
     expect(new Set(ips).size).toBe(20);
+  });
+
+  test("an address inside somebody's own network says nothing and is left out", () => {
+    const probes = ["10.1.2.3", "127.0.0.1", "169.254.1.1", "::1", "81.2.69.9"].map(remote);
+    const action = { PortProbeAction: { PortProbeDetails: probes } };
+    expect(meta(finding({ action }))["remote_ips"]).toEqual(["81.2.69.9"]);
   });
 
   test("a person who assumed a role is named by the session, the key by its last four", () => {
@@ -145,7 +149,7 @@ describe("mapThreat", () => {
       resource_service: "billing",
       user_name: "Admin",
       user_session: "dana@example.com",
-      remote_ips: ["198.51.100.7"],
+      remote_ips: ["81.2.69.7"],
       access_key_last4: ACCESS_KEY.slice(-4),
     });
   });
@@ -186,6 +190,12 @@ describe("mapThreat", () => {
   test("a key at the end of a long title is not cut into half a key", () => {
     const { title } = mapped(finding({ title: `${"a".repeat(285)} ${ACCESS_KEY}` })).row;
     expect(title).toEndWith("****MPLE");
+  });
+
+  test("nor is one at the end of a long tag", () => {
+    const Tags = [{ Key: "service", Value: `${"x".repeat(112)}${ACCESS_KEY}` }];
+    const resource = { InstanceDetails: { InstanceId: "i-1", Tags } };
+    expect(meta(finding({ resource }))["resource_service"]).toBe(`${"x".repeat(112)}****MPLE`);
   });
 
   test("control characters cannot begin a line of their own, and a title is at most 300", () => {
