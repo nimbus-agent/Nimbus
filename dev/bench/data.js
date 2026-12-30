@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798595313716,
+  "lastUpdate": 1798598532204,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0898d6bb70313b20437d79183498f22d3263cdb1",
-          "message": "chore: release main (#2191)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.20.0</summary>\n\n##\n[11.20.0](https://github.com/nimbus-agent/Nimbus/compare/v11.19.0...v11.20.0)\n(2026-11-27)\n\n\n### Features\n\n* **connectors:** iac_terraform_init, the new infra reads and connectors\n0.21.0 ([#2188](https://github.com/nimbus-agent/Nimbus/issues/2188))\n([46d701b](https://github.com/nimbus-agent/Nimbus/commit/46d701bf29ab3049636d1e6961b08d99b3d5b4aa))\n* OpenAI and Anthropic costs as cost lines (Phase 7, slice 6)\n([#2189](https://github.com/nimbus-agent/Nimbus/issues/2189))\n([3c59481](https://github.com/nimbus-agent/Nimbus/commit/3c5948103d7218ff89fefdc69e4b8d15b46aa551))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-27T21:58:22+02:00",
-          "tree_id": "de22414bb5e27b9a4275e64e0d558c7186795fcf",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0898d6bb70313b20437d79183498f22d3263cdb1"
-        },
-        "date": 1795810140489,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 263.94779860000034,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 262.85854144999973,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 208.71712639999822,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "db2d980a43557c31a57626c82dc78eea80c4d1e2",
+          "message": "feat(gateway): Grafana's alerts are indexed, and a severe one opens an incident record (#2882)\n\nThe Grafana connector now also reads the alerts Grafana evaluates itself, and a severe one (`critical` or `page`) opens an incident record or joins the one of the same outage, by the same rules as Prometheus' alerts.\n\n**What changes for an owner**\n\n- Grafana's firing alerts are in the index as `grafana:alert`, with severity, service, environment, exact start and whether they are muted: searchable, linked to services, usable in `alert_fired` watchers, visible with `--at`.\n- If Prometheus and Grafana both report an outage, there is one record, and it names both.\n- `nimbus incident investigate` no longer names Grafana as a gap.\n\n**How**\n\n- `connectors/grafana-sync.ts` reads the dashboards, then `GET /api/alertmanager/grafana/api/v2/alerts`. What one read brought is stored even when the other fails; then the run fails with the reason.\n- `connectors/monitoring/firing-alerts.ts` turns that list, which says only what fires now but with exact starts, into the same series the Prometheus connector feeds to the shared episode rules.\n- The request, the alert's key and the write are shared with Prometheus (`monitoring-request.ts`, `alert-labels.ts`, `store-alerts.ts`). The MCP server and its tools are unchanged; no schema change.\n\n**Stated bounds:** an alert that begins and ends between two looks (2 minutes) is missed; Grafana's list does not show a mute timing of a notification policy; only alerts of Grafana's own Alertmanager are read. Plain http with a token stays allowed for Grafana, as before.\n\n**Who must act:** owners whose Grafana token may not read alerts see the connection fail in `nimbus connector status` until the token has the role Viewer (the dashboards are still updated). An `alert_fired` watcher without a `service` filter now fires for Grafana too. Owners with their own `[incident] severities` add `critical` to it if they want records from Grafana.\n\n**Tested:** the sync tests run the whole connector against a stand-in Grafana and a real SQLite database (a night without a look, instances that come and go, 501 alerts, every kind of failed read). The connector and the incident engine also ran against a real Grafana 13.4.1 on Windows, with a page written by the test in place of a real PagerDuty: an alert waited and joined the page's record, another opened its own, a warning and a silenced one opened none; a restart made no second item; a token without rights, a wrong token, a stopped Grafana and one without alerting changed no stored alert. The run was repeated after the review; two functions were split into smaller ones later, and only the tests ran again after that. Antigravity reviewed the plan. A separate review of the whole branch found seven small points, all repaired with a test where code changed: a 401 would have stopped the connector until the next sign-in, alerts would have stayed open for ever once alerting is switched off, and an alert firing for months made every run read all alerts since. Grafana Cloud was not tried.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T04:30:31+02:00",
+          "tree_id": "b37d7f6ee7869de98a8b9e81b7a1f70a6adc71f7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/db2d980a43557c31a57626c82dc78eea80c4d1e2"
+        },
+        "date": 1798598523411,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 291.21146999999945,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.23535320000155,
             "unit": "ms"
           }
         ]
