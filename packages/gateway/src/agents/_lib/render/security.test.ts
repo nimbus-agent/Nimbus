@@ -115,6 +115,7 @@ describe("renderSecurity", () => {
         coverage: {
           sources: [{ source: "snyk", connected: true, lastSyncMs: null }],
           reposWithoutFindings: ["github:acme/quiet"],
+          github: null,
         },
       }),
     );
@@ -217,6 +218,7 @@ describe("securityDisclosures", () => {
       coverage: {
         sources: [{ source: "snyk", connected: true, lastSyncMs: 1 }],
         reposWithoutFindings: [],
+        github: null,
       },
     });
     expect(securityDisclosures(connected)).toEqual([]);

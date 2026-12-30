@@ -5,6 +5,7 @@ import { PROJECTED_ITEM_TYPES } from "../../security/findings/projections.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
 import { serviceFreshness } from "./briefing-sources.ts";
 import { detectMissingConnector } from "./gap-notes.ts";
+import { wholeReadRepos } from "./github-alert-coverage.ts";
 
 const CHUNK = 500;
 
@@ -30,7 +31,7 @@ export function sourceCoverage(db: Database): SourceCoverage[] {
 
 /**
  * Repos of the target that no `security_finding` row (any status) is attributed to. A scanner that found
- * nothing looks the same as no scanner; the index cannot tell the two apart.
+ * nothing looks the same as no scanner; only of GitHub's own alerts is it known which repos were read.
  */
 export function reposWithoutFindings(
   db: Database,
@@ -61,7 +62,8 @@ export function reposWithoutFindings(
   };
   collect("repo_urn", repos);
   collect("project_ref", refs);
-  return repos.filter((r) => !seen.has(r));
+  const lookedAt = wholeReadRepos(db);
+  return repos.filter((r) => !seen.has(r) && !lookedAt.has(r));
 }
 
 function count(db: Database, sql: string): number {
@@ -71,7 +73,15 @@ function count(db: Database, sql: string): number {
 /** Trivy runs locally with no credential: it is switched on in config, never through `connector auth`. */
 function missingScannerGap(db: Database, source: FindingSource): GapNote | null {
   const g = detectMissingConnector(db, source);
-  if (g === null || source !== "trivy") return g;
+  if (g === null) return null;
+  if (source === "github_security") {
+    return {
+      category: g.category,
+      detail: "GitHub is not connected, so its own security alerts are not read.",
+      remediation: "Run `nimbus connector auth github`.",
+    };
+  }
+  if (source !== "trivy") return g;
   return {
     category: g.category,
     detail: "Service `trivy` is not connected (it runs locally and is off by default).",
@@ -99,6 +109,18 @@ export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]):
     gaps.push({
       category: "missing_entity_type",
       detail: `${String(noEcosystem)} vulnerability finding${noEcosystem === 1 ? "" : "s"} in the index have no package ecosystem, so they may not merge with another scanner's report of the same package.`,
+    });
+  }
+  const noPackage = count(
+    db,
+    `SELECT COUNT(*) AS n FROM security_finding
+      WHERE source = 'github_security' AND kind = 'vuln' AND package IS NULL AND status != 'resolved'`,
+  );
+  if (noPackage > 0) {
+    const [what, have] = noPackage === 1 ? ["vulnerability", "has"] : ["vulnerabilities", "have"];
+    gaps.push({
+      category: "missing_entity_type",
+      detail: `${String(noPackage)} ${what} from GitHub code scanning ${have} no package name, so the same one may also be listed from Dependabot.`,
     });
   }
   // json_type on invalid JSON raises, so the guard comes first; a row whose metadata has no `ignored` key

@@ -78,6 +78,7 @@ export function buildSecurityFixture(over: Partial<SecurityBrief> = {}): Securit
         { source: "semgrep", connected: false, lastSyncMs: null },
       ],
       reposWithoutFindings: [],
+      github: null,
     },
     ...over,
   };

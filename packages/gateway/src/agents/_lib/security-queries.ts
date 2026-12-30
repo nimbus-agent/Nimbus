@@ -13,6 +13,8 @@ import {
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { githubAlertCoverage } from "./github-alert-coverage.ts";
+import { githubAlertGaps } from "./github-alert-words.ts";
 import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
   coverageGaps,
@@ -140,8 +142,12 @@ function plural(n: number, unit: string): string {
 
 /** `high · reported by Snyk + Trivy · open 64 days · known exploit · fix in 4.17.21` (hardened parts). */
 export function reasonLine(r: RankedGroup): string {
+  // GitHub gives a leaked secret no rating of its own.
+  const ownRating = r.group.members.some(
+    (m) => m.source === "github_security" && m.kind === "secret",
+  );
   const parts: string[] = [
-    r.group.severity,
+    ownRating ? `${r.group.severity} (Nimbus's rating)` : r.group.severity,
     `reported by ${r.group.sources.map(sourceLabel).join(" + ")}`,
     `open ${plural(r.daysOpen, "day")}`,
   ];
@@ -341,8 +347,13 @@ export function buildSecurityBrief(
   };
 
   const coverage = sourceCoverage(db);
-  const gaps: GapNote[] = coverageGaps(db, coverage);
   const scope = resolved.scope;
+  const github = githubAlertCoverage(db, scope.kind === "all" ? "all" : resolved.repos);
+  const shownGithub = github && {
+    ...github,
+    repos: github.repos.map((r) => ({ ...r, repoUrn: plain(r.repoUrn) })),
+  };
+  const gaps: GapNote[] = [...coverageGaps(db, coverage), ...githubAlertGaps(shownGithub)];
   if (scope.kind === "all") gaps.push(...invalidRepoGaps(deps.views, plain, true));
   else if (scope.kind === "service") {
     gaps.push(
@@ -398,6 +409,7 @@ export function buildSecurityBrief(
       reposWithoutFindings: reposWithoutFindings(db, resolved.repos, deps.projectRepos).map((r) =>
         plain(r),
       ),
+      github: shownGithub,
     },
   };
 }
