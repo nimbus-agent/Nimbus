@@ -78,7 +78,7 @@ nimbus/
 - `components/` — grouped by area; the HITL consent popup is `hitl/HitlPopupPage.tsx`
 - `ipc/client.ts` — frontend JSON-RPC client (never opens the socket directly — goes through Rust bridge)
 - `src-tauri/src/gateway_bridge.rs` — thin Rust bridge; enforces `ALLOWED_METHODS` allowlist
-- `src-tauri/src/` also holds the **desktop shell (Phase 9)**, which owns the OS integration and runs the bundled gateway: the supervisor (`supervisor*.rs`), tray and start-at-login, first-launch takeover of a headless install (`first_launch*.rs`, `cli_link*.rs`, `appimage_*.rs`), self-update and rollback (`desktop_update*.rs`, `desktop_rollback*.rs`). The gateway changes little for it: OS integration belongs in the shell, not in `packages/gateway`. File list: `nimbus-file-map` § Desktop shell and distribution; design: `docs/architecture.md` § Desktop bundle / § Desktop supervisor and lifecycle.
+- `src-tauri/src/` also holds the **desktop shell (Phase 9)**, which owns the OS integration and runs the bundled gateway: the supervisor (`supervisor*.rs`), tray and start-at-login, first-launch takeover of a headless install (`first_launch*.rs`, `cli_link*.rs`, `appimage_*.rs`), self-update and rollback (`desktop_update*.rs`, `desktop_rollback*.rs`). The gateway changes little for it: OS integration belongs in the shell, not in `packages/gateway`. File list: `nimbus-file-map` § Desktop shell and distribution; design: `docs/architecture/desktop.md` § Desktop bundle / § Desktop supervisor and lifecycle.
 
 ---
 

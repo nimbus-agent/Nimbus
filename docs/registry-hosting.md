@@ -1,6 +1,6 @@
 # Hosting an extension registry
 
-A Nimbus extension registry is a folder of signed static files (see [architecture.md](./architecture.md#extension-marketplace--tauri-ui)). This page covers the one hosting shape Nimbus automates: a **public GitHub repository** whose CI validates publish pull requests and signs the index. The first registry, `nimbus-agent/extensions`, is the worked example. For offline or self-hosted registries, `nimbus registry maintain init|add|remove` in [cli/extension-authoring.md](./cli/extension-authoring.md#nimbus-registry-maintain-initaddremoverevoke-keytakedownset-report-urlset-liveness-key) is all you need.
+A Nimbus extension registry is a folder of signed static files (see [architecture.md](./architecture/extensions.md#extension-marketplace--tauri-ui)). This page covers the one hosting shape Nimbus automates: a **public GitHub repository** whose CI validates publish pull requests and signs the index. The first registry, `nimbus-agent/extensions`, is the worked example. For offline or self-hosted registries, `nimbus registry maintain init|add|remove` in [cli/extension-authoring.md](./cli/extension-authoring.md#nimbus-registry-maintain-initaddremoverevoke-keytakedownset-report-urlset-liveness-key) is all you need.
 
 ## What you get
 

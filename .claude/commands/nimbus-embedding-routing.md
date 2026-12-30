@@ -233,7 +233,7 @@ Coverage gate: `bun run test:coverage:embedding` (≥80%). Add a unit test for a
 ## See Also
 
 - [`packages/gateway/src/embedding/`](../../packages/gateway/src/embedding/) — pipeline implementations
-- [`docs/architecture.md`](../../docs/architecture.md) §"Local Database Schema" — `embedding_chunk` + `vec_items_*` schemas
+- [`docs/architecture/database.md`](../../docs/architecture/database.md) — `embedding_chunk` + `vec_items_*` schemas
 - `nimbus-db-migrations` skill — for V`<N>` migration authoring + FTS5/vec0 caveats
 - `nimbus-ipc` skill — for the long-running IPC notification pattern
 - `nimbus-commands` skill — for the `nimbus index reembed` CLI invocation and coverage gates
