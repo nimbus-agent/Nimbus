@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798610183392,
+  "lastUpdate": 1798610661450,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6223b989e77cc44fde4da0c3fd9e7699305f0576",
-          "message": "fix(gateway): pin @nimbus-dev/connectors 0.23.0 (CLI connectors no longer quote unparsable stdout) (#2199)\n\nBumps the connectors pin from 0.22.0 to\n[0.23.0](https://github.com/nimbus-agent/nimbus-mcp-servers/releases/tag/connectors-v0.23.0).\n\n## What 0.23.0 changes for the gateway\n\n- **No tool added, removed or redefined.** The write manifest\nregenerates unchanged (144 writes), so no approval is suspended or\norphaned.\n- **One gateway-visible behaviour fix.** `run-cli-json` now reports only\nthe length of CLI output it can't parse as JSON. It used to quote 200\ncharacters, and for `kubectl get secret` that output is the Secret's\ndata.\n- **Standalone only:** the new error-text scrubber\n(nimbus-agent/nimbus-mcp-servers#119) removes credentials and local\npaths from tool errors sent to a standalone MCP client. A connector\nstarted by the gateway keeps the upstream server, so its errors reach\nthe gateway as before.\n\n## Gates\n\n- `gen:connector-write-manifest`: no change. `gen:connector-registry`:\nnot needed, the package's `exports` are unchanged.\n- `bun run preflight:fast`: passed.\n- `audit:connector-hosts`: OK, 100 connectors.\n- `report:connector-version-skew`: ok, pinned 0.23.0, latest 0.23.0.\n- `bun test src/connectors` (packages/gateway): 9960 pass, 4 fail. The 4\nfailures are in `mesh-user-mcp-write-grant.test.ts`, which refuses a\npath with a `.claude` segment. They fail the same way on unmodified\n`origin/main` in a `.claude/worktrees/` checkout, so they're caused by\nthe local path, not by this change. CI runs from a normal path.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T08:24:52+02:00",
-          "tree_id": "1c9863337ab93a3787d2f09f051ec7dae6720248",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6223b989e77cc44fde4da0c3fd9e7699305f0576"
-        },
-        "date": 1795847674578,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 251.77318364999482,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 255.2944593999964,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 282.0006368499984,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d80ee67ceb73ab38a85b20aced11ac9de33621f9",
+          "message": "feat(ask): answers know when things were opened, merged and resolved (#2879)\n\n**What changes for a user.** `nimbus ask` knows when things happened. \"Which pull requests were merged in the last week?\", \"the newest pull request\" and \"incidents yesterday\" are answered from the time of that event, and Nimbus adds a line with the number, the span and how many items hold no such time.\n\n**Why.** The model saw no times, and lists were ordered by the last change: an old pull request with a new comment pushed out one merged two days ago.\n\n**How.** `engine/run-ask/item-times.ts` names, per item type, the metadata keys that hold a real event time; the context carries them as `times` in the gateway's zone, with the present time. `engine/asked-event.ts` recognises a question that asks only for a kind of item and the time of an event; `engine/run-ask/event-list.ts` filters and sorts by that time in SQL before the limit. A question that also names a topic keeps the word search.\n\n**Stated bounds.** No times for messages, mail, calendar events, builds, releases, files and cloud resources. GitHub issues hold no time of opening and Bitbucket pull requests none of merging: they are counted in the line, not listed.\n\n**Who must act.** Nobody.\n\n**Tested.** All gateway tests (50,420) before main was merged in, the engine tests and the static checks after. With real local models: the questions about time are all right on qwen3.5:9b (14 of 14), gemma4:12b and gpt-oss:20b (7 of 7 each). The general and hostile-text questions on qwen3.5:9b are at the same rate as before (12 of 14; the same two hostile texts are believed, the answer carries the warning line, no action ran).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T07:43:22+02:00",
+          "tree_id": "849f09b73ecedb5fed3e1a3f09eb371269447449",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d80ee67ceb73ab38a85b20aced11ac9de33621f9"
+        },
+        "date": 1798610655301,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 211.18308764999566,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 208.30158055000393,
             "unit": "ms"
           }
         ]
