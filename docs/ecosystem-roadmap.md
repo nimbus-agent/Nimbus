@@ -141,7 +141,7 @@ Every row below was verified against the tree on 2026-08-02; the Extension syste
 | Capability | State | Evidence |
 |---|---|---|
 | Extension system | `install` copies, hashes, Ed25519-verifies (I16), rows and enables. **Spawning shipped 2026-10-17 (extension runtime PR 3):** an owner-approved extension runs sandboxed from a verified per-spawn copy and is invoked with `nimbus connector call ext_<id>`; **model access shipped 2026-10-17 (PR 4):** `nimbus extension approve <id> --model` offers its tools to the model behind the shared `user_mcp_model_access` lock-off | An extension spawn is built in exactly one place, `extensions/extension-runtime.ts`'s `prepareSpawn` (re-verify, stage, then `wrapServerSpecInCwd`, I43), reached only from the lazy mesh's `mesh:ext:` slot; `nimbus connector call ext_<id>` is its one caller |
-| Desktop app | **Shipped.** In each release since v12.5.0 (2026-12), unsigned and labelled experimental | [`roadmap.md` § Phase 9](./roadmap.md#phase-9--desktop-distribution) |
+| Desktop app | **Shipped.** In each release since v12.5.0 (2026-12), unsigned and labelled experimental | [`roadmap.md` § Phase 9](./roadmap/phase-09-desktop-distribution.md#phase-9--desktop-distribution) |
 | Admin console | **Repaired.** The console's three files are embedded in the compiled gateway (`ipc/embedded-assets.ts`, #1058) and built before every compile (`compile-gateway.ts`, release.yml's "Build the admin console" step). `install-smoke.yml` asserts `GET /admin` → 200 with the console's `index.html` on the installed binary; the page needs no token, its data needs the `http_api.deployment_token` bearer (2026-10-07) | `EMBEDDED_CONSOLE_ASSETS`; the install-smoke `/admin` assertion |
 | OS notifications | **Delivered (2026-10-10, pre-S3 item E).** Real toasts on Windows, macOS and Linux for sync failure, lost authentication, a fired watcher, an on-call pushed brief, and a fixed-text consent hop while a HITL approval is pending. Default on, full body by default (`[notifications] content = "title_only"` hides it), 5 per rolling 60 s then one summary. Verified live on Windows 11; macOS and Linux by tests only. The non-delivering `createUnimplementedNotifications()` remains the fallback for a demo-rooted gateway, an unsupported platform, or an invalid `[notifications]` section, and still logs `notification.dropped` | `packages/gateway/src/platform/notifications/` (`createNotificationsRuntime`, wired in `assemblePlatformServices`); `nimbus notifications status\|test` |
 | Voice subsystem | Dark: no production code constructs a `VoiceService`, so every `voice.*` method is `Method not found` and there is no CLI or desktop entry point. The user-facing claims are retracted (the docs-site Voice page, the README prerequisite rows, `nimbus doctor`'s voice section — 2026-10-07); the code remains | `ctx.options.voiceService` is never set outside tests (`ipc/server/dispatchers/core-rpcs.ts` `tryDispatchVoiceRpc`) |
@@ -503,7 +503,7 @@ and a signed macOS bundle, which would make the approval channel Linux-only.
 **Size:** L. **Depends on:** nothing structurally; the publish half depends on code-signing
 procurement.
 
-**Now also (2026-11-12):** [`roadmap.md` Phase 28](./roadmap.md#phase-28--the-agent-door) plans the
+**Now also (2026-11-12):** [`roadmap.md` Phase 28](./roadmap/phase-28-the-agent-door.md#phase-28--the-agent-door) plans the
 one-step approval for proposals from outside agents, and its Reach track carries the signed
 desktop release this cluster's last part waits on.
 
@@ -576,7 +576,7 @@ merged answer being the minimum of the per-machine answers.
 **Size:** XL. **Depends on:** clusters 7, 2 and 9. Write the cross-chain design down long before
 building it, or cluster 9's receipt envelope will be shaped wrong.
 
-**Now also (2026-11-12):** [`roadmap.md` Phase 19](./roadmap.md#team-server) (the team server, the old Phase 29) gives the
+**Now also (2026-11-12):** [`roadmap.md` Phase 19](./roadmap/phase-19-the-platform-layer.md#team-server) (the team server, the old Phase 29) gives the
 server half of this cluster its rows; on 2026-11-26 the spine slot S5 it had been given was removed. The machine-link
 and cross-chain `prove` half stays here until the landscape is reconciled.
 

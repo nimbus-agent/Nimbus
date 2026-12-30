@@ -106,7 +106,7 @@ export {
  * every API request still happened — a rate-limit "optimisation" that saves
  * zero requests. If a per-item fetch is ever added to the connector contract
  * — the same capability the browser client's resolve-miss path needs, see
- * docs/roadmap.md "Client surfaces" — then `rebody` SHOULD be reworked to
+ * docs/roadmap/client-surfaces.md — then `rebody` SHOULD be reworked to
  * target `body_complete = 0` ids directly and skip the full-account scan
  * entirely. That is the condition that would make the flag meaningful; until
  * then it is theatre and must not be re-added.
