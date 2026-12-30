@@ -1,3 +1,4 @@
+import { asRecord } from "../util/json-object.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import { proposalsMode } from "./incident-proposals-params.ts";
@@ -21,6 +22,7 @@ import {
 import { list } from "./incident-rpc/list.ts";
 import { assemble, get, investigate, timeline } from "./incident-rpc/record.ts";
 import { debt, findings } from "./incident-rpc/scans.ts";
+import { refuseThreat } from "./incident-rpc/threat.ts";
 import { undoOrLatest } from "./incident-undo.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
@@ -34,6 +36,14 @@ export {
   summaryOf,
 } from "./incident-rpc/context.ts";
 export { FINDINGS_LIST_DEFAULT, FINDINGS_LIST_MAX } from "./incident-rpc/scans.ts";
+export { refuseThreat } from "./incident-rpc/threat.ts";
+
+/** The methods that answer for the record of a security threat (I75); all others are about outages. */
+const KNOWS_THREATS: ReadonlySet<string> = new Set([
+  "incident.list",
+  "incident.get",
+  "incident.assemble",
+]);
 
 /** The owner-WRITE check: `cli` and `ui` only; `editor` is refused on purpose (I63). */
 export function requireOwnerKind(kind: ClientKind): void {
@@ -105,8 +115,11 @@ export async function dispatchIncidentRpc(
     requireOwnerReadKind(caller.kind);
     return run(raw);
   };
+  if (method.startsWith("incident.") && !KNOWS_THREATS.has(method)) {
+    refuseThreat(ctx.db, asRecord(params)?.["id"], caller.kind);
+  }
   return dispatchByMethod<IncidentRpcCtx, unknown>(method, params, ctx, {
-    "incident.list": read((raw) => list(ctx, raw)),
+    "incident.list": read((raw) => list(ctx, raw, caller.kind)),
     "incident.get": read((raw) => get(ctx, raw, caller.kind)),
     "incident.timeline": read((raw) => timeline(ctx, raw)),
     "incident.investigate": async (raw) => {
@@ -117,7 +130,7 @@ export async function dispatchIncidentRpc(
     "incident.findings": read((raw) => findings(ctx, raw)),
     "incident.assemble": async (raw) => {
       requireOwnerKind(caller.kind);
-      return assemble(ctx, raw);
+      return assemble(ctx, raw, caller.kind);
     },
     "incident.proposals": async (raw) => {
       requireOwnerReadKind(caller.kind);

@@ -9,6 +9,7 @@ import {
 } from "../../connectors/guardduty/testing/findings.ts";
 import { identityEventStore } from "../../identity-events/store.ts";
 import type { IdentityEvent } from "../../identity-events/types.ts";
+import { assembleThreat } from "../../incident/threat-record.ts";
 import { runSecurityIncident } from "../security-incident.ts";
 import { guarddutySynced, ON, readAt, threat } from "./__fixtures__/guardduty-seed.ts";
 import { synced } from "./__fixtures__/posture-seed.ts";
@@ -47,7 +48,12 @@ function signIn(over: Partial<IdentityEvent>): void {
   identityEventStore(db, new AbortController().signal).save([event]);
 }
 
-function brief(id: string, setting: GuarddutySetting = ON, now = NOW) {
+function brief(
+  id: string,
+  setting: GuarddutySetting = ON,
+  now = NOW,
+  runbooksFor = () => ({ names: [] as string[], refusedFiles: 0 }),
+) {
   const r = resolveSecurityIncident(db, id);
   if (!r.ok) throw new Error(r.message);
   const b = runSecurityIncident({
@@ -59,7 +65,7 @@ function brief(id: string, setting: GuarddutySetting = ON, now = NOW) {
     declared: [],
     projectRepos: {},
     guardduty: setting,
-    runbooksFor: () => ({ names: [], refusedFiles: 0 }),
+    runbooksFor,
     now,
   });
   const text = renderSecurityIncident(b);
@@ -107,6 +113,27 @@ describe("a GuardDuty threat as the incident", () => {
       { value: "9.9.9.9", count: 2, seenIn: ["guardduty", "okta"] },
       { value: "8.8.4.4" },
     ]);
+  });
+
+  test("its own record: found by it, named with its command, and no runbook is asked for", () => {
+    const id = threat(db);
+    expect(brief(id).b.record).toBeNull();
+    const made = assembleThreat({ db, configs: new Map() }, id, NOW);
+    const recordId = made.outcome === "missing" ? "" : made.recordId;
+    const everyRunbook = () => {
+      throw new Error("a runbook was asked for");
+    };
+    for (const wanted of [id, recordId]) {
+      const { b, text } = brief(wanted, ON, NOW, everyRunbook);
+      expect(b.incident.ref).toBe(id);
+      expect(b.record).toEqual({ id: recordId, status: "open" });
+      expect(b.runbooks.total).toBe(0);
+      expect(b.commands).toEqual([`nimbus incident show ${recordId}`]);
+      expect(text).toContain(recordId);
+      expect(text).toContain(
+        "None: runbooks are for outages, and this is the record of a security threat.",
+      );
+    }
   });
 
   test("a hostile name does no harm", () => {

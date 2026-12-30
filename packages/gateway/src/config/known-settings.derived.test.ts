@@ -64,6 +64,7 @@ const NOT_SETTINGS: Readonly<Record<string, Readonly<Record<string, string>>>> =
     [FIELD]: "pack",
   },
   "config/iac-toml.ts": { [VALUE]: "history infracost" },
+  "config/incident-toml.ts": { [VALUE]: "critical high medium low" },
   "config/incident-predict-toml.ts": { [VALUE]: "ci_success deploy sync item", [FIELD]: "expect" },
   "config/layered-merge.ts": { [FIELD]: "passthrough entry", [JOB]: "name" },
   "config/mcp-sink-toml.ts": { [VALUE]: "anywhere desktop" },

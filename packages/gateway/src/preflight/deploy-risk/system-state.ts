@@ -5,6 +5,7 @@ import {
   readPagerdutySyncFreshness,
   selectLastDeploymentBefore,
 } from "../../agents/_lib/oncall-queries.ts";
+import { OUTAGE_RECORDS } from "../../incident/outage-records.ts";
 import { servicesOfClass } from "../../incident/trigger-sources.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
@@ -140,7 +141,7 @@ const RECORD_ONLY_SOURCES = [...servicesOfClass("signal"), ...servicesOfClass("m
 function openRecordHits(db: Database, targets: ReadonlySet<string>): Hit[] {
   const rows = db
     .query(
-      `SELECT id, trigger_service, service FROM incident_record
+      `SELECT id, trigger_service, service FROM ${OUTAGE_RECORDS}
         WHERE status = 'open' AND trigger_service IN (SELECT value FROM json_each(?)) AND service IS NOT NULL
         ORDER BY opened_at_ms DESC, id`,
     )

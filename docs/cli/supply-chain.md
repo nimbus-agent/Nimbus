@@ -357,7 +357,7 @@ It needs a terminal, and takes no `--yes` and no scripted consent. Nimbus reads 
 nimbus incident security PXXXXX                # the provider's id, an item id or a record id (inc_...)
 nimbus incident security '#42' --since 7d      # a FireHydrant incident by its number; look 7 days back
 nimbus incident security okta:<event uuid> --json
-nimbus incident security guardduty:<finding id>   # a threat Amazon GuardDuty found
+nimbus incident security guardduty:<finding id>   # a threat Amazon GuardDuty found (or the id of its record, inc_...)
 ```
 
 | Flag | Description |

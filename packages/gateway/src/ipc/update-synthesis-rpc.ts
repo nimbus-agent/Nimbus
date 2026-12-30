@@ -39,7 +39,7 @@ export async function dispatchUpdateSynthesisRpc(
   if (method !== "incident.updateSynthesize") return { kind: "miss" };
   requireOwnerKind(caller.kind);
   const p = requireKeys(method, params, ["id", "audience", "version"]);
-  const recordId = recordIdFor(ctx.db, method, p);
+  const recordId = recordIdFor(ctx.db, method, p, caller.kind);
   const audienceRaw = p["audience"];
   if (
     audienceRaw !== undefined &&

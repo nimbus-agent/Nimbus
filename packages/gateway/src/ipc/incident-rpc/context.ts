@@ -4,8 +4,10 @@ import type { Database } from "bun:sqlite";
 import type { ConfiguredRoot } from "../../debt/debt-types.ts";
 import type { GitHistoryReader } from "../../debt/git-history.ts";
 import type { IncidentEngine } from "../../incident/incident-engine.ts";
-import type { RecordRow } from "../../incident/incident-store.ts";
+import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
+import type { RecordRow, VersionRow } from "../../incident/incident-store.ts";
 import type { Remediation } from "../../incident/remediation.ts";
+import type { ThreatEngine } from "../../incident/threat-engine.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import type { Runbooks } from "../../runbook/runbook-run.ts";
 import type { ClientKind } from "../server/client-kind.ts";
@@ -22,6 +24,8 @@ export class IncidentRpcError extends Error {
 export interface IncidentRpcCtx {
   readonly db: Database;
   readonly engine: Pick<IncidentEngine, "assembleNow">;
+  /** The records of security threats (I75), for the owner's own way in alone. */
+  readonly threats?: Pick<ThreatEngine, "assembleNow">;
   /** The declared `depends_on` of every configured service, read fresh per call (the cascade, IC4). */
   readonly dependsOn: () => ReadonlyMap<string, readonly string[]>;
   /** The declared service configs (IC9a: a service's `sentry_projects`), read fresh per call; absent = unreadable. */
@@ -77,6 +81,30 @@ export function summaryOf(r: RecordRow): IncidentSummary {
     version: r.version,
     assembledAtMs: r.assembled_at_ms,
     checkedAtMs: r.checked_at_ms,
+  };
+}
+
+function parseRecord(row: RecordRow): IncidentRecordV1 | null {
+  try {
+    return JSON.parse(row.record_json) as IncidentRecordV1;
+  } catch {
+    return null;
+  }
+}
+
+/** What `incident.get` answers of every stored record, an outage's or a threat's. */
+export function storedRecord(db: Database, row: RecordRow, versions: readonly VersionRow[]) {
+  return {
+    summary: summaryOf(row),
+    record: parseRecord(row),
+    markdown: row.markdown,
+    versions: versions.map((v) => ({
+      version: v.version,
+      assembledAtMs: v.assembled_at_ms,
+      sha256: v.record_sha256,
+    })),
+    triggerStillIndexed:
+      db.query("SELECT 1 AS n FROM item WHERE id = ?").get(row.trigger_item_id) !== null,
   };
 }
 

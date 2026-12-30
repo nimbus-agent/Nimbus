@@ -11,7 +11,9 @@ import { wizOpenIssuesTruncated } from "../../connectors/wiz-sync.ts";
 import { identityEventsBetween } from "../../identity-events/store.ts";
 import { IDENTITY_EVENT_KEEP_MS, type IdentityEvent } from "../../identity-events/types.ts";
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
-import { getByTriggerItem, type RecordRow } from "../../incident/incident-store.ts";
+import type { RecordRow } from "../../incident/incident-store.ts";
+import { getOwnerRecordOf } from "../../incident/owner-records.ts";
+import { isThreatService } from "../../incident/threat-sources.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
 import { type GuarddutySetting, guarddutyCoverage, guarddutyRemedy } from "./guardduty-coverage.ts";
 import { connectorState } from "./posture-sources.ts";
@@ -316,10 +318,13 @@ export function buildSecurityIncidentBrief(
   const events = identityEventsBetween(db, window.from, window.to, relatedTo(subject, event));
   const { external, internal } = tallyOf(subject, events);
   const services = affectedServices(db, subject, views, ctx.declared ?? [], projectRepos);
-  const record = getByTriggerItem(db, subject.ref);
+  const record = getOwnerRecordOf(db, subject.ref);
   const recordFacts = parsed(record);
+  // A runbook that names no source fits every record, and none can be run for a threat's.
   const runbooks =
-    recordFacts === null ? { names: [], refusedFiles: 0 } : ctx.runbooksFor(recordFacts);
+    record === null || recordFacts === null || isThreatService(record.trigger_service)
+      ? { names: [], refusedFiles: 0 }
+      : ctx.runbooksFor(recordFacts);
   const coverage = coverageOf(ctx);
   return {
     kind: "security_incident",

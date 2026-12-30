@@ -17,7 +17,7 @@ import {
 import { type AwsLimits, awsCallOf, awsCredentialsExtra } from "./_lib/aws-cli.ts";
 import { defaultSyncIntervalMsForService } from "./connector-catalog.ts";
 import { type GuarddutyClient, guarddutyClient } from "./guardduty/guardduty-client.ts";
-import { closedThreat, type RegionRun, readRegion } from "./guardduty/read-region.ts";
+import { closedThreat, type RegionRun, readRegion, writeThreats } from "./guardduty/read-region.ts";
 import {
   carryRegions,
   decodeRegions,
@@ -87,8 +87,16 @@ function isUnwatched(
   return answered && its.detectorId !== stored.detectorId;
 }
 
-/** How many threats were closed because nobody watches them any more. */
-function closeUnwatched(ctx: SyncContext, memory: readonly RegionMemory[], nowMs: number): number {
+type CloseRun = Pick<RegionRun, "nowMs" | "now"> & {
+  readonly ctx: Pick<
+    SyncContext,
+    "openThreatDetectors" | "storedOpenThreats" | "writeBatch" | "upsertItem"
+  >;
+};
+
+/** How many threats were closed because nobody watches them any more. An empty memory: none is watched. */
+export function closeUnwatched(run: CloseRun, memory: readonly RegionMemory[]): number {
+  const { ctx, nowMs } = run;
   let closed = 0;
   for (const stored of ctx.openThreatDetectors()) {
     if (!isUnwatched(memory, stored)) continue;
@@ -96,9 +104,10 @@ function closeUnwatched(ctx: SyncContext, memory: readonly RegionMemory[], nowMs
     do {
       const threats = ctx.storedOpenThreats(stored.detectorId, afterId, CLOSE_AT_ONCE);
       const its = threats.filter((t) => t.region === stored.region);
-      ctx.writeBatch(() => {
-        for (const threat of its) ctx.upsertItem(closedThreat(threat, "not_watched", nowMs));
-      });
+      writeThreats(
+        run,
+        its.map((threat) => closedThreat(threat, "not_watched", nowMs)),
+      );
       closed += its.length;
       afterId = threats.length < CLOSE_AT_ONCE ? null : (threats.at(-1)?.id ?? null);
     } while (afterId !== null);
@@ -155,7 +164,7 @@ function failureOf(read: number, failures: readonly Failure[]): string | null {
 export function createGuarddutySyncable(deps: GuarddutySyncDeps): GuarddutySyncable {
   const { config, awsCall = awsCallOf, now = Date.now } = deps;
 
-  const run = async (
+  const sync = async (
     ctx: SyncContext,
     cursor: string | null,
     signal: AbortSignal,
@@ -175,12 +184,9 @@ export function createGuarddutySyncable(deps: GuarddutySyncDeps): GuarddutySynca
     const carried = carryRegions(decodeRegions(cursor, nowMs), regions);
     const named = await withOwnName(carried, credentials["AWS_DEFAULT_REGION"], client);
     const timeLeft = (): boolean => now() - nowMs < BEGIN_REGIONS_FOR_MS;
-    const { memory, read, failures, ...round } = await readRegions(
-      { ctx, client, nowMs },
-      named,
-      timeLeft,
-    );
-    const stored = round.stored + closeUnwatched(ctx, memory, nowMs);
+    const run: RegionRun = { ctx, client, nowMs, now };
+    const { memory, read, failures, ...round } = await readRegions(run, named, timeLeft);
+    const stored = round.stored + closeUnwatched(run, memory);
     const failure = failureOf(read, failures);
     // The cursor goes with the failure: the reports read from it which Regions are missing.
     if (failure !== null) throw roundFailed(failure, encodeRegions(memory));
@@ -195,6 +201,6 @@ export function createGuarddutySyncable(deps: GuarddutySyncDeps): GuarddutySynca
       const regions = regionsOf(config());
       return typeof regions === "string" ? regions : null;
     },
-    ...stoppableSync(run),
+    ...stoppableSync(sync),
   };
 }

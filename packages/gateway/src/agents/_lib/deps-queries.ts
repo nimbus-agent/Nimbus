@@ -11,6 +11,7 @@ import type { Database } from "bun:sqlite";
 import { loadNimbusSecurityFromConfigDir } from "../../config/nimbus-toml.ts";
 import { graphRootsForRepo } from "../../debt/debt-evidence.ts";
 import { listRecords } from "../../incident/incident-store.ts";
+import { OUTAGE_RECORDS } from "../../incident/outage-records.ts";
 import { findFileEntity, ownersOf } from "../../ownership/ownership-store.ts";
 import { type FindingGroup, listFindingGroups } from "../../security/findings/finding-query.ts";
 import { buildServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
@@ -411,9 +412,9 @@ export function sqlDepsReaders(
       })),
     undatedIncident: (service) =>
       db
-        .query("SELECT 1 FROM incident_record WHERE service = ? AND opened_at_ms IS NULL LIMIT 1")
+        .query(`SELECT 1 FROM ${OUTAGE_RECORDS} WHERE service = ? AND opened_at_ms IS NULL LIMIT 1`)
         .get(service) !== null,
-    hasAnyIncidentRecord: () => db.query("SELECT 1 FROM incident_record LIMIT 1").get() !== null,
+    hasAnyIncidentRecord: () => db.query(`SELECT 1 FROM ${OUTAGE_RECORDS} LIMIT 1`).get() !== null,
     ciRunsByHeadSha: (repo, sha) => ciRuns(db, CI_BY_HEAD_SHA_SQL, repo, sha),
     ciRunsByBranch: (repo, branch) => ciRuns(db, CI_BY_BRANCH_SQL, repo, branch),
   };

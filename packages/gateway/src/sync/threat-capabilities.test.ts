@@ -59,6 +59,8 @@ describe("the stored threats", () => {
       detectorId: DETECTOR,
       region: "eu-west-1",
       closedAtMs: NOW,
+      lastSeenMs: Date.parse("2026-12-30T07:55:00Z"),
+      baseline: false,
       row,
     });
     expect(threats.storedThreat(findingId(2))).toBeNull();

@@ -33,6 +33,7 @@ import {
   checkToolgenVaultKeyConfinement,
 } from "./sqlite-listeners-egress-graph.ts";
 import { checkSupplyChain } from "./supply-chain.ts";
+import { checkThreatRecords } from "./threat-records.ts";
 import { checkTrivyAppenderConfinement } from "./trivy-egress.ts";
 import { checkWriteTransactions } from "./write-transactions.ts";
 
@@ -261,6 +262,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D60 the secret GitHub found is asked for outside its one request file, not hidden, or read (rule ${e.rule}); I74 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkThreatRecords(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D61 incident records read past incident/outage-records.ts, or a security threat's record reached outside the owner's doors (rule ${e.rule}); I75 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

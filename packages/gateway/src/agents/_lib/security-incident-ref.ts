@@ -7,7 +7,7 @@ import { THREAT_TYPE } from "../../connectors/guardduty/threat-mapping.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
 import { identityEventById } from "../../identity-events/store.ts";
 import type { IdentityEvent } from "../../identity-events/types.ts";
-import { getById } from "../../incident/incident-store.ts";
+import { getOwnerRecord } from "../../incident/owner-records.ts";
 import { hardenedPlain } from "./render.ts";
 import type { IncidentSubject } from "./security-incident-types.ts";
 
@@ -189,7 +189,7 @@ function byProviderId(db: Database, wanted: string): ItemRow[] {
 
 export function resolveSecurityIncident(db: Database, wanted: string): ResolvedIncident {
   // `nimbus incident show` names a record; the brief is about the item that opened it.
-  const itemId = getById(db, wanted)?.trigger_item_id ?? wanted;
+  const itemId = getOwnerRecord(db, wanted)?.trigger_item_id ?? wanted;
   const byId = db.query(`SELECT ${COLUMNS} FROM item WHERE id = ?`).get(itemId) as ItemRow | null;
   if (byId !== null) {
     const why = notTaken(byId);

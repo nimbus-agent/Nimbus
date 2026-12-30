@@ -19,6 +19,7 @@ import type { ContinuityEntry } from "../../extensions/continuity/continuity-tab
 import type { ConsolidatorLlm } from "../../glossary/glossary-consolidate.ts";
 import type { GlossaryRefresher } from "../../glossary/glossary-refresh.ts";
 import type { IncidentEngine } from "../../incident/incident-engine.ts";
+import type { ThreatEngine } from "../../incident/threat-engine.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { OncallPushRuntime } from "../../oncall-push/push-runtime.ts";
 import type { OwnershipRefresher } from "../../ownership/ownership-refresh.ts";
@@ -88,6 +89,8 @@ export interface SchedulerWithMesh {
   oncallPush: OncallPushRuntime;
   /** The incident engine (Phase 10 IC3); the sync hook triggers it ahead of the on-call push. */
   incidentEngine: IncidentEngine;
+  /** The records of security threats (I75): a step after each sync of GuardDuty. */
+  threatEngine: ThreatEngine;
   /**
    * The ChatOps watcher notice (I23, I29), or `undefined` when `[watcher.chatops]` is off or this is
    * a demo gateway. It holds fires until `settleWatcherChatops` binds the poster after ChatOps boots.

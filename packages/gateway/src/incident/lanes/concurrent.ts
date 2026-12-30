@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import type { ConcurrentLane, ConcurrentView, GapNote } from "../incident-record-types.ts";
+import { OUTAGE_RECORDS } from "../outage-records.ts";
 import { CONCURRENT_CAP, CONCURRENT_WINDOW_MS, codeUnitCompare, gap } from "./caps.ts";
 
 /**
@@ -39,14 +39,14 @@ export function concurrentLane(
     AND (service IS NULL OR service IS NOT ?)`;
   const params = [from, to, input.triggerItemId, input.boundService];
   const total = (
-    db.query(`SELECT count(*) AS n FROM incident_record WHERE ${where}`).get(...params) as {
+    db.query(`SELECT count(*) AS n FROM ${OUTAGE_RECORDS} WHERE ${where}`).get(...params) as {
       n: number;
     }
   ).n;
   const rows = db
     .query(
       `SELECT id, trigger_item_id, trigger_service, severity, service, opened_at_ms
-         FROM incident_record WHERE ${where}
+         FROM ${OUTAGE_RECORDS} WHERE ${where}
         ORDER BY opened_at_ms DESC, id ASC LIMIT ?`,
     )
     .all(...params, CONCURRENT_CAP) as Row[];

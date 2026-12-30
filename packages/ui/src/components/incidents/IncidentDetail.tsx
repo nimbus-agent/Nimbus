@@ -4,7 +4,7 @@ import { Markdown } from "../markdown/Markdown";
 import { asIncidentGet } from "./guards";
 import { IncidentProposals } from "./IncidentProposals";
 import { IncidentTimeline } from "./IncidentTimeline";
-import { safeText } from "./safe";
+import { isThreat, safeText } from "./safe";
 
 export function IncidentDetail({ id }: { readonly id: string }): ReactNode {
   const { data, error } = useIpcQuery<unknown>("incident.get", 60_000, { id });
@@ -33,6 +33,14 @@ export function IncidentDetail({ id }: { readonly id: string }): ReactNode {
       <div className="border border-[var(--color-border)] rounded-md p-3">
         <Markdown text={safeText(rec.markdown, 200_000)} />
       </div>
+      {rec.related != null && (
+        <section
+          aria-label="Related findings"
+          className="border border-[var(--color-border)] rounded-md p-3"
+        >
+          <Markdown text={safeText(rec.related.markdown, 50_000)} />
+        </section>
+      )}
       {rec.cascade !== null && (
         <section aria-label="Cascade" className="space-y-1">
           <h3 className="text-sm font-medium">Cascade</h3>
@@ -55,8 +63,12 @@ export function IncidentDetail({ id }: { readonly id: string }): ReactNode {
       <section aria-label="Versions" className="text-xs text-[var(--color-fg-muted)]">
         {`Versions: ${rec.versions.map((v) => String(v.version)).join(", ")}`}
       </section>
-      <IncidentTimeline recordId={s.id} />
-      <IncidentProposals recordId={s.id} />
+      {!isThreat(s) && (
+        <>
+          <IncidentTimeline recordId={s.id} />
+          <IncidentProposals recordId={s.id} />
+        </>
+      )}
     </article>
   );
 }

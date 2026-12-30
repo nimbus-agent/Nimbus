@@ -13,6 +13,7 @@ import type { IncidentEngine } from "../../incident/incident-engine.ts";
 import { startIncidentRetention } from "../../incident/incident-retention.ts";
 import { startPredictScheduler } from "../../incident/predict-pass.ts";
 import { createRemediation, type MakeExecutor } from "../../incident/remediation.ts";
+import type { ThreatEngine } from "../../incident/threat-engine.ts";
 import { gitAwareRootPaths, loadRegisteredRoots } from "../../index/registered-roots-store.ts";
 import { createLiveInvestigator } from "../../investigation/investigation-live.ts";
 import { emitGatewayEvent } from "../../ipc/gateway-events.ts";
@@ -63,7 +64,7 @@ export function startIncidentSidecars(args: {
 
 /**
  * After the mesh: `incident.*` on the IPC options, the on-call push's top proposal, and the timer that decides
- * about the alerts of monitoring tools.
+ * about the alerts of monitoring tools and keeps the records of security threats (I75).
  */
 export function bootIncident(args: {
   readonly db: Database;
@@ -73,14 +74,18 @@ export function bootIncident(args: {
     "incidentRpcCtx" | "investigationLive"
   >;
   readonly incidentEngine: IncidentEngine;
+  readonly threatEngine: ThreatEngine;
   readonly oncallPush: Pick<OncallPushRuntime, "bindTopProposal">;
   readonly sidecarStops: Array<() => void>;
 }): {
   /** Hands the remediation, the runbooks and the live read their one executor factory. */
   readonly bindIncidentExecutor: (make: MakeExecutor) => void;
 } {
-  const { db, paths, ipcOpts, incidentEngine, oncallPush, sidecarStops } = args;
-  sidecarStops.push(startAlertDecisions(incidentEngine));
+  const { db, paths, ipcOpts, incidentEngine, threatEngine, oncallPush, sidecarStops } = args;
+  sidecarStops.push(
+    startAlertDecisions(incidentEngine),
+    startAlertDecisions({ decide: () => threatEngine.step("timer") }),
+  );
   // Incident records (IC3): cli/ui connections only, LAN-forbidden (I5), not Tauri-exposed (I7). The remediation's
   // executor factory (IC5a) is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
   let incidentExecutorFactory: MakeExecutor | undefined;
@@ -111,6 +116,7 @@ export function bootIncident(args: {
   ipcOpts.incidentRpcCtx = {
     db,
     engine: incidentEngine,
+    threats: threatEngine,
     // A malformed block THROWS (not an empty map): the cascade then reads as unavailable.
     dependsOn: () => loadDependsOnMap(paths.configDir),
     // IC9a: `incident.investigate` reads a service's declared `sentry_projects`; a malformed block reads as unreadable.

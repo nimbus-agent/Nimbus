@@ -152,6 +152,8 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 ) WITHOUT ROWID;
 ```
 
+A row whose `trigger_service` is `guardduty` is the record of a security threat (since 2026-12-30, no migration): only `incident/owner-records.ts` answers it, every other reader uses `OUTAGE_RECORDS` (I75, D61).
+
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
 ## V102 — the incident remediation proposals (Phase 10 IC5a, 2026-11-17)

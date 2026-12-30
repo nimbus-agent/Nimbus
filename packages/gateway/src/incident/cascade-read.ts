@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { type CascadeGroup, type CascadeRecord, type DependsOn, rankCascades } from "./cascade.ts";
+import { OUTAGE_RECORDS } from "./outage-records.ts";
 
 /** What a rendered cascade says about each member (provider text: always rendered through the hardening helpers). */
 export type CascadeInfo = {
@@ -65,7 +65,7 @@ export function readOpenCascadeSet(db: Database): {
         `SELECT id, title, service, trigger_service, opened_at_ms,
                 CASE WHEN json_valid(record_json)
                      THEN json_extract(record_json, '$.change.deployment.id') END AS deployment_id
-           FROM incident_record
+           FROM ${OUTAGE_RECORDS}
           WHERE status = 'open' AND opened_at_ms IS NOT NULL
           ORDER BY opened_at_ms DESC, id ASC LIMIT ?`,
       )

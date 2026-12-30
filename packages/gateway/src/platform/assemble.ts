@@ -275,8 +275,7 @@ export async function assemblePlatformServices(
   // failure the design review raised (Q2).
   resolvePersona(paths.configDir, syncLogger);
   const sessionToml = loadNimbusSessionFromConfigDir(paths.configDir);
-  // `[llm] max_agent_depth` / `max_tool_calls_per_session` are LIVE from here on: resolved
-  // once (a set, valid env var still wins) and read by `AgentCoordinator` and `gateway.ping`.
+  // `[llm] max_agent_depth` / `max_tool_calls_per_session` hold from here on (a valid environment variable still wins).
   const bootLlmToml = loadNimbusLlmFromConfigDir(paths.configDir);
   setAgentLimits(resolveAgentLimits({ env: readAgentLimitEnv(), toml: bootLlmToml }));
   // AWAITED, never fire-and-forget: the registry must be fully populated before the router
@@ -499,6 +498,7 @@ export async function assemblePlatformServices(
     depsWatchRefresher,
     oncallPush,
     incidentEngine,
+    threatEngine,
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
@@ -979,13 +979,13 @@ export async function assemblePlatformServices(
     paths,
     ipcOpts,
     incidentEngine,
+    threatEngine,
     oncallPush,
     sidecarStops,
   });
   // pre-S3 item E: notifications.status / notifications.test (CLI-only; LAN-forbidden, not Tauri).
   ipcOpts.notificationsRpcCtx = { runtime: notificationsRuntime };
-  // IaC drift D2 (OR-DRIFT-1): iac.driftCheck / iac.driftLatest (CLI only; LAN-forbidden, not Tauri). The runner is
-  // bound by `gateway-main.ts`; until then, and on a demo gateway (I41), both refuse.
+  // IaC drift D2 (OR-DRIFT-1; CLI only, off LAN and Tauri): until `gateway-main.ts` binds the runner, both refuse (I41).
   let iacDriftRunner: IacDriftRunner | undefined;
   ipcOpts.iacDriftRpcCtx = { runner: () => iacDriftRunner };
   // The MCP capture sink (I28): `capture.*` / `captures.*`, with the act door's dispatcher over the mesh.

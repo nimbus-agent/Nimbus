@@ -391,6 +391,7 @@ const OPERATIONS: readonly KnownSetting[] = [
     "enabled",
     "severities",
     "bigeye_sla_statuses",
+    "guardduty_severities",
     "retention_days",
     "lookback_days",
     "data_schema_lookback_hours",

@@ -7,12 +7,19 @@ import type { SyncContext, SyncRequestFailedError } from "../../sync/types.ts";
 import type { SyncUpsertRow } from "../_lib/paginated-sync.ts";
 import { type FindingQuery, type GuarddutyClient, GuarddutyError } from "./guardduty-client.ts";
 import { type RegionMemory, unreadRegion } from "./region-state.ts";
-import { GUARDDUTY_SERVICE_ID, mapThreat, type ThreatState } from "./threat-mapping.ts";
+import {
+  GUARDDUTY_SERVICE_ID,
+  type MappedThreat,
+  mapThreat,
+  type ThreatState,
+} from "./threat-mapping.ts";
 
 const DETECTOR_INTERVAL_MS = 60 * 60_000;
 const WHOLE_INTERVAL_MS = 24 * 60 * 60_000;
 /** How far back a change read begins before the last one, for changes GuardDuty lists late. */
 const OVERLAP_MS = 10 * 60_000;
+/** Without activity for longer than this, a threat found by the first read is an old one. */
+const OLD_AFTER_MS = 24 * 60 * 60_000;
 const MAX_LISTED = 3000;
 const MAX_STORED = 1000;
 const MAX_CHANGED = 1000;
@@ -23,7 +30,9 @@ const BATCH = 50;
 export type RegionRun = {
   readonly ctx: SyncContext;
   readonly client: GuarddutyClient;
+  /** When the run began. */
   readonly nowMs: number;
+  readonly now: () => number;
 };
 
 export type RegionTurn = {
@@ -50,28 +59,45 @@ export function closedThreat(
   state: Exclude<ThreatState, "open">,
   nowMs: number,
 ): SyncUpsertRow {
-  const metadata = { ...threat.row.metadata, state, closed_at_ms: nowMs };
-  return { ...threat.row, syncedAt: nowMs, metadata };
+  return { ...threat.row, metadata: { ...threat.row.metadata, state, closed_at_ms: nowMs } };
 }
 
-function write(run: RegionRun, rows: readonly SyncUpsertRow[]): void {
+/** Each row carries the time of writing: a record of an older state is recognised by it. */
+export function writeThreats(
+  run: Pick<RegionRun, "now"> & {
+    readonly ctx: Pick<SyncContext, "writeBatch" | "upsertItem">;
+  },
+  rows: readonly SyncUpsertRow[],
+): void {
   if (rows.length === 0) return;
+  const syncedAt = run.now();
   run.ctx.writeBatch(() => {
-    for (const row of rows) run.ctx.upsertItem(row);
+    for (const row of rows) run.ctx.upsertItem({ ...row, syncedAt });
   });
 }
 
-/** An archived threat as closed. One that was never stored does not count. */
-function archivedRow(
-  { ctx, nowMs }: RegionRun,
-  detectorId: string,
-  raw: unknown,
-  id: string,
-): SyncUpsertRow | null {
-  const known = ctx.storedThreat(id);
-  if (known === null) return null;
-  const again = mapThreat(raw, { detectorId, nowMs, priorClosedAtMs: known.closedAtMs });
-  return again === null || again === "sample" ? null : again.row;
+/** Whether a finding was old when Nimbus first looked, and has not been seen again since. */
+function isBaseline(
+  lastSeenMs: number | null,
+  known: StoredThreat | null,
+  run: { readonly nowMs: number; readonly first: boolean },
+): boolean {
+  const old = lastSeenMs === null || run.nowMs - lastSeenMs > OLD_AFTER_MS;
+  if (known === null) return run.first && old;
+  if (known.baseline === undefined) return old;
+  if (!known.baseline || lastSeenMs === null) return known.baseline;
+  return known.lastSeenMs === null ? old : lastSeenMs <= known.lastSeenMs;
+}
+
+function rowOf(
+  threat: MappedThreat,
+  known: StoredThreat | null,
+  run: { readonly nowMs: number; readonly first: boolean },
+): SyncUpsertRow {
+  const { metadata } = threat.row;
+  const closedAtMs = threat.state === "open" ? null : (known?.closedAtMs ?? run.nowMs);
+  const baseline = isBaseline(threat.lastSeenMs, known, run);
+  return { ...threat.row, metadata: { ...metadata, closed_at_ms: closedAtMs, baseline } };
 }
 
 /** Fetches `ids` and stores at most `room` of them. An archived one counts only when it was stored before. */
@@ -82,23 +108,21 @@ async function fetchAndStore(
   room: number,
   tally: Tally,
 ): Promise<{ readonly stored: number; readonly left: boolean }> {
-  const { client, nowMs } = run;
+  const { ctx, client, nowMs } = run;
   const { detectorId } = m;
+  const first = m.completeMs === null;
   const rows: SyncUpsertRow[] = [];
   let left = false;
   for (const raw of await client.findings(m.region, detectorId, ids)) {
-    const first = mapThreat(raw, { detectorId, nowMs });
-    if (first === null) tally.unreadable += 1;
-    if (first === null || first === "sample") continue;
-    if (first.state === "open") {
-      if (rows.length < room) rows.push(first.row);
-      else left = true;
-      continue;
-    }
-    const row = archivedRow(run, detectorId, raw, first.id);
-    if (row !== null) rows.push(row);
+    const threat = mapThreat(raw, { detectorId, nowMs });
+    if (threat === null) tally.unreadable += 1;
+    if (threat === null || threat === "sample") continue;
+    const known = ctx.storedThreat(threat.id);
+    if (threat.state !== "open" && known === null) continue;
+    if (threat.state === "open" && rows.length >= room) left = true;
+    else rows.push(rowOf(threat, known, { nowMs, first }));
   }
-  write(run, rows);
+  writeThreats(run, rows);
   tally.stored += rows.length;
   return { stored: rows.length, left };
 }
@@ -177,7 +201,7 @@ async function settle(
   const there = await present(run, m, missing, false);
   if (there === null) return false;
   const gone = threats.filter((t) => !open.has(t.id) && !there.has(t.id));
-  write(
+  writeThreats(
     run,
     gone.map((t) => closedThreat(t, "gone", run.nowMs)),
   );

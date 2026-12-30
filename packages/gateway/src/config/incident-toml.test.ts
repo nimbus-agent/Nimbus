@@ -43,6 +43,7 @@ describe("[incident]", () => {
         'bigeye_sla_statuses = ["Breached", "breached"]',
         "retention_days = 30",
         "lookback_days = 14 # two weeks",
+        'guardduty_severities = ["Medium", "critical", "medium"]',
       ].join("\r\n"),
     );
     expect(c).toEqual({
@@ -52,6 +53,7 @@ describe("[incident]", () => {
       retentionDays: 30,
       lookbackDays: 14,
       dataSchemaLookbackHours: 24,
+      guarddutySeverities: ["medium", "critical"],
     });
   });
 
@@ -131,4 +133,33 @@ describe("[incident] data_schema_lookback_hours", () => {
     }
     expect(seen).toHaveLength(3);
   });
+});
+
+describe("[incident] guardduty_severities", () => {
+  const read = (line: string) => {
+    const seen: string[] = [];
+    const c = parseNimbusTomlIncident(`[incident]\n${line}\n`, (m) => seen.push(m));
+    return { is: c.guarddutySeverities, seen };
+  };
+
+  test("left out it is critical and high, whatever the outages' own list says", () => {
+    expect(read("").is).toEqual(["critical", "high"]);
+    expect(read('severities = ["p1"]').is).toEqual(["critical", "high"]);
+    expect(read('guardduty_severities = ["low"]\nseverities = ["p1"]').is).toEqual(["low"]);
+  });
+
+  test("an empty list is none", () => {
+    expect(read("guardduty_severities = []")).toEqual({ is: [], seen: [] });
+  });
+
+  test.each(['"high"', "[", '["high", "p1"]', '["severe"]', "off"])(
+    "%s is the default, and says so",
+    (raw) => {
+      const { is, seen } = read(`guardduty_severities = ["low"]\nguardduty_severities = ${raw}`);
+      expect(is).toEqual(["critical", "high"]);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain("guardduty_severities");
+      expect(seen[0]).toContain("critical, high, medium, low");
+    },
+  );
 });

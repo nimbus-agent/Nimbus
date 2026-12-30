@@ -6,7 +6,6 @@ import { IncidentError } from "../../incident/assemble.ts";
 import { groupOf } from "../../incident/cascade.ts";
 import { readCascade } from "../../incident/cascade-read.ts";
 import { type IncidentRef, resolveIncidentRef } from "../../incident/incident-id.ts";
-import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import {
   getById,
   getByTriggerItem,
@@ -26,17 +25,11 @@ import {
   notATrigger,
   parseId,
   requireKeys,
+  storedRecord,
   summaryOf,
 } from "./context.ts";
 import { openRiskFor } from "./open-risk.ts";
-
-function parseRecord(row: RecordRow): IncidentRecordV1 | null {
-  try {
-    return JSON.parse(row.record_json) as IncidentRecordV1;
-  } catch {
-    return null;
-  }
-}
+import { assembleThreatNow, getThreat, refFor } from "./threat.ts";
 
 /** Where one record stands in the live cascade, with the block as `incident show` prints it. */
 function cascadeOf(ctx: IncidentRpcCtx, recordId: string): unknown {
@@ -59,10 +52,9 @@ function cascadeOf(ctx: IncidentRpcCtx, recordId: string): unknown {
 }
 
 export function get(ctx: IncidentRpcCtx, raw: unknown, kind: ClientKind): unknown {
-  const ref = resolveIncidentRef(
-    ctx.db,
-    parseId("incident.get", requireKeys("incident.get", raw, ["id"])),
-  );
+  const id = parseId("incident.get", requireKeys("incident.get", raw, ["id"]));
+  const ref = refFor(ctx.db, id, kind);
+  if (ref.kind === "threat") return getThreat(ctx.db, ref);
   if (ref.kind === "ambiguous") throw ambiguous(ref.candidates);
   if (ref.kind === "not_a_trigger") throw notATrigger(ref.itemId);
   if (ref.kind === "none") return { record: null, reason: "no_item" };
@@ -71,19 +63,9 @@ export function get(ctx: IncidentRpcCtx, raw: unknown, kind: ClientKind): unknow
   }
   const row = getById(ctx.db, ref.recordId);
   if (row === null) return { record: null, reason: "no_item" };
-  const stillIndexed =
-    ctx.db.query("SELECT 1 AS n FROM item WHERE id = ?").get(row.trigger_item_id) !== null;
   return {
     record: {
-      summary: summaryOf(row),
-      record: parseRecord(row),
-      markdown: row.markdown,
-      versions: versionsOf(ctx.db, row.id).map((v) => ({
-        version: v.version,
-        assembledAtMs: v.assembled_at_ms,
-        sha256: v.record_sha256,
-      })),
-      triggerStillIndexed: stillIndexed,
+      ...storedRecord(ctx.db, row, versionsOf(ctx.db, row.id)),
       cascade: cascadeOf(ctx, row.id),
       openRisk: openRiskFor(ctx, row, kind),
     },
@@ -165,6 +147,13 @@ type NamedRef = Extract<IncidentRef, { kind: "record" | "item" }>;
 const isMonitoringService = (service: string | undefined): boolean =>
   service !== undefined && isTriggerService(service) && triggerClassOf(service) === "monitoring";
 
+function notAnAlert(): IncidentRpcError {
+  return new IncidentRpcError(
+    -32602,
+    "ERR_INCIDENT_NOT_AN_ALERT: only an alert of a monitoring tool can be given a record of its own; name the alert itself",
+  );
+}
+
 /** The alert that is to get a record of its own: a page has one already, and a record id names no alert. */
 function alertOf(ctx: IncidentRpcCtx, ref: NamedRef, asked: string): string {
   if (ref.kind === "record" && ref.joinedFrom !== undefined) return ref.joinedFrom;
@@ -172,10 +161,7 @@ function alertOf(ctx: IncidentRpcCtx, ref: NamedRef, asked: string): string {
     ref.kind === "record" ? getById(ctx.db, ref.recordId)?.trigger_service : ref.service;
   const namesRecord = ref.kind === "record" && ref.recordId === asked;
   if (namesRecord || !isMonitoringService(service)) {
-    throw new IncidentRpcError(
-      -32602,
-      "ERR_INCIDENT_NOT_AN_ALERT: only an alert of a monitoring tool can be given a record of its own; name the alert itself",
-    );
+    throw notAnAlert();
   }
   return ref.triggerItemId;
 }
@@ -220,18 +206,26 @@ export async function investigate(ctx: IncidentRpcCtx, raw: unknown): Promise<un
 }
 
 /** `incident.assemble`; `own: true` gives an alert that joined another record a record of its own. */
-export async function assemble(ctx: IncidentRpcCtx, raw: unknown): Promise<unknown> {
+export async function assemble(
+  ctx: IncidentRpcCtx,
+  raw: unknown,
+  kind: ClientKind,
+): Promise<unknown> {
   const p = requireKeys("incident.assemble", raw, ["id", "own"]);
   const own = p["own"];
   if (own !== undefined && own !== true) {
     throw new IncidentRpcError(-32602, "incident.assemble: own can only be true");
   }
   const id = parseId("incident.assemble", p);
-  const ref = resolveIncidentRef(ctx.db, id);
+  const ref = refFor(ctx.db, id, kind);
   if (ref.kind === "ambiguous") throw ambiguous(ref.candidates);
   if (ref.kind === "not_a_trigger") throw notATrigger(ref.itemId);
   if (ref.kind === "none") {
     throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: nothing indexed has that id");
+  }
+  if (ref.kind === "threat") {
+    if (own === true) throw notAnAlert();
+    return assembleThreatNow(ctx, ref);
   }
   const { outcome, row } =
     own === true

@@ -9,6 +9,8 @@ import {
   type SchedulerHarness,
 } from "../../../test/helpers/scheduler-mesh-harness.ts";
 import { writeConnectorSecret } from "../../connectors/connector-vault.ts";
+import { dbRun } from "../../db/write.ts";
+import { putThreat, threatItemId } from "../../incident/testing/threats.test-helpers.ts";
 import { registerGuarddutySyncable } from "./aws-security-boot.ts";
 
 const ID = "guardduty";
@@ -42,6 +44,56 @@ describe("nothing registers", () => {
     expect(s.out.syncScheduler.syncableFor(ID)).toBeUndefined();
     expect(s.out.syncShutdowns.guardduty).toBeUndefined();
     expect(statusOf(s)).toBeUndefined();
+  });
+});
+
+describe("threats nobody watches any more", () => {
+  const OFF = "[aws_security]\nguardduty = false\n";
+  const restart = (s: SchedulerHarness, toml: string, allowed = true): void => {
+    writeFileSync(join(s.paths.configDir, "nimbus.toml"), toml);
+    registerGuarddutySyncable({
+      syncScheduler: { register: () => undefined },
+      db: s.db,
+      paths: s.paths,
+      isConnectorAllowed: () => allowed,
+    });
+  };
+  const stateOf = (s: SchedulerHarness, n: number): unknown =>
+    s.db
+      .query<{ state: unknown }, [string]>(
+        "SELECT json_extract(metadata, '$.state') AS state FROM item WHERE id = ?",
+      )
+      .get(threatItemId(n))?.state;
+  const withThreats = async (): Promise<SchedulerHarness> => {
+    const s = await boot({ toml: ON });
+    putThreat(s.db, 1, Date.now());
+    putThreat(s.db, 2, Date.now(), { metadata: { state: "archived" } });
+    dbRun(s.db, "UPDATE scheduler_state SET cursor = 'nimbus-gd1:x' WHERE service_id = ?", [ID]);
+    return s;
+  };
+  const cursorOf = (s: SchedulerHarness): unknown =>
+    s.db
+      .query<{ cursor: unknown }, [string]>(
+        "SELECT cursor FROM scheduler_state WHERE service_id = ?",
+      )
+      .get(ID)?.cursor;
+
+  test.each([
+    ["switched off", OFF, true],
+    ["the section is gone", "", true],
+    ["the org policy does not admit it", ON, false],
+  ] as const)("%s: closed at the start, and read afresh later", async (_name, toml, allowed) => {
+    const s = await withThreats();
+    restart(s, toml, allowed);
+    expect([stateOf(s, 1), stateOf(s, 2)]).toEqual(["not_watched", "archived"]);
+    expect(cursorOf(s)).toBeNull();
+  });
+
+  test("still on, or a section with a mistake: nothing is closed", async () => {
+    const s = await withThreats();
+    for (const toml of [ON, `${ON}typo = 1\n`]) restart(s, toml);
+    expect(stateOf(s, 1)).toBe("open");
+    expect(cursorOf(s)).toBe("nimbus-gd1:x");
   });
 });
 

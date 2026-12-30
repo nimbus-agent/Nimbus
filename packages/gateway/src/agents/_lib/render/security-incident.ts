@@ -181,6 +181,9 @@ function runbooks(b: SecurityIncidentBrief): string[] {
       "None: runbooks are matched to an operational incident record, and this incident has none.",
     ];
   }
+  if (b.incident.source === "guardduty") {
+    return ["None: runbooks are for outages, and this is the record of a security threat."];
+  }
   if (b.runbooks.total === 0) return ["None of your runbooks matches this incident.", ...note];
   return [...lines(b.runbooks, (name) => `- ${name}`), ...note];
 }

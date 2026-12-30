@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
 import { selectIncidentById } from "../agents/_lib/oncall-queries.ts";
 import type { OncallIncident } from "../agents/_lib/oncall-types.ts";
+import { OUTAGE_RECORDS } from "../incident/outage-records.ts";
 import { normaliseSeverityLabel } from "../incident/trigger-facts.ts";
 import { isTriggerService, type TriggerService } from "../incident/trigger-sources.ts";
 import { ownerOnCallForService } from "./owner-on-call.ts";
@@ -65,7 +65,7 @@ type Row = {
 
 const SELECT = `SELECT trigger_item_id, trigger_service, service, title, severity, opened_at_ms, status,
        CASE WHEN json_valid(record_json) THEN json_extract(record_json, '$.trigger.url') END AS url
-  FROM incident_record`;
+  FROM ${OUTAGE_RECORDS}`;
 
 function severityInSet(service: string, label: string, set: ReadonlySet<string>): boolean {
   if (!isTriggerService(service)) return false;

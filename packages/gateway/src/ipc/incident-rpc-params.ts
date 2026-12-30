@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 
 import { resolveIncidentRef } from "../incident/incident-id.ts";
-import { IncidentRpcError } from "./incident-rpc.ts";
+import { IncidentRpcError, refuseThreat } from "./incident-rpc.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 
 /**
  * Parameter checks shared by the incident namespace's owner RPC modules (`postmortem-rpc.ts`, IC7a;
@@ -40,12 +41,21 @@ export function stringParam(
   return v;
 }
 
-/** The record a person's reference names, or a typed error (never an answer about a record that is not stored). */
-export function recordIdFor(db: Database, method: string, p: Record<string, unknown>): string {
+/**
+ * The record a person's reference names, or a typed error (never an answer about a record that is not stored). A
+ * security threat has none of what these modules write; `kind` says whether the caller may be told that it is one.
+ */
+export function recordIdFor(
+  db: Database,
+  method: string,
+  p: Record<string, unknown>,
+  kind: ClientKind,
+): string {
   const id = stringParam(method, p, "id", 256)?.trim();
   if (id === undefined) {
     throw new IncidentRpcError(-32602, `${method}: id must be a non-empty string`);
   }
+  refuseThreat(db, id, kind);
   const ref = resolveIncidentRef(db, id);
   if (ref.kind === "record") return ref.recordId;
   if (ref.kind === "ambiguous") {

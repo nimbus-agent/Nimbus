@@ -37,7 +37,10 @@ const at = (ms: number) => new Date(ms).toISOString();
 async function turn(): Promise<RegionTurn> {
   now += 5 * MINUTE;
   aws.commands.length = 0;
-  const done = await readRegion({ ctx, client: guarddutyClient(aws.run), nowMs: now }, memory);
+  const done = await readRegion(
+    { ctx, client: guarddutyClient(aws.run), nowMs: now, now: () => now },
+    memory,
+  );
   memory = done.after;
   return done;
 }

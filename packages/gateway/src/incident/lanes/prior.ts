@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { incidentIdFor } from "../incident-id.ts";
 import type { GapNote, PriorLane, PriorView } from "../incident-record-types.ts";
+import { OUTAGE_RECORDS } from "../outage-records.ts";
 import { executedCount } from "../proposal-store.ts";
 import { type TriggerFacts, triggerFacts } from "../trigger-facts.ts";
 import { servicesOfClass, TRIGGER_SOURCES, type TriggerService } from "../trigger-sources.ts";
@@ -24,7 +25,7 @@ const PAIR_PARAMS: string[] = TRIGGER_SOURCES.flatMap((s) => [s.service, s.type]
 
 const MONITORING = servicesOfClass("monitoring");
 const OWN_INCIDENT = `(i.service NOT IN (${MONITORING.map(() => "?").join(",")})
-  OR EXISTS (SELECT 1 FROM incident_record r WHERE r.trigger_item_id = i.id)
+  OR EXISTS (SELECT 1 FROM ${OUTAGE_RECORDS} r WHERE r.trigger_item_id = i.id)
   OR EXISTS (SELECT 1 FROM incident_alert_decision d WHERE d.item_id = i.id AND d.state = 'own'))`;
 
 // The entity's metadata may be malformed or absent: json_extract RAISES on bad JSON, so it is guarded.

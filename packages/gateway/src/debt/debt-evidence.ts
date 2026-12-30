@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { OUTAGE_RECORDS } from "../incident/outage-records.ts";
 
 import type { DebtIncident } from "./debt-types.ts";
 
@@ -88,7 +89,7 @@ export function readEvidence(db: Database, nowMs: number, sinceDays: number): Ev
   const sinceMs = nowMs - sinceDays * DAY_MS;
   const records = db
     .query(
-      `SELECT id, title, opened_at_ms, record_json FROM incident_record
+      `SELECT id, title, opened_at_ms, record_json FROM ${OUTAGE_RECORDS}
         WHERE opened_at_ms IS NOT NULL AND opened_at_ms >= ?1 AND opened_at_ms <= ?2
         ORDER BY opened_at_ms DESC, id ASC LIMIT ?3`,
     )

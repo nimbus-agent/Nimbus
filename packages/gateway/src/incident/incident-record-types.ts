@@ -1,6 +1,6 @@
 import type { GapNote } from "../agents/_lib/findings.ts";
+import type { RecordSource } from "./threat-sources.ts";
 import type { TimeBasis, TriggerStatus } from "./trigger-facts.ts";
-import type { TriggerService } from "./trigger-sources.ts";
 
 /**
  * The structured incident record (Phase 10 IC3, incident-engine spec § 5.3, design E). It stores what the
@@ -24,7 +24,7 @@ export type TimeValue = { readonly ms: number | null; readonly basis: TimeBasis 
 
 export type TriggerBlock = {
   readonly itemId: string;
-  readonly service: TriggerService;
+  readonly service: RecordSource;
   readonly type: string;
   /** The provider's own id (the item's `external_id`). */
   readonly providerId: string;
@@ -52,7 +52,8 @@ export type BindingVia =
   | "sentry_project"
   | "data_model"
   | "alert_service"
-  | "cloudwatch_alarm";
+  | "cloudwatch_alarm"
+  | "resource_tag";
 
 export type BindingBlock = {
   readonly bound: boolean;
@@ -99,9 +100,12 @@ export type CiView = {
   readonly rule: "graph:built_by" | "ci_run_external_id";
 };
 
+/** `threat`: a security threat has no such lane, bound or not. */
+export type LaneSkipped = "unbound" | "no_open_time" | "threat";
+
 export type ChangeLane = {
-  /** Why the lane did not run (`unbound`, `no_open_time`), null when it ran. */
-  readonly skipped: "unbound" | "no_open_time" | null;
+  /** Why the lane did not run , null when it ran. */
+  readonly skipped: LaneSkipped | null;
   readonly deployment: DeploymentView | null;
   /** A `correlates_with` edge from the deployment to the trigger exists (corroboration, never the rule). */
   readonly graphCorrelated: boolean | null;
@@ -120,7 +124,7 @@ export type ChatMessageView = {
 };
 
 export type ChatLane = {
-  readonly skipped: "unbound" | "no_open_time" | null;
+  readonly skipped: LaneSkipped | null;
   /** The window's lower bound (open - 24 h). Its upper bound is the assembly time: volatile, not stored. */
   readonly fromMs: number | null;
   readonly terms: readonly string[];
@@ -149,7 +153,7 @@ export type PriorView = {
 };
 
 export type PriorLane = {
-  readonly skipped: "unbound" | "no_open_time" | null;
+  readonly skipped: LaneSkipped | null;
   readonly total: number;
   readonly incidents: readonly PriorView[];
 };
@@ -165,7 +169,7 @@ export type ConcurrentView = {
 };
 
 export type ConcurrentLane = {
-  readonly skipped: "no_open_time" | null;
+  readonly skipped: Exclude<LaneSkipped, "unbound"> | null;
   readonly total: number;
   readonly records: readonly ConcurrentView[];
 };

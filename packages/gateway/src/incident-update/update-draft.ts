@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-
 import {
   renderIncidentUpdate,
   type UpdateAudience,
@@ -7,6 +6,7 @@ import {
 import { IncidentError } from "../incident/assemble.ts";
 import type { IncidentRecordV1 } from "../incident/incident-record-types.ts";
 import { versionJson } from "../incident/incident-store.ts";
+import { OUTAGE_RECORDS } from "../incident/outage-records.ts";
 import { readTimeline } from "../incident/timeline-read.ts";
 
 /**
@@ -42,7 +42,7 @@ export function draftIncidentUpdate(
   const json =
     tl.version === tl.currentVersion
       ? (
-          db.query("SELECT record_json FROM incident_record WHERE id = ?").get(recordId) as {
+          db.query(`SELECT record_json FROM ${OUTAGE_RECORDS} WHERE id = ?`).get(recordId) as {
             record_json: string;
           } | null
         )?.record_json
