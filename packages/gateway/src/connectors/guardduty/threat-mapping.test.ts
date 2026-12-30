@@ -58,6 +58,7 @@ describe("mapThreat", () => {
           first_seen_ms: Date.parse("2026-12-30T05:00:00Z"),
           last_seen_ms: Date.parse("2026-12-30T07:55:00Z"),
           closed_at_ms: null,
+          baseline: false,
           count: 7,
           sequence_arn: null,
           user_name: null,

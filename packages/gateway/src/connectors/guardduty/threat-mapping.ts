@@ -219,6 +219,8 @@ export function mapThreat(
         first_seen_ms: parseIsoMs(service["EventFirstSeen"]),
         last_seen_ms: lastSeenMs,
         closed_at_ms: state === "open" ? null : ctx.nowMs,
+        // Whether it was old at the first look: `read-region.ts` knows, and lays its answer over this one.
+        baseline: false,
         count: positiveIntegerOrNull(service["Count"]),
         sequence_arn: sequenceArn(f["AssociatedAttackSequenceArn"]),
         remote_ips: addressesOf(recordOf(service["Action"]), sequence),

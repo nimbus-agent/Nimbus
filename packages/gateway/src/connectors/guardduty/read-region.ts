@@ -64,7 +64,9 @@ export function closedThreat(
 
 /** Each row carries the time of writing: a record of an older state is recognised by it. */
 export function writeThreats(
-  run: Pick<RegionRun, "ctx" | "now">,
+  run: Pick<RegionRun, "now"> & {
+    readonly ctx: Pick<SyncContext, "writeBatch" | "upsertItem">;
+  },
   rows: readonly SyncUpsertRow[],
 ): void {
   if (rows.length === 0) return;

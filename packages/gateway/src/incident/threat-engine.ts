@@ -16,6 +16,9 @@ import { selectChangedThreats, selectNewThreats } from "./threat-selection.ts";
 const CHANGED_AT_ONCE = 50;
 const NEW_AT_ONCE = 20;
 const FAILURE_BACKOFF_MS = 60 * 60_000;
+/** While more threats wait for a record than one step makes, a notice comes this often at most. */
+const NOTICE_EVERY_MS = 60 * 60_000;
+const WORST_FIRST = ["critical", "high", "medium", "low"];
 
 export type ThreatEngineDeps = {
   readonly db: Database;
@@ -52,6 +55,18 @@ export function createThreatEngine(deps: ThreatEngineDeps): ThreatEngine {
   const failedAt = new Map<string, number>();
   let running: Promise<void> | null = null;
   let again = false;
+  /** The severities of the new records no notice has told of yet. */
+  let untold: string[] = [];
+  let toldAt = Number.NEGATIVE_INFINITY;
+
+  function tell(severities: readonly string[], moreWait: boolean): void {
+    untold.push(...severities);
+    const worst = WORST_FIRST.find((s) => untold.includes(s));
+    if (worst === undefined || (moreWait && now() - toldAt < NOTICE_EVERY_MS)) return;
+    deps.notify("Nimbus", noticeOf(untold.length, worst));
+    untold = [];
+    toldAt = now();
+  }
 
   function configsOrNone(): ReadonlyMap<string, ServiceConfig> {
     try {
@@ -98,20 +113,19 @@ export function createThreatEngine(deps: ThreatEngineDeps): ThreatEngine {
 
   async function oneStep(): Promise<void> {
     const { enabled, guarddutySeverities: severities, ...days } = deps.readConfig();
-    if (!enabled) return;
     forgetOldFailures();
     const changed = dueOf(CHANGED_AT_ONCE, (n) =>
       selectChangedThreats(db, n).map((id) => ({ id })),
     );
     await makeAll(changed.map(({ id }) => id));
-    if (severities.length === 0) return;
+    // Switched off, no record is opened. One that is there still says whether its threat is open.
+    if (!enabled || severities.length === 0) return;
     const fresh = dueOf(NEW_AT_ONCE, (limit) =>
       selectNewThreats(db, { ...days, severities, limit, nowMs: now() }),
     );
     const made = await makeAll(fresh.map(({ id }) => id));
-    // The worst comes first.
-    const worst = fresh.find(({ id }) => made.has(id));
-    if (worst !== undefined) deps.notify("Nimbus", noticeOf(made.size, worst.severity));
+    const told = fresh.filter(({ id }) => made.has(id)).map((t) => t.severity);
+    tell(told, fresh.length === NEW_AT_ONCE);
   }
 
   async function untilSettled(): Promise<void> {

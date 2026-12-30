@@ -87,8 +87,15 @@ function isUnwatched(
   return answered && its.detectorId !== stored.detectorId;
 }
 
-/** How many threats were closed because nobody watches them any more. */
-function closeUnwatched(run: RegionRun, memory: readonly RegionMemory[]): number {
+type CloseRun = Pick<RegionRun, "nowMs" | "now"> & {
+  readonly ctx: Pick<
+    SyncContext,
+    "openThreatDetectors" | "storedOpenThreats" | "writeBatch" | "upsertItem"
+  >;
+};
+
+/** How many threats were closed because nobody watches them any more. An empty memory: none is watched. */
+export function closeUnwatched(run: CloseRun, memory: readonly RegionMemory[]): number {
   const { ctx, nowMs } = run;
   let closed = 0;
   for (const stored of ctx.openThreatDetectors()) {

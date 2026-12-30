@@ -234,7 +234,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
     const pm = ["postmortem", "postmortemPush"];
     expect(ownerGatesOf(rpc, "incident.", pm).join()).toBe("read,write");
     const refuseAt = rpc.indexOf("if (wantModel && !isOwnerWriteKind(caller.kind)) {");
-    expect(refuseAt > 0 && refuseAt < rpc.indexOf("recordIdFor(ctx.db, m, p)")).toBe(true);
+    expect(refuseAt > 0 && refuseAt < rpc.indexOf("recordIdFor(ctx.db, m, p,")).toBe(true);
     // The model is reached only when the request says so.
     expect(rpc).toContain("const runner = wantModel ? ctx.runner() : undefined;");
   });

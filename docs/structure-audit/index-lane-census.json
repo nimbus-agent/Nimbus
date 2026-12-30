@@ -9,8 +9,8 @@
   "counts": {
     "reads": 880,
     "writes": 168,
-    "unmatchedItemReads": 110,
-    "totalAbsence": 52,
+    "unmatchedItemReads": 109,
+    "totalAbsence": 51,
     "partialCoverage": 58,
     "ambiguousReadCount": 10,
     "parameterizedReads": 43,
@@ -8420,6 +8420,7 @@
         "first_seen_ms",
         "last_seen_ms",
         "closed_at_ms",
+        "baseline",
         "count",
         "sequence_arn",
         "remote_ips",
@@ -8858,14 +8859,6 @@
       "partialCoverage": [
         "monday"
       ]
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "baseline",
-      "file": "packages/gateway/src/sync/threat-capabilities.ts",
-      "line": 65,
-      "matchState": "unmatched"
     },
     {
       "table": "item",

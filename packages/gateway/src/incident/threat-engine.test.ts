@@ -292,6 +292,17 @@ describe("when it runs", () => {
     await engine.idle();
   });
 
+  test("switched off, it opens none and still closes what is there", async () => {
+    put(1);
+    await step();
+    config = { ...config, enabled: false };
+    put(2);
+    state(1, "archived");
+    await step();
+    expect(rec(1)).toMatchObject({ status: "closed", version: 2 });
+    expect(count()).toBe(1);
+  });
+
   test("not when switched off, and not on a demo gateway", async () => {
     put(1);
     config = { ...config, enabled: false };
@@ -354,6 +365,29 @@ describe("the notice on this computer", () => {
     await step();
     await step();
     expect(notices).toHaveLength(2);
+  });
+
+  test("a flood is told at its beginning and at its end, not at every step", async () => {
+    for (let n = 1; n <= 70; n += 1) put(n, { severity: n === 30 ? 9.5 : 8 });
+    for (let i = 0; i < 6; i += 1) await step();
+    expect(count()).toBe(70);
+    const told = notices.map((n) => /(\d+) new .* severe (\w+)\./.exec(n)?.slice(1));
+    expect(told).toEqual([
+      ["20", "critical"],
+      ["50", "high"],
+    ]);
+  });
+
+  test("one that goes on is told once an hour, with a full last step too", async () => {
+    for (let n = 1; n <= 40; n += 1) put(n);
+    await step();
+    for (let n = 41; n <= 60; n += 1) put(n);
+    now += HOUR;
+    await step();
+    await step();
+    await step();
+    expect(count()).toBe(60);
+    expect(notices.map((n) => /\d+/.exec(n)?.[0])).toEqual(["20", "20", "20"]);
   });
 
   test("none for a record somebody asked for, whatever its severity, age or state", () => {

@@ -113,7 +113,7 @@ regions = ["eu-west-1", "us-east-1"]
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `guardduty` | `false` | Read GuardDuty. Turning it on needs a gateway restart. After you turn it off the next run stops; what was read before stays as it was, and the reports say that the source is off. |
+| `guardduty` | `false` | Read GuardDuty. Turning it on needs a gateway restart. After you turn it off the next run stops, and the reports say that the source is off. At the gateway's next start the open threats are closed as no longer watched; turned on again, Nimbus reads everything open afresh. |
 | `regions` | `[]` | The AWS Regions to read, at most ten. Empty: the Region stored with the credential, else the one of the AWS profile. A change counts from the next run. A threat of a Region you take out is closed as no longer watched. |
 
 A section with a mistake in it is refused whole, and `nimbus config explain aws_security` names the mistake. A mistake, like switching it off, pauses the connector at its next run: after you mend it, restart the gateway or run `nimbus connector resume guardduty`. A role pack cannot set it.
@@ -124,7 +124,7 @@ A section with a mistake in it is refused whole, and `nimbus config explain aws_
 
 **A severe threat opens an incident record by itself**, with a notice on your computer: [`nimbus incident list --source guardduty`](./on-call.md#security-threats). `[incident] guardduty_severities` says which severities do.
 
-**When a threat is closed:** when you archive it in GuardDuty, when GuardDuty no longer has it (it deletes a finding after 90 days), or when nobody watches it any more: its Region is no longer in the settings, GuardDuty was switched off there, or the credential now belongs to another account. A missing answer never closes one.
+**When a threat is closed:** when you archive it in GuardDuty, when GuardDuty no longer has it (it deletes a finding after 90 days), or when nobody watches it any more: its Region is no longer in the settings, GuardDuty is off in `nimbus.toml` (from the gateway's next start) or no longer admitted by the team policy, GuardDuty was switched off there, or the credential now belongs to another account. A missing answer never closes one.
 
 **What could not be read is said first.** Above the summary a report names each Region that was not read whole, with the reason: not allowed, failed, GuardDuty is not switched on there, not read yet, last read more than two days ago, more open threats than one read takes, or findings Nimbus could not read.
 

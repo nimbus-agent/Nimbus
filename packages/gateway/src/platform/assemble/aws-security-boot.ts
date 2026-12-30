@@ -5,14 +5,33 @@ import type { Database } from "bun:sqlite";
 import { loadAwsSecurityConfig } from "../../config/aws-security-toml.ts";
 import { GUARDDUTY_SERVICE_ID } from "../../connectors/guardduty/threat-mapping.ts";
 import {
+  closeUnwatched,
   createGuarddutySyncable,
   type GuarddutySyncable,
   isAwsSecurityRefusal,
 } from "../../connectors/guardduty-sync.ts";
+import { dbTransaction, type SyncOnly } from "../../db/write.ts";
+import { upsertIndexedItem } from "../../index/item-store.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import { clearSchedulerCursor } from "../../sync/scheduler-store.ts";
+import { buildThreatSyncCapabilities } from "../../sync/threat-capabilities.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { registerAccessSyncable } from "./access-boot.ts";
 import { liftOwnPause } from "./own-pause.ts";
+
+/**
+ * GuardDuty is off, so nobody would notice any more when a threat ends: the open ones are closed as no longer watched.
+ * Without its cursor the first run after it is switched on again reads everything open, and opens them again.
+ */
+function closeEveryThreat(db: Database): void {
+  const ctx = {
+    ...buildThreatSyncCapabilities(db, GUARDDUTY_SERVICE_ID),
+    upsertItem: (row: Parameters<typeof upsertIndexedItem>[1]) => upsertIndexedItem(db, row),
+    writeBatch: <T>(fn: () => SyncOnly<T>): T => dbTransaction<T>(db, fn),
+  };
+  closeUnwatched({ ctx, nowMs: Date.now(), now: Date.now }, []);
+  clearSchedulerCursor(db, GUARDDUTY_SERVICE_ID);
+}
 
 /** Returns what gateway shutdown stops, or undefined when nothing was registered. */
 export function registerGuarddutySyncable(args: {
@@ -22,10 +41,14 @@ export function registerGuarddutySyncable(args: {
   readonly isConnectorAllowed: (serviceId: string) => boolean;
 }): Pick<GuarddutySyncable, "stop"> | undefined {
   const { db, paths } = args;
-  if (paths.demo === true || !args.isConnectorAllowed(GUARDDUTY_SERVICE_ID)) return undefined;
+  if (paths.demo === true) return undefined;
   const config = () => loadAwsSecurityConfig(paths.configDir);
   const atBoot = config();
-  if (atBoot.kind === "error" || !atBoot.config.guardduty) return undefined;
+  if (atBoot.kind === "error") return undefined;
+  if (!atBoot.config.guardduty || !args.isConnectorAllowed(GUARDDUTY_SERVICE_ID)) {
+    closeEveryThreat(db);
+    return undefined;
+  }
   const syncable = createGuarddutySyncable({ config });
   args.syncScheduler.register(syncable);
   liftOwnPause(db, GUARDDUTY_SERVICE_ID, isAwsSecurityRefusal);

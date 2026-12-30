@@ -60,7 +60,7 @@ describe("the stored threats", () => {
       region: "eu-west-1",
       closedAtMs: NOW,
       lastSeenMs: Date.parse("2026-12-30T07:55:00Z"),
-      baseline: undefined,
+      baseline: false,
       row,
     });
     expect(threats.storedThreat(findingId(2))).toBeNull();
