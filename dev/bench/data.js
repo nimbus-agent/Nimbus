@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798615467369,
+  "lastUpdate": 1798616144828,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4625b9dda4a972c01c430916d60b1c37de5daaab",
-          "message": "feat: LaunchDarkly flag changes in nimbus cost why (Phase 7, slice 14) (#2203)\n\n## What\n\n`nimbus cost why` now lists the LaunchDarkly flags that changed in the\nperiod, per service, beside its deploys, pull requests and owners.\n\n- New config: `[ci.service.<id>] feature_flags =\n[\"launchdarkly:<project>\", \"launchdarkly:<project>:<flag>\", ...]` (also\nunder `[metrics.dora.<id>]`). Parsed beside\n`sentry_projects`/`argocd_apps`; a malformed entry refuses that\nservice's config.\n- `agents/_lib/cost-why-query.ts` gains the flag lookup (static rule D48\nkeeps `finops/` free of item reads). `CostChangeContext` gains `flags`\nand `flagsTruncated`.\n- CLI text: `Flags changed: <key> (<environments>) at <ISO time>`,\nnewest first, at most 10 with the rest counted.\n\n## Owner ruling D8 (2026-11-28)\n\nLaunchDarkly only. `unleash:`, `split:` and `flagsmith:` bindings parse\n(a config is not rejected) but show no changes and print `flag changes\nare recorded for LaunchDarkly only; <service> bindings show no changes`,\nonce per service. A roadmap follow-up row records their change times\nlater.\n\n## Bounds\n\n- A flag is listed only when its item's own `metadata.updated_at` (a\nnumber) is in the window; never `modifiedAt` (it falls back to sync\ntime).\n- The index keeps no flag history: a flag changed twice shows once; the\noutput always says `only the latest change of each flag is known` when\nflags are bound.\n- The mapping keeps no per-environment change time, so the environments\nshown are those the flag has; the output says so (Antigravity review fix\n7).\n- No bindings: no query, no gap. Read-only; bound parameters only (I9);\nproject bindings match by `substr` prefix (never `LIKE`).\n\n## Verification\n\nTouched suites (gateway config, cost-why query, cost RPC, CLI) pass;\n`tsc` for gateway and cli, `typecheck:tests` (0 new), `audit:file-size`,\nD48/invariants, lane census and `preflight:fast` pass. Docs: CHANGELOG,\ncli-reference, architecture, file map, roadmap (flags done for\nLaunchDarkly, plus the Unleash/Split/Flagsmith follow-up row).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus cost why` can show up to 10 LaunchDarkly flag changes for\nconfigured services, including the flag key, environments, and change\ntime.\n* Feature-flag bindings can be configured for LaunchDarkly, Unleash,\nSplit, and Flagsmith. Only LaunchDarkly changes are currently listed;\nother providers show a data gap.\n* **Documentation**\n* Updated the CLI reference and architecture guidance with configuration\nformats, time-window behavior, and limitations, including that only each\nflag’s latest change is available and per-environment change times\naren’t provided.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T10:28:58Z",
-          "tree_id": "7c58092e9238a62fadca5cde9196b2206829916f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4625b9dda4a972c01c430916d60b1c37de5daaab"
-        },
-        "date": 1795862186832,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 180.81130970000012,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 180.65824145000406,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 205.61762244999736,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ed4d6ad9eafbfb12bb9b06f7ef09a4595342728b",
+          "message": "fix(deps): zbus 5.19.2 and zvariant 5.15.2, without the accepted vulnerability (#2894)\n\n**What changes.** `zbus` 5.19.2 and `zvariant` 5.15.2, the D-Bus libraries of the Linux desktop app.\n\n**Why.** RUSTSEC-2026-0740 and RUSTSEC-2026-0741 were published today and turned `Cargo audit` and `Cargo deny` red on main. 5.19.2 also has the fix for RUSTSEC-2026-0724, the one vulnerability that was accepted on 2026-12-27, so its exception is deleted from `deny.toml` and `security.yml`.\n\n**How.** Four lock file entries. `cargo update` also wanted to move unrelated `windows-sys`, `syn` and `getrandom` choices; those are left as they were. `cargo metadata --locked` accepts the file.\n\n**Who must act.** Nobody.\n\n**Tested.** The checks of this pull request run both audits without the exception and build the app; nothing was compiled locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T09:18:55+02:00",
+          "tree_id": "176e455144940cd198bc80b4d740dc99381f88de",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ed4d6ad9eafbfb12bb9b06f7ef09a4595342728b"
+        },
+        "date": 1798616136320,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 289.201034400002,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 289.41935724999786,
             "unit": "ms"
           }
         ]
