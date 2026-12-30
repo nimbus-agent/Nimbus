@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798637044881,
+  "lastUpdate": 1798638836040,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "affa73d39ade53eb3de6a5a954199166ab1cd124",
-          "message": "fix(gateway): recreate missing sqlite-vec tables at boot and make the embedding backfill terminate (#2217)\n\nAn index migrated while sqlite-vec could not load (ledger rows 6 and 30\nread \"sqlite-vec unavailable\", seen on a real v7.10.1 → v11.22.0\nupgrade) never got `vec_items_384` / `vec_items_1536`, and nothing\ncreated them later. Every embed then failed with \"no such table\" and its\ntransaction rolled back. The backfill re-selected the same items\nforever. Live on v11.22.0 this showed up as:\n\n- `nimbus status` showing \"Embedding backfill: 159766 / 79546\" and still\nclimbing.\n- `nimbus index health` reading 0% embedded.\n- Every `search` / `ask` losing semantic ranking (the query embedding\ntimed out behind the backfill).\n- `nimbus db verify` reporting \"[ok] vec tables not present, skipped\", a\nfalse green.\n\n## Fix\n\n- **Self-heal (no new migration).** `ensureSqliteVecForConnection`\nrecreates any vec table the schema version requires but the DB lacks,\nonce per connection. It reuses the V6/V30 SQL, all `IF NOT EXISTS`, and\npast V30 installs the dim-aware delete trigger. It drops chunk rows\nwhose vector never existed, so the backfill re-embeds them. The new\nmodule is `index/vec-tables-heal.ts`.\n- **Backfill terminates and counts honestly.** `backfillAll` and\n`backfillForRoutingKeys` now share one `drain()` loop. `done` counts\nsuccesses only and is clamped to `total`. Items that fail are excluded\nfor the rest of the pass. A batch where every item fails aborts the pass\nwith the error, so `backfill_done` carries `error`.\n- **Readiness.** It reports `unavailable` with a reason when the vec\ntables are still missing after the heal, and the worker posts\n`init_error`.\n- **`db verify`.** It fails when sqlite-vec is loadable, the index has\nitems and a required vec table is missing, and it compares 384 and 1536\nper dimension. `db repair` covers both tables.\n\nNot included: query-embed priority over the backfill. It needs a\npriority queue in the worker, and with the backfill terminating, the\nstarvation goes away.\n\n## Test plan\n\n- New `index/vec-tables-heal.test.ts` (9 tests, real SQLite, vec made\nunavailable during migration). It covers the heal, its idempotence and\nthe trigger cascade, a backfill finishing with `done <= total`, a pass\naborting on an unhealed DB and on a provider outage, and verify per\ndimension.\n- Adapted the pipeline, worker-core and verify tests.\n- `bun test packages/gateway/src/{db,embedding,index,ipc/diagnostics}`:\n1939 pass, 0 fail.\n- `bun run preflight:fast`: passed.\n\nPart of a batch of fixes from a manual test pass on v11.22.0. Per the\nparallel-PR convention, the CHANGELOG / README / status lines for the\nwhole batch land in the batch's last PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Improved recovery when vector-search tables are missing or out of\nsync, helping restore indexing and reprocess affected embeddings.\n* Index checks now report issues separately for each supported embedding\nsize.\n* Embedding backfills now handle individual failures more reliably and\nprovide clearer error details when a backfill cannot complete.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T13:23:44Z",
-          "tree_id": "743f12ce77bce7f869297882cae90c05b546ecfb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/affa73d39ade53eb3de6a5a954199166ab1cd124"
-        },
-        "date": 1795959242171,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 261.857676849997,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 259.48619465000263,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 232.0600988499995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "865b571d4cbfb9a7e007c1713a1b1dba23281ff1",
+          "message": "docs: the roadmap is an index with one page per phase (#2907)\n\n`docs/roadmap.md` was one file of 1.16 MB. It is an index of 52 KB now: the direction, the status table, the build order, the owner's open items and the list of pages. Each phase, each shipped spine slot and each other section has its page in `docs/roadmap/`, 54 in all. The text moved word for word: 2,718 lines unchanged, 117 replaced or dropped by the written plan, none lost.\n\nEvery earlier address of a phase still works on the index, the ones from before the renumbering included, and so do the eight sections that our other repositories link to. One address of the dated log that had been dead works again. \"How to Update This Document\" says where a phase's text goes.\n\n**Stated bounds:** any other old link from outside into one section opens the index at its top. The page of Phase 5 stays at 138 KB.\n\n## Tests\n\nNew tests hold the old addresses, and find a link to a document that does not exist; both were seen failing. The index and the largest page were rendered through GitHub's Markdown service: all 90 addresses are there.\n\n`preflight:fast`, the type check of the tests, and every test that reads documents or source files pass locally. Not covered: how the pages look on a phone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T15:43:57+02:00",
+          "tree_id": "92ffc4658dc7905fd8ff38098ae921ffc59df686",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/865b571d4cbfb9a7e007c1713a1b1dba23281ff1"
+        },
+        "date": 1798638826916,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 291.3893429499989,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 291.24558829999916,
             "unit": "ms"
           }
         ]
