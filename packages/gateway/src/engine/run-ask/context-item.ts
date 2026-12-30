@@ -13,10 +13,10 @@ export type LocalContextItem = {
   preview?: string;
   url?: string;
   /**
-   * The item's own time, as an ISO instant. Only for items whose stored time is known to be the
-   * thing's and not the sync's (`item-kinds.ts` `contextDate`). Never on a point-in-time turn.
+   * When it was opened, merged, resolved, by that word. Only times known to be the thing's and not the
+   * sync's (`item-times.ts`). Never on a point-in-time turn.
    */
-  date?: string;
+  times?: Readonly<Record<string, string>>;
   /**
    * The author's display name. Only when the answer cannot leave the machine, and never an email
    * (`item-kinds.ts` `contextAuthor`). Never on a point-in-time turn.

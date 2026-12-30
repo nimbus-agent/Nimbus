@@ -3,9 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type { RunAskParams } from "../run-ask.ts";
 import { mayNamePeople, shouldBuildLocalContext } from "./conversational.ts";
-import { contextDate, kindBudgets, questionItemKinds } from "./item-kinds.ts";
-
-const BASE = Date.UTC(2026, 11, 20);
+import { kindBudgets, questionItemKinds } from "./item-kinds.ts";
 
 describe("the budget", () => {
   test("splits half the limit between the kinds, the earlier ones taking the odd places", () => {
@@ -37,18 +35,6 @@ describe("the words that name a kind", () => {
       "git_commit",
       "dependency",
     ]);
-  });
-});
-
-describe("an item's own time", () => {
-  test("is given only for a pair whose writer stores it, and only when it is a real time", () => {
-    expect(contextDate("filesystem", "git_commit", BASE)).toBe("2026-12-20T00:00:00.000Z");
-    expect(contextDate("filesystem", "dependency", BASE)).toBeUndefined();
-    expect(contextDate("github", "git_commit", BASE)).toBeUndefined();
-    expect(contextDate("discord", "message", BASE)).toBeUndefined();
-    expect(contextDate("filesystem", "git_commit", 0)).toBeUndefined();
-    expect(contextDate("filesystem", "git_commit", undefined)).toBeUndefined();
-    expect(contextDate("filesystem", "git_commit", Number.NaN)).toBeUndefined();
   });
 });
 

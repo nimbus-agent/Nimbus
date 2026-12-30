@@ -68,28 +68,6 @@ export function questionItemKinds(question: string): string[] {
 }
 
 /**
- * The (service, type) pairs whose `modified_at` is the time of the thing itself, each verified in
- * its writer. A list of what is known, not of exceptions: many sync writers store the time of the
- * SYNC there, and a sync time shown to a model as an item's date is a false fact.
- *
- * - `filesystem` / `git_commit`: the committer time (`connectors/filesystem-v2-sync/history.ts`).
- */
-const OWN_TIME_PAIRS: ReadonlySet<string> = new Set(["filesystem\u0000git_commit"]);
-
-/** `modifiedAt` as an ISO instant, for an item whose stored time is its own; otherwise nothing. */
-export function contextDate(
-  service: string,
-  type: string,
-  modifiedAt: number | undefined,
-): string | undefined {
-  if (modifiedAt === undefined || !Number.isFinite(modifiedAt) || modifiedAt <= 0) return undefined;
-  if (!OWN_TIME_PAIRS.has(`${service}\u0000${type}`)) return undefined;
-  // A finite number can still be no date: a commit time is whatever its writer put there.
-  const date = new Date(modifiedAt);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
-/**
  * The name of the item's author as it goes into the context, or nothing. Never an email: a git
  * author name is whatever its writer typed, an address included, so a word holding an `@` is dropped.
  */
@@ -204,7 +182,6 @@ function kindItem(
 ): Omit<LocalContextItem, "rank"> {
   const preview = cleanContextText(localIndex.getBodyPreview(row.indexPrimaryKey) ?? "");
   const url = cleanContextText(row.url ?? "");
-  const date = contextDate(row.service, type, row.modifiedAt);
   const author = namePeople ? contextAuthor(localIndex, row.indexPrimaryKey) : undefined;
   return {
     sourceId: row.indexPrimaryKey,
@@ -215,7 +192,6 @@ function kindItem(
       ? {}
       : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
     ...(url === "" ? {} : { url }),
-    ...(date === undefined ? {} : { date }),
     ...(author === undefined ? {} : { author }),
   };
 }

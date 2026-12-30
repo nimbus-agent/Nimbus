@@ -14,8 +14,10 @@ import { upsertIndexedItem } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { insertPerson } from "../people/person-store.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
+import { gatewayZone } from "../util/zoned-time.ts";
 import { contextTruncationLine } from "./context-truncation-disclosure.ts";
 import { gatherKindContext, NO_KIND_CONTEXT } from "./run-ask/item-kinds.ts";
+import { contextTime } from "./run-ask/item-times.ts";
 import { buildLocalIndexedContextForTest } from "./run-ask.ts";
 
 ensureFullSqlite();
@@ -120,7 +122,7 @@ type Shown = {
   service: string;
   indexedType: string;
   title: string;
-  date?: string;
+  times?: Record<string, string>;
   author?: string;
 };
 
@@ -130,6 +132,9 @@ function shownIn(text: string): Shown[] {
   const close = text.lastIndexOf("]");
   return JSON.parse(text.slice(open, close + 1)) as Shown[];
 }
+
+/** The time of the commit `n` days after the first, as the context writes it. */
+const at = (n: number): string => contextTime(BASE + n * DAY, gatewayZone()) ?? "";
 
 const header = (text: string): string => text.slice(0, text.indexOf("\n"));
 
@@ -144,11 +149,11 @@ describe("a question that names commits", () => {
   test("gets the newest commits first, each with its own time", async () => {
     const out = await buildLocalIndexedContextForTest(seed(), COMMIT_QUESTION);
     const items = shownIn(out?.text ?? "");
-    expect(items.slice(0, 4).map((i) => [i.indexedType, i.title, i.date])).toEqual([
-      ["git_commit", "Speed up the importer", "2026-12-24T00:00:00.000Z"],
-      ["git_commit", "Update the readme", "2026-12-23T00:00:00.000Z"],
-      ["git_commit", "Rename the ledger module", "2026-12-22T00:00:00.000Z"],
-      ["git_commit", "Fix rounding in totals", "2026-12-21T00:00:00.000Z"],
+    expect(items.slice(0, 4).map((i) => [i.indexedType, i.title, i.times?.["committed"]])).toEqual([
+      ["git_commit", "Speed up the importer", at(4)],
+      ["git_commit", "Update the readme", at(3)],
+      ["git_commit", "Rename the ledger module", at(2)],
+      ["git_commit", "Fix rounding in totals", at(1)],
     ]);
     // Half the context is the commits; the keyword hits keep the other half.
     expect(items).toHaveLength(8);
@@ -277,7 +282,7 @@ describe("a question that names dependencies", () => {
       "typescript@7.0.2",
       "zod@4.1.0",
     ]);
-    expect(deps.some((i) => i.date !== undefined)).toBe(false);
+    expect(deps.some((i) => i.times !== undefined)).toBe(false);
     // All three are shown, so the header claims nothing about more.
     expect(header(out?.text ?? "")).toBe("Indexed Nimbus context:");
   });
@@ -392,7 +397,7 @@ describe("the budget", () => {
     const out = await buildLocalIndexedContextForTest(index, COMMIT_QUESTION);
     const first = shownIn(out?.text ?? "")[0];
     expect(first?.title).toBe("From the far future");
-    expect(first?.date).toBeUndefined();
+    expect(first?.times).toBeUndefined();
   });
 
   test("with several services the kind items are all shown, and the rest is shared as before", async () => {
@@ -445,17 +450,17 @@ describe("what the pass leaves alone", () => {
     const items = shownIn(out?.text ?? "");
     // The words find the one commit about the importer; the pass would have added three more.
     expect(items.map((i) => i.title)).toEqual(["Speed up the importer"]);
-    expect(items[0]?.date).toBeUndefined();
+    expect(items[0]?.times).toBeUndefined();
     expect(items[0]?.author).toBeUndefined();
   });
 
   test("a keyword hit that is a commit carries its time too; other items carry none", async () => {
     const out = await buildLocalIndexedContextForTest(seed({ issues: 2 }), "importer review");
     const items = shownIn(out?.text ?? "");
-    expect(items.find((i) => i.title === "Speed up the importer")?.date).toBe(
-      "2026-12-24T00:00:00.000Z",
-    );
-    expect(items.filter((i) => i.indexedType === "issue").some((i) => i.date !== undefined)).toBe(
+    expect(items.find((i) => i.title === "Speed up the importer")?.times).toEqual({
+      committed: at(4),
+    });
+    expect(items.filter((i) => i.indexedType === "issue").some((i) => i.times !== undefined)).toBe(
       false,
     );
   });

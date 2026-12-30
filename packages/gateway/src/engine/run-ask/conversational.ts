@@ -10,6 +10,7 @@ import {
   shouldUseLocalRouter,
 } from "../run-conversational-agent.ts";
 import { answeringLocally, isLocalOwnerTurn } from "./episodic.ts";
+import { eventAnswer } from "./event-list.ts";
 import { conversationalExplainRoute, type ExplainPartial } from "./explain.ts";
 import { buildScopedContext, type LocalIndexedContext } from "./local-context.ts";
 import type { RunAskParams } from "./param-types.ts";
@@ -99,6 +100,24 @@ export async function retrieveForTurn(
   }
   if (!shouldBuildLocalContext(p)) {
     return { localContext: undefined, countLine, sourceScopeLine: undefined, countDb };
+  }
+  const byTime =
+    countDb === undefined || atMs !== undefined
+      ? undefined
+      : eventAnswer(p.localIndex, scope?.rest ?? p.input, scope?.services, {
+          nowMs: Date.now(),
+          zone: gatewayZone(),
+        });
+  if (byTime !== undefined) {
+    // Its line holds the number inside the span; the count line is of the whole index.
+    const outcome = byTime.context === undefined ? "nothing" : "items";
+    const lines = [scope && sourceScopeLine(scope, outcome), byTime.line];
+    return {
+      localContext: byTime.context,
+      countLine: undefined,
+      sourceScopeLine: lines.filter((line) => line !== undefined).join("\n"),
+      countDb,
+    };
   }
   const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched, {
     namePeople: atMs === undefined && (await mayNamePeople(p)),
