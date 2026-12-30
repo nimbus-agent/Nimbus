@@ -1,96 +1,54 @@
 import type { SyncContext } from "../../../sync/types.ts";
 import {
   extractErrorMessage,
-  fetchMessageMetadataOrNullOn404,
   fetchProfile,
   GMAIL_SERVICE_ID,
   gmailFetchJson,
-  type HistoryListResponse,
   type HistoryRecord,
-  headerFrom,
-  parseHistoryList,
-  upsertGmailMessage,
 } from "./api.ts";
+import { isIndexed } from "./apply-messages.ts";
 
-async function gmailHistoryApplyAdded(
-  ctx: SyncContext,
-  accessToken: string,
-  added: NonNullable<HistoryRecord["messagesAdded"]>,
-  now: number,
-): Promise<number> {
-  let n = 0;
+/** What a page of history asks for: ids to delete, and ids whose message has to be looked at. */
+export type GmailHistoryChanges = {
+  readonly deleted: readonly string[];
+  readonly look: readonly string[];
+};
 
-  const batchResults = await Promise.all(
-    added.map(async (a) => {
-      const m = a.message;
-      if (m === undefined) {
-        return null;
-      }
-      const mid = m.id;
-      if (mid === undefined || mid === "") {
-        return null;
-      }
-      const hasSubject = m.payload !== undefined && headerFrom(m.payload, "Subject") !== null;
-      if (hasSubject) {
-        return { mid, full: m };
-      } else {
-        const full = await fetchMessageMetadataOrNullOn404(ctx, accessToken, mid);
-        return { mid, full };
-      }
-    }),
-  );
+type LabelChange = NonNullable<HistoryRecord["labelsAdded"]>[number];
 
-  for (const res of batchResults) {
-    if (res === null) continue;
-    const { mid, full } = res;
-    if (full === null) {
-      ctx.logger.warn(
-        { service: GMAIL_SERVICE_ID, messageId: mid, stage: "delta" },
-        "Gmail messages.get returned 404; skipping message",
-      );
-      continue;
-    }
-    upsertGmailMessage(ctx, full, now);
-    n += 1;
-  }
-  return n;
+const idOf = (entry: { message?: { id?: string } }): string[] => {
+  const id = entry.message?.id;
+  return typeof id === "string" && id !== "" ? [id] : [];
+};
+
+/** Out of spam or out of the bin: the message is not in the index and has to come back. */
+function isRescued(change: LabelChange): boolean {
+  const labels = change.labelIds ?? [];
+  return labels.includes("SPAM") || labels.includes("TRASH");
 }
 
-function gmailHistoryApplyDeleted(
+/**
+ * The changes of one page, each message once. The records are in the order of time, so a later one wins.
+ * A label change of a message that is not in the index (older than the first pass) is left alone.
+ */
+export function changesInHistory(
   ctx: SyncContext,
-  deleted: NonNullable<HistoryRecord["messagesDeleted"]>,
-): number {
-  let n = 0;
-  for (const d of deleted) {
-    const mid = d.message?.id;
-    if (typeof mid === "string" && mid !== "") {
-      ctx.deleteItem(GMAIL_SERVICE_ID, mid);
-      n += 1;
+  records: readonly HistoryRecord[],
+): GmailHistoryChanges {
+  const last = new Map<string, "deleted" | "look">();
+  for (const record of records) {
+    for (const id of (record.messagesAdded ?? []).flatMap(idOf)) last.set(id, "look");
+    const removed = record.labelsRemoved ?? [];
+    const relabelled = [...(record.labelsAdded ?? []), ...removed].flatMap(idOf);
+    const rescued = removed.filter(isRescued).flatMap(idOf);
+    for (const id of [...relabelled.filter((id) => isIndexed(ctx, id)), ...rescued]) {
+      last.set(id, "look");
     }
+    for (const id of (record.messagesDeleted ?? []).flatMap(idOf)) last.set(id, "deleted");
   }
-  return n;
-}
-
-export async function applyGmailHistoryRecords(
-  ctx: SyncContext,
-  accessToken: string,
-  now: number,
-  historyJson: unknown,
-): Promise<{
-  itemsUpserted: number;
-  itemsDeleted: number;
-  hist: HistoryListResponse;
-}> {
-  const hist = parseHistoryList(historyJson);
-  const records = hist.history ?? [];
-  let itemsUpserted = 0;
-  let itemsDeleted = 0;
-  for (const rec of records) {
-    const added = rec.messagesAdded ?? [];
-    itemsUpserted += await gmailHistoryApplyAdded(ctx, accessToken, added, now); // NOSONAR S9382: history records apply in order — a message added in one record and deleted in a later one must be upserted before it is deleted
-    itemsDeleted += gmailHistoryApplyDeleted(ctx, rec.messagesDeleted ?? []);
-  }
-  return { itemsUpserted, itemsDeleted, hist };
+  const which = (what: "deleted" | "look"): string[] =>
+    [...last].filter(([, change]) => change === what).map(([id]) => id);
+  return { deleted: which("deleted"), look: which("look") };
 }
 
 export async function fetchGmailHistoryOrReset(

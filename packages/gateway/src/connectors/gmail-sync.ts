@@ -1,187 +1,176 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import {
-  fetchMessageMetadataOrNullOn404,
   fetchProfile,
   GMAIL_SERVICE_ID,
   gmailFetchJson,
   listQueryForInitial,
+  parseHistoryList,
   parseMessagesList,
-  upsertGmailMessage,
 } from "./_lib/gmail/api.ts";
+import { applyMessages, type GmailApplied, removeMessages } from "./_lib/gmail/apply-messages.ts";
 import {
   decodeGmailSyncCursor,
   encodeGmailSyncCursor,
   GMAIL_CURSOR_PREFIX,
+  type GmailSyncCursor,
 } from "./_lib/gmail/cursor.ts";
 import {
-  applyGmailHistoryRecords,
+  changesInHistory,
   fetchGmailHistoryOrReset,
   resolveDeltaHistoryId,
 } from "./_lib/gmail/history.ts";
 
-const LIST_PAGE_SIZE = 50;
+/** Messages fetched in one run: a page of the list, or as many of a history page. */
+const MESSAGES_PER_RUN = 50;
+/** Ids only, nothing is fetched for them. */
+const CLEAN_PAGE_SIZE = 500;
+const INITIAL_DEPTH_DAYS = 30;
 
-export type { GmailSyncCursorV1 } from "./_lib/gmail/cursor.ts";
+export type { GmailSyncCursor } from "./_lib/gmail/cursor.ts";
 export { decodeGmailSyncCursor, encodeGmailSyncCursor };
 
 export type GmailSyncableOptions = {
   ensureGoogleMcpRunning: () => Promise<void>;
 };
 
-export function createGmailSyncable(options: GmailSyncableOptions): Syncable {
-  const ensure = options.ensureGoogleMcpRunning;
-  const initialSyncDepthDays = 30;
+type ListCursor = Extract<GmailSyncCursor, { phase: "list" }>;
+type CleanCursor = Extract<GmailSyncCursor, { phase: "clean" }>;
+type DeltaCursor = Extract<GmailSyncCursor, { phase: "delta" }>;
 
+type Run = { readonly ctx: SyncContext; readonly token: string; readonly now: number };
+type Step = GmailApplied & {
+  readonly next: GmailSyncCursor;
+  readonly hasMore: boolean;
+  readonly bytes: number;
+};
+
+async function messagesPage(
+  { ctx, token }: Run,
+  params: Readonly<Record<string, string>>,
+  pageToken: string | null,
+) {
+  const u = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
+  for (const [key, value] of Object.entries(params)) u.searchParams.set(key, value);
+  if (pageToken !== null && pageToken !== "") u.searchParams.set("pageToken", pageToken);
+  const { json, bytes } = await gmailFetchJson(ctx, token, u.toString());
+  const { messages = [], nextPageToken = "" } = parseMessagesList(json);
+  const entries = messages.flatMap(({ id, threadId }) =>
+    id === undefined || id === "" ? [] : [{ id, ...(threadId === undefined ? {} : { threadId }) }],
+  );
+  return { entries, bytes, nextPageToken: nextPageToken === "" ? null : nextPageToken };
+}
+
+async function firstCursor({ ctx, token }: Run): Promise<ListCursor> {
+  const { historyId } = await fetchProfile(ctx, token);
+  if (typeof historyId !== "string" || historyId === "") {
+    throw new Error("Gmail sync failed: profile missing historyId");
+  }
+  const q = listQueryForInitial(INITIAL_DEPTH_DAYS);
+  return { v: 2, phase: "list", q, pageToken: null, startHistoryId: historyId };
+}
+
+/** One page of the mail of the last 30 days. Gmail leaves spam and the bin out of it. */
+async function listStep(run: Run, cursor: ListCursor): Promise<Step> {
+  const { q, startHistoryId } = cursor;
+  const params = { maxResults: String(MESSAGES_PER_RUN), q };
+  const page = await messagesPage(run, params, cursor.pageToken);
+  const applied = await applyMessages(run.ctx, run.token, run.now, page.entries, "list");
+  const next: GmailSyncCursor =
+    page.nextPageToken === null
+      ? { v: 2, phase: "clean", label: "SPAM", pageToken: null, startHistoryId }
+      : { ...cursor, pageToken: page.nextPageToken };
+  return { ...applied, next, hasMore: true, bytes: page.bytes };
+}
+
+/** One page of the ids in spam, then in the bin, whatever their age: rows we have for them go. */
+async function cleanStep(run: Run, cursor: CleanCursor): Promise<Step> {
+  const { label, startHistoryId } = cursor;
+  const params = {
+    maxResults: String(CLEAN_PAGE_SIZE),
+    labelIds: label,
+    includeSpamTrash: "true",
+  };
+  const page = await messagesPage(run, params, cursor.pageToken);
+  const ids = page.entries.map((entry) => entry.id);
+  const applied = { itemsUpserted: 0, itemsDeleted: removeMessages(run.ctx, ids) };
+  const step = { ...applied, bytes: page.bytes };
+  if (page.nextPageToken !== null) {
+    return { ...step, next: { ...cursor, pageToken: page.nextPageToken }, hasMore: true };
+  }
+  if (label === "SPAM") {
+    return { ...step, next: { ...cursor, label: "TRASH", pageToken: null }, hasMore: true };
+  }
+  const next: DeltaCursor = { v: 2, phase: "delta", startHistoryId, pageToken: null };
+  return { ...step, next, hasMore: false };
+}
+
+/** Looks at the first of `ids` and leaves the others for the next run. */
+async function lookAt(run: Run, ids: readonly string[], after: DeltaCursor): Promise<Step> {
+  const batch = ids.slice(0, MESSAGES_PER_RUN).map((id) => ({ id }));
+  const applied = await applyMessages(run.ctx, run.token, run.now, batch, "delta");
+  const pending = ids.slice(MESSAGES_PER_RUN);
+  const { v, phase, startHistoryId, pageToken } = after;
+  const next: DeltaCursor = {
+    v,
+    phase,
+    startHistoryId,
+    pageToken,
+    ...(pending.length === 0 ? {} : { pending }),
+  };
+  return { ...applied, next, hasMore: pending.length > 0 || pageToken !== null, bytes: 0 };
+}
+
+async function deltaStep(run: Run, cursor: DeltaCursor): Promise<Step> {
+  if (cursor.pending !== undefined) return await lookAt(run, cursor.pending, cursor);
+  const { ctx, token } = run;
+  const fetched = await fetchGmailHistoryOrReset(ctx, token, cursor);
+  if (fetched.kind === "reset") return await listStep(run, await firstCursor(run));
+  const history = parseHistoryList(fetched.json);
+  const changes = changesInHistory(ctx, history.history ?? []);
+  const nextPage = history.nextPageToken ?? "";
+  const after: DeltaCursor =
+    nextPage === ""
+      ? {
+          v: 2,
+          phase: "delta",
+          startHistoryId: await resolveDeltaHistoryId(ctx, token, history.historyId),
+          pageToken: null,
+        }
+      : { v: 2, phase: "delta", startHistoryId: cursor.startHistoryId, pageToken: nextPage };
+  const step = await lookAt(run, changes.look, after);
+  const deleted = removeMessages(ctx, changes.deleted);
+  return { ...step, itemsDeleted: step.itemsDeleted + deleted, bytes: fetched.bytes };
+}
+
+async function runStep(run: Run, raw: string | null): Promise<Step> {
+  // Null, or a cursor from before this format: the first pass.
+  if (raw?.startsWith(GMAIL_CURSOR_PREFIX) !== true) {
+    return await listStep(run, await firstCursor(run));
+  }
+  const cursor = decodeGmailSyncCursor(raw);
+  if (cursor === undefined) throw new Error("Gmail sync: corrupt cursor");
+  if (cursor.phase === "list") return await listStep(run, cursor);
+  return cursor.phase === "clean" ? await cleanStep(run, cursor) : await deltaStep(run, cursor);
+}
+
+export function createGmailSyncable(options: GmailSyncableOptions): Syncable {
   return {
     serviceId: GMAIL_SERVICE_ID,
     defaultIntervalMs: 5 * 60 * 1000,
-    initialSyncDepthDays,
+    initialSyncDepthDays: INITIAL_DEPTH_DAYS,
 
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
-      await ensure();
+      await options.ensureGoogleMcpRunning();
       const startedAt = Date.now();
-      const accessToken = await ctx.accessToken();
-      const now = Date.now();
-      let itemsUpserted = 0;
-      let itemsDeleted = 0;
-      let bytesTransferred = 0;
-
-      const finishListPage = async (
-        q: string,
-        pageToken: string | undefined,
-      ): Promise<SyncResult> => {
-        const u = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
-        u.searchParams.set("maxResults", String(LIST_PAGE_SIZE));
-        u.searchParams.set("q", q);
-        if (pageToken !== undefined && pageToken !== "") {
-          u.searchParams.set("pageToken", pageToken);
-        }
-        const { json, bytes } = await gmailFetchJson(ctx, accessToken, u.toString());
-        bytesTransferred += bytes;
-        const data = parseMessagesList(json);
-        const entries = data.messages ?? [];
-        const batchResults = await Promise.all(
-          entries.map(async (e) => {
-            const mid = e.id;
-            if (mid === undefined || mid === "") {
-              return null;
-            }
-            const meta = await fetchMessageMetadataOrNullOn404(ctx, accessToken, mid);
-            return { e, mid, meta };
-          }),
-        );
-
-        for (const res of batchResults) {
-          if (res === null) continue;
-          const { e, mid, meta } = res;
-          if (meta === null) {
-            ctx.logger.warn(
-              { service: GMAIL_SERVICE_ID, messageId: mid, stage: "list" },
-              "Gmail messages.get returned 404; skipping message",
-            );
-            continue;
-          }
-          meta.id = meta.id ?? mid;
-          if (
-            (meta.threadId === undefined || meta.threadId === "") &&
-            typeof e.threadId === "string" &&
-            e.threadId !== ""
-          ) {
-            meta.threadId = e.threadId;
-          }
-          upsertGmailMessage(ctx, meta, now);
-          itemsUpserted += 1;
-        }
-        const next = data.nextPageToken;
-        if (next !== undefined && next !== "") {
-          return {
-            cursor: encodeGmailSyncCursor({ v: 1, phase: "list", q, pageToken: next }),
-            itemsUpserted,
-            itemsDeleted,
-            hasMore: true,
-            durationMs: Date.now() - startedAt,
-            bytesTransferred,
-          };
-        }
-        const profile = await fetchProfile(ctx, accessToken);
-        const hid = profile.historyId;
-        if (typeof hid !== "string" || hid === "") {
-          throw new Error("Gmail sync failed: profile missing historyId");
-        }
-        return {
-          cursor: encodeGmailSyncCursor({
-            v: 1,
-            phase: "delta",
-            startHistoryId: hid,
-            pageToken: null,
-          }),
-          itemsUpserted,
-          itemsDeleted,
-          hasMore: false,
-          durationMs: Date.now() - startedAt,
-          bytesTransferred,
-        };
-      };
-
-      if (cursor === null || cursor === "") {
-        const q = listQueryForInitial(initialSyncDepthDays);
-        return await finishListPage(q, undefined);
-      }
-
-      if (!cursor.startsWith(GMAIL_CURSOR_PREFIX)) {
-        const q = listQueryForInitial(initialSyncDepthDays);
-        return await finishListPage(q, undefined);
-      }
-
-      const decoded = decodeGmailSyncCursor(cursor);
-      if (decoded === undefined) {
-        throw new Error("Gmail sync: corrupt cursor");
-      }
-
-      if (decoded.phase === "list") {
-        return await finishListPage(decoded.q, decoded.pageToken ?? undefined);
-      }
-
-      const fetched = await fetchGmailHistoryOrReset(ctx, accessToken, decoded);
-      if (fetched.kind === "reset") {
-        const q = listQueryForInitial(initialSyncDepthDays);
-        return await finishListPage(q, undefined);
-      }
-      bytesTransferred += fetched.bytes;
-
-      const applied = await applyGmailHistoryRecords(ctx, accessToken, now, fetched.json);
-      itemsUpserted += applied.itemsUpserted;
-      itemsDeleted += applied.itemsDeleted;
-
-      const nextPage = applied.hist.nextPageToken;
-      if (nextPage !== undefined && nextPage !== "") {
-        return {
-          cursor: encodeGmailSyncCursor({
-            v: 1,
-            phase: "delta",
-            startHistoryId: decoded.startHistoryId,
-            pageToken: nextPage,
-          }),
-          itemsUpserted,
-          itemsDeleted,
-          hasMore: true,
-          durationMs: Date.now() - startedAt,
-          bytesTransferred,
-        };
-      }
-      const finalHid = await resolveDeltaHistoryId(ctx, accessToken, applied.hist.historyId);
+      const token = await ctx.accessToken();
+      const step = await runStep({ ctx, token, now: Date.now() }, cursor);
       return {
-        cursor: encodeGmailSyncCursor({
-          v: 1,
-          phase: "delta",
-          startHistoryId: finalHid,
-          pageToken: null,
-        }),
-        itemsUpserted,
-        itemsDeleted,
-        hasMore: false,
+        cursor: encodeGmailSyncCursor(step.next),
+        itemsUpserted: step.itemsUpserted,
+        itemsDeleted: step.itemsDeleted,
+        hasMore: step.hasMore,
         durationMs: Date.now() - startedAt,
-        bytesTransferred,
+        bytesTransferred: step.bytes,
       };
     },
   };

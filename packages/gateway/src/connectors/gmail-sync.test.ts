@@ -10,35 +10,35 @@ import {
   createGmailSyncable,
   decodeGmailSyncCursor,
   encodeGmailSyncCursor,
-  type GmailSyncCursorV1,
+  type GmailSyncCursor,
 } from "./gmail-sync.ts";
 import { capturingLogger, type FetchInput } from "./testing/gmail-sync.test-helpers.ts";
 
 describe("Gmail sync cursor codec", () => {
-  test("round-trip v1 cursors", () => {
-    const samples: GmailSyncCursorV1[] = [
-      { v: 1, phase: "list", q: "newer_than:30d", pageToken: "pt2" },
-      { v: 1, phase: "list", q: "newer_than:30d", pageToken: null },
-      { v: 1, phase: "delta", startHistoryId: "100", pageToken: "hp1" },
-      { v: 1, phase: "delta", startHistoryId: "100", pageToken: null },
+  test("round-trip", () => {
+    const samples: GmailSyncCursor[] = [
+      { v: 2, phase: "list", q: "newer_than:30d", startHistoryId: "9", pageToken: "pt2" },
+      { v: 2, phase: "list", q: "newer_than:30d", startHistoryId: "9", pageToken: null },
+      { v: 2, phase: "delta", startHistoryId: "100", pageToken: "hp1" },
+      { v: 2, phase: "delta", startHistoryId: "100", pageToken: null },
     ];
     expectPrefixedCursorCodecRoundTrip(
       samples,
       encodeGmailSyncCursor,
       decodeGmailSyncCursor,
-      "nimbus-gml1:",
+      "nimbus-gml2:",
     );
   });
 
   test("rejects invalid prefixed payload", () => {
-    expect(decodeGmailSyncCursor("nimbus-gml1:not-base64!!!")).toBeUndefined();
+    expect(decodeGmailSyncCursor("nimbus-gml2:not-base64!!!")).toBeUndefined();
   });
 });
 
 describe("createGmailSyncable", () => {
   registerGlobalFetchRestore(afterEach);
 
-  test("null cursor: messages.list page + profile historyId → delta cursor", async () => {
+  test("null cursor: messages.list page, then the clean phase, with the profile historyId", async () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("google", "gmail");
     const syncable = createGmailSyncable({ ensureGoogleMcpRunning: async () => {} });
 
@@ -82,11 +82,11 @@ describe("createGmailSyncable", () => {
     }) as typeof fetch;
 
     const result = await syncable.sync(ctx, null);
-    expect(result.hasMore).toBe(false);
+    expect(result.hasMore).toBe(true);
     expect(result.itemsUpserted).toBe(1);
     const dec = decodeGmailSyncCursor(result.cursor ?? "");
-    expect(dec?.phase).toBe("delta");
-    if (dec?.phase === "delta") {
+    expect(dec).toMatchObject({ phase: "clean", label: "SPAM" });
+    if (dec?.phase === "clean") {
       expect(dec.startHistoryId).toBe("999");
     }
 
@@ -108,7 +108,7 @@ describe("createGmailSyncable", () => {
     const ctx = { ...setup.ctx, logger };
     const syncable = createGmailSyncable({ ensureGoogleMcpRunning: async () => {} });
     const cursor = encodeGmailSyncCursor({
-      v: 1,
+      v: 2,
       phase: "delta",
       startHistoryId: "100",
       pageToken: null,
@@ -177,7 +177,7 @@ describe("createGmailSyncable", () => {
 
   // ── New tests for uncovered branches ────────────────────────────────────────
 
-  test("null cursor: empty messages list returns delta cursor with 0 upserts", async () => {
+  test("null cursor: empty messages list goes on to the clean phase with 0 upserts", async () => {
     // Covers L64 fallback: data.messages is undefined → entries = []
     const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
     const syncable = createGmailSyncable({ ensureGoogleMcpRunning: async () => {} });
@@ -202,9 +202,9 @@ describe("createGmailSyncable", () => {
 
     const result = await syncable.sync(ctx, null);
     expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
+    expect(result.hasMore).toBe(true);
     const dec = decodeGmailSyncCursor(result.cursor ?? "");
-    expect(dec?.phase).toBe("delta");
+    expect(dec).toMatchObject({ phase: "clean", label: "SPAM" });
   });
 
   test("non-prefix cursor → reset to initial list sync", async () => {
@@ -233,9 +233,9 @@ describe("createGmailSyncable", () => {
 
     const result = await syncable.sync(ctx, "some-other-prefix:xyz");
     expect(listCalled).toBe(true);
-    expect(result.hasMore).toBe(false);
+    expect(result.hasMore).toBe(true);
     const dec = decodeGmailSyncCursor(result.cursor ?? "");
-    expect(dec?.phase).toBe("delta");
+    expect(dec).toMatchObject({ phase: "clean", label: "SPAM" });
   });
 
   test("corrupt cursor (valid prefix, invalid payload) → throws", async () => {
@@ -244,7 +244,7 @@ describe("createGmailSyncable", () => {
     const syncable = createGmailSyncable({ ensureGoogleMcpRunning: async () => {} });
 
     // Build a string with the right prefix but garbage base64 body
-    const badCursor = "nimbus-gml1:!!!notbase64!!!";
+    const badCursor = "nimbus-gml2:!!!notbase64!!!";
 
     globalThis.fetch = (async (_input: FetchInput) => {
       return new Response("should not be called", { status: 500 });
@@ -260,7 +260,7 @@ describe("createGmailSyncable", () => {
     let listCalled = false;
 
     const cursor = encodeGmailSyncCursor({
-      v: 1,
+      v: 2,
       phase: "delta",
       startHistoryId: "200",
       pageToken: null,
@@ -293,10 +293,10 @@ describe("createGmailSyncable", () => {
 
     const result = await syncable.sync(ctx, cursor);
     expect(listCalled).toBe(true);
-    expect(result.hasMore).toBe(false);
+    expect(result.hasMore).toBe(true);
     const dec = decodeGmailSyncCursor(result.cursor ?? "");
-    expect(dec?.phase).toBe("delta");
-    if (dec?.phase === "delta") {
+    expect(dec).toMatchObject({ phase: "clean", label: "SPAM" });
+    if (dec?.phase === "clean") {
       expect(dec.startHistoryId).toBe("505");
     }
   });
@@ -307,7 +307,7 @@ describe("createGmailSyncable", () => {
     const syncable = createGmailSyncable({ ensureGoogleMcpRunning: async () => {} });
 
     const cursor = encodeGmailSyncCursor({
-      v: 1,
+      v: 2,
       phase: "delta",
       startHistoryId: "300",
       pageToken: null,

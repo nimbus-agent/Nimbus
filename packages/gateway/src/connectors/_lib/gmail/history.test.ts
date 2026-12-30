@@ -1,268 +1,54 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { Logger } from "pino";
+import type { SyncContext } from "../../../sync/types.ts";
 import {
   createOAuthConnectorTestSetup,
   registerGlobalFetchRestore,
   requestUrlString,
 } from "../../../testing/bun-test-support.ts";
-import {
-  applyGmailHistoryRecords,
-  fetchGmailHistoryOrReset,
-  resolveDeltaHistoryId,
-} from "./history.ts";
+import { changesInHistory, fetchGmailHistoryOrReset, resolveDeltaHistoryId } from "./history.ts";
 
 type FetchInput = string | URL | Request;
 
-interface CapturedLog {
-  obj: unknown;
-  msg: string | undefined;
-}
-
-function capturingLogger(base: Logger): { logger: Logger; warns: CapturedLog[] } {
-  const warns: CapturedLog[] = [];
-  const logger = {
-    ...base,
-    warn: (o: unknown, msg?: string) => {
-      warns.push({ obj: o, msg });
-    },
-  } as unknown as Logger;
-  return { logger, warns };
-}
-
-describe("applyGmailHistoryRecords", () => {
-  registerGlobalFetchRestore(afterEach);
-
-  // L79: hist.history is undefined → empty records loop, returns zero counts
-  test("no history property → returns zeros and empty hist", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    const histJson: unknown = { historyId: "500" };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.itemsDeleted).toBe(0);
-    expect(result.hist.historyId).toBe("500");
+describe("changesInHistory", () => {
+  const held = (...ids: string[]) =>
+    ({
+      itemExists: (key: string) => ids.some((id) => key === `gmail:${id}`),
+    }) as unknown as SyncContext;
+  const m = (id: string, labelIds?: string[]) => ({
+    message: { id },
+    ...(labelIds === undefined ? {} : { labelIds }),
   });
 
-  // L83: messagesAdded undefined → treated as []
-  test("history record with no messagesAdded/messagesDeleted → zeros", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    const histJson: unknown = {
-      history: [{ id: "1" }],
-      historyId: "501",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.itemsDeleted).toBe(0);
+  test("no record, and records without a usable id, ask for nothing", () => {
+    expect(changesInHistory(held(), [])).toEqual({ deleted: [], look: [] });
+    const empty = [{}, { message: {} }, { message: { id: "" } }];
+    const records = [
+      { id: "1" },
+      { messagesAdded: empty, messagesDeleted: empty, labelsAdded: empty, labelsRemoved: empty },
+    ];
+    expect(changesInHistory(held(""), records)).toEqual({ deleted: [], look: [] });
   });
 
-  // L26: message entry where message is undefined → skipped (continue branch)
-  test("messagesAdded entry with undefined message → skipped", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesAdded: [
-            {}, // no message property → message === undefined
-          ],
-        },
-      ],
-      historyId: "502",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(0);
+  test("a message is named once, whatever number of records name it, and the last one decides", () => {
+    const records = [
+      { messagesAdded: [m("a"), m("b"), m("c")] },
+      { labelsAdded: [m("a", ["STARRED"])], messagesDeleted: [m("b")] },
+      { labelsRemoved: [m("a", ["UNREAD"])], messagesDeleted: [m("d")] },
+      { messagesAdded: [m("d")] },
+    ];
+    expect(changesInHistory(held("a"), records)).toEqual({ deleted: ["b"], look: ["a", "c", "d"] });
   });
 
-  // L30: message.id is undefined → skipped
-  test("messagesAdded entry with message but no id → skipped", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesAdded: [
-            { message: { threadId: "t1" } }, // id missing
-          ],
-        },
-      ],
-      historyId: "503",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(0);
-  });
-
-  // L30: message.id is "" → skipped
-  test("messagesAdded entry with empty string id → skipped", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesAdded: [{ message: { id: "", threadId: "t1" } }],
-        },
-      ],
-      historyId: "504",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(0);
-  });
-
-  // L33/L35: message has payload with Subject → hasSubject=true → use m directly (no fetch)
-  test("messagesAdded entry with payload+Subject → upserted without fetch", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    let fetchCalled = false;
-    globalThis.fetch = (async () => {
-      fetchCalled = true;
-      return new Response("should not be called", { status: 500 });
-    }) as unknown as typeof fetch;
-
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesAdded: [
-            {
-              message: {
-                id: "msg1",
-                threadId: "th1",
-                snippet: "hello",
-                internalDate: "1700000000000",
-                labelIds: ["INBOX"],
-                payload: {
-                  headers: [
-                    { name: "Subject", value: "Test Subject" },
-                    { name: "From", value: "sender@example.com" },
-                  ],
-                },
-              },
-            },
-          ],
-        },
-      ],
-      historyId: "505",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(1);
-    expect(fetchCalled).toBe(false);
-  });
-
-  // L35 false branch: message has no payload → hasSubject=false → fetch is called
-  // Also covers L33's false path for hasSubject
-  test("messagesAdded entry without payload → fetches metadata", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-
-    globalThis.fetch = (async (input: FetchInput) => {
-      const url = requestUrlString(input);
-      if (url.includes("/gmail/v1/users/me/messages/msg2")) {
-        return new Response(
-          JSON.stringify({
-            id: "msg2",
-            threadId: "th2",
-            snippet: "fetched snippet",
-            internalDate: "1700000000000",
-            labelIds: ["INBOX"],
-            payload: {
-              headers: [
-                { name: "Subject", value: "Fetched Subject" },
-                { name: "From", value: "other@example.com" },
-              ],
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      return new Response("unexpected", { status: 500 });
-    }) as unknown as typeof fetch;
-
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesAdded: [
-            {
-              message: {
-                id: "msg2",
-                threadId: "th2",
-                // no payload → hasSubject = false → fetch path
-              },
-            },
-          ],
-        },
-      ],
-      historyId: "506",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(1);
-  });
-
-  // L35 false branch + 404 fetch → warn + continue
-  test("messagesAdded fetch returns 404 → warns and skips", async () => {
-    const setup = await createOAuthConnectorTestSetup("google", "gmail");
-    const { logger, warns } = capturingLogger(setup.ctx.logger);
-    const ctx = { ...setup.ctx, logger };
-
-    globalThis.fetch = (async (input: FetchInput) => {
-      const url = requestUrlString(input);
-      if (url.includes("/gmail/v1/users/me/messages/gone1")) {
-        return new Response(JSON.stringify({ error: { code: 404, message: "Not Found" } }), {
-          status: 404,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      return new Response("unexpected", { status: 500 });
-    }) as unknown as typeof fetch;
-
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesAdded: [{ message: { id: "gone1", threadId: "th1" } }],
-        },
-      ],
-      historyId: "507",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsUpserted).toBe(0);
-    const w = warns.find((entry) => {
-      const o = entry.obj as Record<string, unknown> | null;
-      return o !== null && o["messageId"] === "gone1" && o["stage"] === "delta";
+  test("a label change counts for what we have, and for what leaves spam or the bin", () => {
+    const records = [
+      { labelsAdded: [m("ours", ["TRASH"]), m("old", ["TRASH"]), m("old2", ["STARRED"])] },
+      { labelsRemoved: [m("ours2", ["UNREAD"]), m("old3", ["UNREAD"])] },
+      { labelsRemoved: [m("back", ["TRASH"]), m("back2", ["SPAM"])] },
+    ];
+    expect(changesInHistory(held("ours", "ours2"), records)).toEqual({
+      deleted: [],
+      look: ["ours", "ours2", "back", "back2"],
     });
-    expect(w).toBeDefined();
-  });
-
-  // L60: deleted entry where message.id is undefined → not counted (false branch of typeof check)
-  test("messagesDeleted entry with no message id → not counted", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesDeleted: [
-            {}, // no message at all → mid is undefined
-            { message: {} }, // message exists but no id
-            { message: { id: "" } }, // empty string id
-          ],
-        },
-      ],
-      historyId: "508",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsDeleted).toBe(0);
-  });
-
-  // L60 true branch: deleted entry with valid message.id → counted
-  test("messagesDeleted entry with valid id → counted", async () => {
-    const { ctx } = await createOAuthConnectorTestSetup("google", "gmail");
-    const histJson: unknown = {
-      history: [
-        {
-          id: "1",
-          messagesDeleted: [{ message: { id: "del1" } }],
-        },
-      ],
-      historyId: "509",
-    };
-    const result = await applyGmailHistoryRecords(ctx, "tok", Date.now(), histJson);
-    expect(result.itemsDeleted).toBe(1);
   });
 });
 

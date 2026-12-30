@@ -4,7 +4,7 @@ import {
   decodeGmailSyncCursor,
   encodeGmailSyncCursor,
   GMAIL_CURSOR_PREFIX,
-  type GmailSyncCursorV1,
+  type GmailSyncCursor,
 } from "./cursor.ts";
 
 // Helper: encode an arbitrary object (not necessarily a valid cursor) with the
@@ -18,9 +18,10 @@ function encodeRaw(payload: unknown): string {
 
 describe("encodeGmailSyncCursor / decodeGmailSyncCursor — round-trips", () => {
   test("list phase with string pageToken", () => {
-    const cursor: GmailSyncCursorV1 = {
-      v: 1,
+    const cursor: GmailSyncCursor = {
+      v: 2,
       phase: "list",
+      startHistoryId: "1",
       q: "newer_than:30d",
       pageToken: "tok1",
     };
@@ -30,9 +31,10 @@ describe("encodeGmailSyncCursor / decodeGmailSyncCursor — round-trips", () => 
   });
 
   test("list phase with null pageToken", () => {
-    const cursor: GmailSyncCursorV1 = {
-      v: 1,
+    const cursor: GmailSyncCursor = {
+      v: 2,
       phase: "list",
+      startHistoryId: "1",
       q: "newer_than:30d",
       pageToken: null,
     };
@@ -40,8 +42,8 @@ describe("encodeGmailSyncCursor / decodeGmailSyncCursor — round-trips", () => 
   });
 
   test("delta phase with string pageToken", () => {
-    const cursor: GmailSyncCursorV1 = {
-      v: 1,
+    const cursor: GmailSyncCursor = {
+      v: 2,
       phase: "delta",
       startHistoryId: "42000",
       pageToken: "hp2",
@@ -52,13 +54,34 @@ describe("encodeGmailSyncCursor / decodeGmailSyncCursor — round-trips", () => 
   });
 
   test("delta phase with null pageToken", () => {
-    const cursor: GmailSyncCursorV1 = {
-      v: 1,
+    const cursor: GmailSyncCursor = {
+      v: 2,
       phase: "delta",
       startHistoryId: "42000",
       pageToken: null,
     };
     expect(decodeGmailSyncCursor(encodeGmailSyncCursor(cursor))).toEqual(cursor);
+  });
+});
+
+describe("the clean phase and the pending messages", () => {
+  const base = { v: 2, startHistoryId: "7", pageToken: null } as const;
+  test("round-trip", () => {
+    const cursors: GmailSyncCursor[] = [
+      { ...base, phase: "clean", label: "SPAM" },
+      { ...base, phase: "clean", label: "TRASH", pageToken: "p2" },
+      { ...base, phase: "delta", pending: ["a", "b"] },
+    ];
+    for (const c of cursors) expect(decodeGmailSyncCursor(encodeGmailSyncCursor(c))).toEqual(c);
+  });
+
+  test("another label is refused; pending keeps only ids", () => {
+    const raw = { ...base, phase: "clean", label: "INBOX" };
+    expect(decodeGmailSyncCursor(encodeRaw(raw))).toBeUndefined();
+    const pending = (value: unknown) =>
+      decodeGmailSyncCursor(encodeRaw({ ...base, phase: "delta", pending: value }));
+    expect(pending(["a", 5, "", "b"])).toEqual({ ...base, phase: "delta", pending: ["a", "b"] });
+    for (const none of ["a", [], [5]]) expect(pending(none)).toEqual({ ...base, phase: "delta" });
   });
 });
 
@@ -89,24 +112,34 @@ describe("decodeGmailSyncCursor — top-level guards", () => {
   });
 
   // L48: r["v"] !== 1
-  test("v = 2 → undefined (wrong version)", () => {
+  test("v = 1 → undefined (wrong version)", () => {
     expect(
-      decodeGmailSyncCursor(encodeRaw({ v: 2, phase: "list", q: "q", pageToken: null })),
+      decodeGmailSyncCursor(
+        encodeRaw({ v: 1, phase: "list", startHistoryId: "1", q: "q", pageToken: null }),
+      ),
     ).toBeUndefined();
   });
 
   test("v missing → undefined", () => {
     expect(
-      decodeGmailSyncCursor(encodeRaw({ phase: "list", q: "q", pageToken: null })),
+      decodeGmailSyncCursor(
+        encodeRaw({ phase: "list", startHistoryId: "1", q: "q", pageToken: null }),
+      ),
     ).toBeUndefined();
   });
 
-  test("v = 1 but unknown phase → undefined", () => {
-    expect(decodeGmailSyncCursor(encodeRaw({ v: 1, phase: "unknown", q: "q" }))).toBeUndefined();
+  test("v = 2 but unknown phase → undefined", () => {
+    expect(
+      decodeGmailSyncCursor(
+        encodeRaw({ v: 2, phase: "unknown", startHistoryId: "1", q: "q", pageToken: null }),
+      ),
+    ).toBeUndefined();
   });
 
-  test("v = 1 but phase missing → undefined", () => {
-    expect(decodeGmailSyncCursor(encodeRaw({ v: 1, q: "q" }))).toBeUndefined();
+  test("v = 2 but phase missing → undefined", () => {
+    expect(
+      decodeGmailSyncCursor(encodeRaw({ v: 2, q: "q", startHistoryId: "1", pageToken: null })),
+    ).toBeUndefined();
   });
 });
 
@@ -116,13 +149,17 @@ describe("decodeGmailSyncCursor — list phase structural guards", () => {
   // L16: typeof q !== "string"
   test("q is missing → undefined", () => {
     expect(
-      decodeGmailSyncCursor(encodeRaw({ v: 1, phase: "list", pageToken: null })),
+      decodeGmailSyncCursor(
+        encodeRaw({ v: 2, phase: "list", startHistoryId: "1", pageToken: null }),
+      ),
     ).toBeUndefined();
   });
 
   test("q is a number → undefined", () => {
     expect(
-      decodeGmailSyncCursor(encodeRaw({ v: 1, phase: "list", q: 42, pageToken: null })),
+      decodeGmailSyncCursor(
+        encodeRaw({ v: 2, phase: "list", startHistoryId: "1", q: 42, pageToken: null }),
+      ),
     ).toBeUndefined();
   });
 
@@ -130,21 +167,35 @@ describe("decodeGmailSyncCursor — list phase structural guards", () => {
   test("pageToken is a number (non-null, non-string) → undefined", () => {
     expect(
       decodeGmailSyncCursor(
-        encodeRaw({ v: 1, phase: "list", q: "newer_than:30d", pageToken: 999 }),
+        encodeRaw({
+          v: 2,
+          phase: "list",
+          startHistoryId: "1",
+          q: "newer_than:30d",
+          pageToken: 999,
+        }),
       ),
     ).toBeUndefined();
   });
 
   test("pageToken is an object → undefined", () => {
     expect(
-      decodeGmailSyncCursor(encodeRaw({ v: 1, phase: "list", q: "newer_than:30d", pageToken: {} })),
+      decodeGmailSyncCursor(
+        encodeRaw({ v: 2, phase: "list", startHistoryId: "1", q: "newer_than:30d", pageToken: {} }),
+      ),
     ).toBeUndefined();
   });
 
   test("pageToken is false → undefined", () => {
     expect(
       decodeGmailSyncCursor(
-        encodeRaw({ v: 1, phase: "list", q: "newer_than:30d", pageToken: false }),
+        encodeRaw({
+          v: 2,
+          phase: "list",
+          startHistoryId: "1",
+          q: "newer_than:30d",
+          pageToken: false,
+        }),
       ),
     ).toBeUndefined();
   });
@@ -156,14 +207,14 @@ describe("decodeGmailSyncCursor — delta phase structural guards", () => {
   // L28: typeof startHistoryId !== "string"
   test("startHistoryId missing → undefined", () => {
     expect(
-      decodeGmailSyncCursor(encodeRaw({ v: 1, phase: "delta", pageToken: null })),
+      decodeGmailSyncCursor(encodeRaw({ v: 2, phase: "delta", pageToken: null })),
     ).toBeUndefined();
   });
 
   test("startHistoryId is a number → undefined", () => {
     expect(
       decodeGmailSyncCursor(
-        encodeRaw({ v: 1, phase: "delta", startHistoryId: 100, pageToken: null }),
+        encodeRaw({ v: 2, phase: "delta", startHistoryId: 100, pageToken: null }),
       ),
     ).toBeUndefined();
   });
@@ -172,7 +223,7 @@ describe("decodeGmailSyncCursor — delta phase structural guards", () => {
   test("startHistoryId is empty string → undefined", () => {
     expect(
       decodeGmailSyncCursor(
-        encodeRaw({ v: 1, phase: "delta", startHistoryId: "", pageToken: null }),
+        encodeRaw({ v: 2, phase: "delta", startHistoryId: "", pageToken: null }),
       ),
     ).toBeUndefined();
   });
@@ -181,7 +232,7 @@ describe("decodeGmailSyncCursor — delta phase structural guards", () => {
   test("delta pageToken is a number (non-null, non-string) → undefined", () => {
     expect(
       decodeGmailSyncCursor(
-        encodeRaw({ v: 1, phase: "delta", startHistoryId: "100", pageToken: 0 }),
+        encodeRaw({ v: 2, phase: "delta", startHistoryId: "100", pageToken: 0 }),
       ),
     ).toBeUndefined();
   });
@@ -189,7 +240,7 @@ describe("decodeGmailSyncCursor — delta phase structural guards", () => {
   test("delta pageToken is true → undefined", () => {
     expect(
       decodeGmailSyncCursor(
-        encodeRaw({ v: 1, phase: "delta", startHistoryId: "100", pageToken: true }),
+        encodeRaw({ v: 2, phase: "delta", startHistoryId: "100", pageToken: true }),
       ),
     ).toBeUndefined();
   });
@@ -197,7 +248,7 @@ describe("decodeGmailSyncCursor — delta phase structural guards", () => {
   test("delta pageToken is an array → undefined", () => {
     expect(
       decodeGmailSyncCursor(
-        encodeRaw({ v: 1, phase: "delta", startHistoryId: "100", pageToken: [] }),
+        encodeRaw({ v: 2, phase: "delta", startHistoryId: "100", pageToken: [] }),
       ),
     ).toBeUndefined();
   });
@@ -207,13 +258,14 @@ describe("decodeGmailSyncCursor — delta phase structural guards", () => {
 
 describe("GMAIL_CURSOR_PREFIX", () => {
   test("has expected value", () => {
-    expect(GMAIL_CURSOR_PREFIX).toBe("nimbus-gml1:");
+    expect(GMAIL_CURSOR_PREFIX).toBe("nimbus-gml2:");
   });
 
   test("encoded cursor always starts with prefix", () => {
-    const cursor: GmailSyncCursorV1 = {
-      v: 1,
+    const cursor: GmailSyncCursor = {
+      v: 2,
       phase: "list",
+      startHistoryId: "1",
       q: "test",
       pageToken: null,
     };
