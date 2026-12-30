@@ -142,8 +142,7 @@ describe("I63 — a declared editor connection is served owner reads and refused
       ["incident.undo", { actionId: "act_0123456789abcdef" }],
       ["incident.causes", {}],
       ["incident.causeSet", { id: recordId, version: 1, cause: "none" }],
-      ["incident.runbookRun", step],
-      ["incident.runbookDone", step],
+      ...["incident.runbookRun", "incident.runbookDone"].map((m): [string, unknown] => [m, step]),
       ["incident.advisorySet", { on: true }],
     ];
     const runner = () => undefined;
