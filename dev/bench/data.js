@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798613322308,
+  "lastUpdate": 1798614245334,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ebb0f45d835edeb57113d531b2e51e3adbc34478",
-          "message": "chore: release main (#2201)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.22.0</summary>\n\n##\n[11.22.0](https://github.com/nimbus-agent/Nimbus/compare/v11.21.0...v11.22.0)\n(2026-11-28)\n\n\n### Features\n\n* GitLab compute minutes as cost lines, priced at your rate (Phase 7,\nslice 8) ([#2198](https://github.com/nimbus-agent/Nimbus/issues/2198))\n([ec88997](https://github.com/nimbus-agent/Nimbus/commit/ec889970e9b1b6996a484286fc6656a0e820d885))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-28T08:10:22Z",
-          "tree_id": "f27d0f8febd11872b8437d6020db6471278e5457",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ebb0f45d835edeb57113d531b2e51e3adbc34478"
-        },
-        "date": 1795853932108,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 211.1574461500004,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 207.46808760000022,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 308.78122794999615,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e59cbe7d58e570b4773dcf9f3b3e96e5cf48ec9",
+          "message": "fix(ask): repairs to answers about dates and to the live sync line (#2890)\n\n**What changes for a user.** Small repairs to two things merged today (#2879, #2876), found by an Antigravity review after the merge.\n\n- \"since last Tuesday\", asked on a Tuesday, means a week ago and not today.\n- \"Issues resolved last week\" no longer says that every open issue lacks a time of resolution.\n- An item from a source whose clock runs a little ahead is listed; a stored time that cannot be one is counted as missing.\n- `nimbus connector sync` gives the prompt back at once after a short sync or Ctrl+C (a one-second timer kept it alive), and keeps no listener per look.\n- A sync that starts after an aborted one no longer says that it waits when it does not.\n\n**Stated bounds.** A FireHydrant incident without a time of resolution counts as still open.\n\n**Who must act.** Nobody.\n\n**Tested.** Tests for each repair; those of the dates and of the rate limit fail on the old code. The engine, sync and connector command tests (3,446), the static checks and the test type check pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T08:50:00+02:00",
+          "tree_id": "e9434004abb22ace6c56da98b9f62e98c17eb909",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7e59cbe7d58e570b4773dcf9f3b3e96e5cf48ec9"
+        },
+        "date": 1798614239512,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 202.59880615,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 202.43361854999822,
             "unit": "ms"
           }
         ]
