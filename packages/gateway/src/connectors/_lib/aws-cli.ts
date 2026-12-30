@@ -152,6 +152,29 @@ export async function awsCliJson(
     : { ok: r.ok, text: r.stdout, stderr: r.stderr };
 }
 
+export interface AwsAnswer {
+  readonly ok: boolean;
+  readonly text: string;
+  readonly stderr?: string;
+}
+
+export interface AwsLimits {
+  readonly timeoutMs: number;
+  readonly maxStdoutBytes: number;
+}
+
+export type AwsCall = (args: string[], limits: AwsLimits) => Promise<AwsAnswer>;
+
+/** Every command of a run uses `credentials`: one stored in mid-run could be of another account. */
+export function awsCallOf(
+  ctx: SyncContext,
+  signal: AbortSignal,
+  credentials: Readonly<Record<string, string>>,
+): AwsCall {
+  return (args, { timeoutMs, maxStdoutBytes }) =>
+    awsCliJson(ctx, args, timeoutMs, { maxStdoutBytes, signal, credentials });
+}
+
 /** A download or a listing call that has not finished after this long is killed and counts as failed. */
 export const AWS_CLI_TIMEOUT_MS = 5 * 60 * 1000;
 

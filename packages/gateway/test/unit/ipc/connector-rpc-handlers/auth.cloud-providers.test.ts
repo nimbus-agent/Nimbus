@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { LocalIndex } from "../../../../src/index/local-index.ts";
 import { handleConnectorAuth } from "../../../../src/ipc/connector-rpc-handlers/auth.ts";
+import { setSchedulerCursor } from "../../../../src/sync/scheduler-store.ts";
 import type { MockVault } from "../../../../src/vault/mock.ts";
 import {
   assertCredentialRedacted,
@@ -46,6 +47,19 @@ describe("handleConnectorAuth — aws", () => {
     await assertVaultKey(vault, "aws.secret_access_key", awsVal);
     await assertVaultKey(vault, "aws.default_region", "us-east-1");
     assertSchedulerRow(db, "aws");
+  });
+
+  test("another sign-in lets GuardDuty's sync begin afresh: it may be another account", async () => {
+    localIndex.ensureConnectorSchedulerRegistration("guardduty", 300_000, 0);
+    const cursor = () =>
+      db.query("SELECT cursor FROM scheduler_state WHERE service_id = 'guardduty'").get();
+    setSchedulerCursor(db, "guardduty", "nimbus-gd1:abc");
+    await expect(
+      handleConnectorAuth(makeCtx({ service: "aws" }, vault, localIndex)),
+    ).rejects.toThrow("Missing AWS credentials");
+    expect(cursor()).toEqual({ cursor: "nimbus-gd1:abc" });
+    await handleConnectorAuth(makeCtx({ service: "aws", awsProfile: "work" }, vault, localIndex));
+    expect(cursor()).toEqual({ cursor: null });
   });
 
   test("happy path: access-key pair with profile only (no region) writes aws.profile and clears aws.default_region", async () => {

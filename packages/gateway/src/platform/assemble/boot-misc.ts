@@ -167,6 +167,7 @@ export function pushSchedulerMeshStops(
       readonly trivy: Stoppable;
       readonly supplyChain: Stoppable;
       readonly awsAccess: Stoppable;
+      readonly guardduty: Stoppable;
     };
   },
 ): void {
@@ -180,6 +181,7 @@ export function pushSchedulerMeshStops(
     s.syncShutdowns.trivy,
     s.syncShutdowns.supplyChain,
     s.syncShutdowns.awsAccess,
+    s.syncShutdowns.guardduty,
   ]);
 }
 

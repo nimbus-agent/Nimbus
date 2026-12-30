@@ -12,6 +12,7 @@ Beside the spine, like the [work trackers](./work-trackers.md#work-trackers-beyo
   - Shipped 2026-12-30: [CloudWatch's alarms](../architecture/incident-engine.md#monitoring-alerts-2026-12-29), linked to services by their names (`cloudwatch_alarms`), because an alarm carries neither a service nor a severity. Tried with the real `aws` program against a stand-in server; a run against a real account is still to be done.
 - [ ] **2. Security findings** [NEW] — GitHub's own security alerts, then AWS GuardDuty and Security Hub, in `nimbus security` and `nimbus posture`, and a role pack for security teams.
   - Shipped 2026-12-30: [GitHub's own alerts](../architecture/security-findings.md#githubs-security-alerts-2026-12-30) (Dependabot, code scanning, leaked secrets without the secret, I74) in `nimbus security`, with the token GitHub is connected with. Checked read-only against our own repositories.
+  - Shipped 2026-12-30: [the threats Amazon GuardDuty found](../architecture/security-findings.md#guarddutys-threats-2026-12-30) in `nimbus posture` and `nimbus incident security`, off until `[aws_security]` switches it on. Tried with the real `aws` program against a stand-in server; a run against a real account is still to be done.
 - [ ] **3. Azure DevOps** — [item 2 of the work trackers](./work-trackers.md#work-trackers-beyond-jira-and-linear).
 - [ ] **4. ServiceNow** — [item 4 of the work trackers](./work-trackers.md#work-trackers-beyond-jira-and-linear).
 

@@ -294,7 +294,7 @@ and is rewritten (when synthesis is on) by a local model only.
 ## `nimbus posture [<target>]`
 
 Answers *what is most dangerous in this cloud account or cluster right now?* —
-ranks open Wiz findings, risky Kubernetes Deployments and Trivy
+ranks open Wiz findings, Amazon GuardDuty threats, risky Kubernetes Deployments and Trivy
 infrastructure-as-code findings by severity, exploitability, how many of your
 services depend on the affected one, and how critical it is. The target is a
 cloud account id or name, the connected cluster's context, or a target you
@@ -349,7 +349,7 @@ socket only, to the session that asked; no model ever sees it.
 ## `nimbus incident security <id>`
 
 Answers *what do we know around this security incident?* — for a FireHydrant or
-PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a
+PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a GuardDuty threat, a
 GitGuardian incident or an Okta event:
 
 ```bash

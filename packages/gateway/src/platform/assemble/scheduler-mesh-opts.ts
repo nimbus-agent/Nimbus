@@ -11,6 +11,7 @@ import type { Logger } from "pino";
 import type { AccessSyncable } from "../../access/sync.ts";
 import type { DepsWatchRefresher } from "../../agents/_lib/deps-watch-refresher.ts";
 import type { WatcherChatNotifier } from "../../automation/watcher-chat-notifier.ts";
+import type { GuarddutySyncable } from "../../connectors/guardduty-sync.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
 import type { DecisionLlm } from "../../decisions/decision-llm-adapter.ts";
 import type { DecisionRefresher } from "../../decisions/decision-refresh.ts";
@@ -105,5 +106,6 @@ export interface SchedulerWithMesh {
     readonly trivy: TrivyShutdown | undefined;
     readonly supplyChain: Pick<SupplyChainSyncable, "stop"> | undefined;
     readonly awsAccess: Pick<AccessSyncable, "stop"> | undefined;
+    readonly guardduty: Pick<GuarddutySyncable, "stop"> | undefined;
   };
 }

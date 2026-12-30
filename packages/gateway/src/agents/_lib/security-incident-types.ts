@@ -3,6 +3,7 @@
 import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { FindingSeverity } from "../../security/findings/normalize.ts";
+import type { RegionNotRead } from "./guardduty-coverage.ts";
 import type { PostureSourceState } from "./posture-types.ts";
 
 /** A list cut for reading: `shown` of its `total`. */
@@ -20,7 +21,7 @@ export function listed<T>(all: readonly T[], max: number = INCIDENT_LIST_SHOWN):
 }
 
 export type SecurityIncidentSource =
-  "firehydrant" | "pagerduty" | "jira" | "wiz" | "gitguardian" | "okta";
+  "firehydrant" | "pagerduty" | "jira" | "wiz" | "guardduty" | "gitguardian" | "okta";
 
 /** What the brief is about, as resolved from the id. Strings are raw. */
 export interface IncidentSubject {
@@ -29,7 +30,7 @@ export interface IncidentSubject {
   readonly ref: string;
   readonly providerId: string;
   readonly title: string;
-  /** Title and body, for the indicators. Empty for an Okta event. */
+  /** Title and body, and what of the metadata can tie an Okta event to it. Empty for an Okta event itself. */
   readonly text: string;
   readonly severity: string | null;
   readonly status: string | null;
@@ -145,6 +146,8 @@ export interface SecurityIncidentBrief {
       /** The last read stopped with more to read; `unknown`: nothing says whether it did. */
       readonly cut: boolean | "unknown";
     }[];
+    /** For a GuardDuty threat: the Regions it was not read whole in. */
+    readonly guarddutyNotRead: readonly RegionNotRead[];
     /** Part of the window is older than what is kept of Okta's log. */
     readonly eventsExpired: boolean;
   };

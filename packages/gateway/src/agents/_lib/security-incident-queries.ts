@@ -13,6 +13,7 @@ import { IDENTITY_EVENT_KEEP_MS, type IdentityEvent } from "../../identity-event
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import { getByTriggerItem, type RecordRow } from "../../incident/incident-store.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
+import { type GuarddutySetting, guarddutyCoverage, guarddutyRemedy } from "./guardduty-coverage.ts";
 import { connectorState } from "./posture-sources.ts";
 import { hardenedPlain } from "./render.ts";
 import {
@@ -58,6 +59,7 @@ export interface SecurityIncidentBuildContext {
   readonly projectRepos: Readonly<Record<string, string>>;
   /** Why `projectRepos` could not be read, when it could not. */
   readonly projectReposError?: string;
+  readonly guardduty: GuarddutySetting;
   /** The owner's runbooks that match a record. */
   readonly runbooksFor: (record: IncidentRecordV1) => {
     readonly names: readonly string[];
@@ -234,9 +236,18 @@ const CUT: Readonly<
   wiz: (cursor) => wizOpenIssuesTruncated(cursor),
 };
 
-function sourcesOf(db: Database, subject: IncidentSubject, now: number) {
+type IncidentCoverage = Pick<SecurityIncidentBrief["coverage"], "sources" | "guarddutyNotRead">;
+
+function coverageOf({
+  db,
+  subject,
+  guardduty: setting,
+  now,
+}: SecurityIncidentBuildContext): IncidentCoverage {
+  const { notRead, ...guardduty } = guarddutyCoverage(db, setting, now);
   const needed: SecurityIncidentSource[] = [...new Set([subject.source, "okta", "wiz"] as const)];
-  return needed.map((source) => {
+  const sources = needed.map((source) => {
+    if (source === "guardduty") return { source, ...guardduty, cut: false };
     const row = db.query("SELECT cursor FROM scheduler_state WHERE service_id = ?").get(source) as {
       cursor: string | null;
     } | null;
@@ -246,6 +257,7 @@ function sourcesOf(db: Database, subject: IncidentSubject, now: number) {
     // A source that is not in order says so itself.
     return { source, ...known, cut: cut ?? (known.state === "ok" ? ("unknown" as const) : false) };
   });
+  return { sources, guarddutyNotRead: subject.source === "guardduty" ? notRead : [] };
 }
 
 function gapsOf(
@@ -254,11 +266,14 @@ function gapsOf(
   services: AffectedServices,
 ): GapNote[] {
   const gaps: GapNote[] = sources
-    .filter((s) => s.state === "not_connected" || s.state === "unauthenticated")
+    .filter((s) => ["not_connected", "off", "misconfigured", "unauthenticated"].includes(s.state))
     .map(({ source }) => ({
       category: "missing_connector",
       detail: `\`${source}\` cannot be read for this incident.`,
-      remediation: `nimbus connector auth ${source}`,
+      remediation:
+        source === "guardduty"
+          ? guarddutyRemedy(ctx.db, ctx.guardduty)
+          : `nimbus connector auth ${source}`,
     }));
   if (ctx.declared === null) {
     gaps.push({
@@ -305,13 +320,13 @@ export function buildSecurityIncidentBrief(
   const recordFacts = parsed(record);
   const runbooks =
     recordFacts === null ? { names: [], refusedFiles: 0 } : ctx.runbooksFor(recordFacts);
-  const sources = sourcesOf(db, subject, now);
+  const coverage = coverageOf(ctx);
   return {
     kind: "security_incident",
     agentVersion: 1,
     generatedAt: now,
     latencyMs: 0,
-    gaps: gapsOf(ctx, sources, services),
+    gaps: gapsOf(ctx, coverage.sources, services),
     query: { id: plain(subject.ref), sinceMs },
     incident: {
       source: subject.source,
@@ -341,6 +356,6 @@ export function buildSecurityIncidentBrief(
     },
     record: record === null ? null : { id: record.id, status: record.status },
     ...commandsOf(subject, event, events, record, runbooks.names),
-    coverage: { sources, eventsExpired: window.from < now - IDENTITY_EVENT_KEEP_MS },
+    coverage: { ...coverage, eventsExpired: window.from < now - IDENTITY_EVENT_KEEP_MS },
   };
 }

@@ -1,8 +1,9 @@
-// What `nimbus incident security <id>` is about: one incident of FireHydrant, PagerDuty, Jira Service Management, Wiz or
-// GitGuardian, or one stored Okta event. Resolved by the IPC handler before the brief starts, so an unknown id is refused.
+// What `nimbus incident security <id>` is about: one incident of FireHydrant, PagerDuty, Jira Service Management, Wiz,
+// GuardDuty or GitGuardian, or one stored Okta event. Resolved by the IPC handler before the brief starts, so an unknown id is refused.
 
 import type { Database } from "bun:sqlite";
 
+import { THREAT_TYPE } from "../../connectors/guardduty/threat-mapping.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
 import { identityEventById } from "../../identity-events/store.ts";
 import type { IdentityEvent } from "../../identity-events/types.ts";
@@ -48,6 +49,13 @@ const SOURCES: Readonly<
     severity: "severity",
     status: "status",
   },
+  guardduty: {
+    type: THREAT_TYPE,
+    start: "first_seen_ms",
+    end: ["closed_at_ms"],
+    severity: "severity",
+    status: "state",
+  },
   gitguardian: {
     type: "secret_incident",
     start: "date",
@@ -61,7 +69,7 @@ const isItemSource = (service: string): service is ItemSource => Object.hasOwn(S
 
 /** The id forms, for a refusal. */
 const INCIDENT_ID_HELP =
-  "give a FireHydrant or PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a GitGuardian incident or an Okta event, as `<service>:<id>` or its own id";
+  "give a FireHydrant or PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a GuardDuty threat, a GitGuardian incident or an Okta event, as `<service>:<id>` or its own id";
 
 interface ItemRow {
   id: string;
@@ -95,6 +103,14 @@ function timeOf(value: unknown): number | null {
 const wordOf = (value: unknown): string | null =>
   typeof value === "string" && value !== "" ? value : null;
 
+/** A threat has no body: who and where are only in its metadata. */
+// lane-census: scope=threat service=guardduty
+function peopleAndAddresses(metadata: Meta): readonly string[] {
+  const ips = metadata["remote_ips"];
+  const all = [metadata["user_name"], metadata["user_session"], ...(Array.isArray(ips) ? ips : [])];
+  return all.filter((v) => typeof v === "string");
+}
+
 function subjectOfItem(row: ItemRow, source: ItemSource): IncidentSubject {
   const shape = SOURCES[source];
   const metadata = metaOf(row.metadata);
@@ -105,7 +121,11 @@ function subjectOfItem(row: ItemRow, source: ItemSource): IncidentSubject {
     ref: row.id,
     providerId: row.external_id,
     title: row.title,
-    text: `${row.title}\n${row.text ?? ""}`,
+    text: [
+      row.title,
+      row.text ?? "",
+      ...(source === "guardduty" ? peopleAndAddresses(metadata) : []),
+    ].join("\n"),
     severity: wordOf(metadata[shape.severity]),
     status: wordOf(metadata[shape.status]),
     startedAt: start ?? row.modified_at,

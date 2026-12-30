@@ -1,12 +1,12 @@
 /** The access review over a real index, with only the `aws` command faked: its answers have the shape AWS CLI 2.34 prints. */
 import type { Database } from "bun:sqlite";
 import type { AccessReviewConfig } from "../../config/access-review-toml.ts";
+import type { AwsAnswer } from "../../connectors/_lib/aws-cli.ts";
 import {
   createMemoryIndexDb,
   createStubVault,
   syncTestContext,
 } from "../../connectors/connector-sync-test-helpers.ts";
-import type { AwsAnswer } from "../aws-iam.ts";
 import { readAccessState } from "../read.ts";
 import { accessStore } from "../store.ts";
 import { type AccessSyncable, createAccessSyncable } from "../sync.ts";

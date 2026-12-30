@@ -10,7 +10,7 @@ const COMPANION_SYNCS: ReadonlyMap<string, readonly string[]> = new Map(
     gitlab: ["gitlab_billing"],
     bitbucket: ["bitbucket_billing"],
     jenkins: ["jenkins_billing"],
-    aws: ["aws_billing", "aws_access"],
+    aws: ["aws_billing", "aws_access", "guardduty"],
     azure: ["azure_billing"],
     gcp: ["gcp_billing", "bigquery_jobs"],
     snowflake: ["snowflake_usage"],

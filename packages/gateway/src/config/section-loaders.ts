@@ -4,6 +4,7 @@ import { loadMultimodalConfig } from "../multimodal/multimodal-config.ts";
 import { sourceMappingFor } from "../sources/source-mapping.ts";
 import { loadAccessReviewConfig } from "./access-review-toml.ts";
 import { loadNimbusAnomalyFromConfigDir } from "./anomaly-toml.ts";
+import { loadAwsSecurityConfig } from "./aws-security-toml.ts";
 import { loadNimbusBriefingFromConfigDir } from "./briefing-toml.ts";
 import { loadNimbusClipsFromConfigDir } from "./clips-toml.ts";
 import { loadNimbusDepsFromConfigDir } from "./deps-toml.ts";
@@ -145,6 +146,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   user: loadNimbusUserFromConfigDir,
   supply_chain: loadSupplyChainConfig,
   access_review: loadAccessReviewConfig,
+  aws_security: loadAwsSecurityConfig,
   voice: loadNimbusVoiceFromConfigDir,
   iac: loadNimbusIacFromConfigDir,
   "iac.drift": loadNimbusIacDriftFromConfigDir,

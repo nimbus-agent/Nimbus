@@ -18,7 +18,7 @@ import type {
 
 type Meta = Record<string, unknown>;
 
-function metaOf(raw: string | null): Meta {
+export function metaOf(raw: string | null): Meta {
   try {
     return asRecord(JSON.parse(raw ?? "{}")) ?? {};
   } catch {
@@ -26,7 +26,7 @@ function metaOf(raw: string | null): Meta {
   }
 }
 
-const text = (m: Meta, key: string): string | null => {
+export const text = (m: Meta, key: string): string | null => {
   const v = stringField(m, key);
   return v === undefined || v === "" ? null : v;
 };
@@ -44,19 +44,36 @@ type WizRow = {
   metadata: string | null;
 };
 
-/** Every account id and name on an indexed Wiz issue, open or not: a name can be asked for after its last issue closed. */
+const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
 // lane-census: scope=issue service=wiz
-export function indexedAccounts(db: Database): { id: string | null; name: string | null }[] {
+function wizAccounts(db: Database): { id: string | null; name: string | null }[] {
   const rows = db
     .query(
       `SELECT DISTINCT json_extract(metadata, '$.account_id') AS id, json_extract(metadata, '$.account_name') AS name
          FROM item WHERE service = 'wiz' AND type = 'issue' AND json_valid(metadata)`,
     )
     .all() as { id: unknown; name: unknown }[];
-  const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
-  return rows
-    .map((r) => ({ id: str(r.id), name: str(r.name) }))
-    .filter((r) => r.id !== null || r.name !== null);
+  return rows.map((r) => ({ id: str(r.id), name: str(r.name) }));
+}
+
+/** GuardDuty knows an account only by its number. */
+// lane-census: scope=threat service=guardduty
+function guarddutyAccounts(db: Database): { id: string | null; name: null }[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT json_extract(metadata, '$.account_id') AS id
+         FROM item WHERE service = 'guardduty' AND type = 'threat' AND json_valid(metadata)`,
+    )
+    .all() as { id: unknown }[];
+  return rows.map((r) => ({ id: str(r.id), name: null }));
+}
+
+/** Every account on an indexed Wiz issue or GuardDuty threat, open or not: it can be asked for after its last one closed. */
+export function indexedAccounts(db: Database): { id: string | null; name: string | null }[] {
+  return [...wizAccounts(db), ...guarddutyAccounts(db)].filter(
+    (r) => r.id !== null || r.name !== null,
+  );
 }
 
 /** The context names stored on indexed workloads (one, unless the connector was just pointed elsewhere). */
@@ -72,7 +89,7 @@ export function indexedClusters(db: Database): string[] {
   );
 }
 
-type CloudMatch = "in" | "out" | "unplaced";
+export type CloudMatch = "in" | "out" | "unplaced";
 
 /** A matcher for the scope's cloud filter. `unplaced`: not matched, and without a field the filter needs. */
 function cloudMatcher(cloud: PostureScope["cloud"]): (m: Meta) => CloudMatch {
@@ -254,7 +271,10 @@ export function readTrivy(
   return { findings, unplaced, reposNotRead: reposNotRead(db, scope.repos, repoOf) };
 }
 
-function pausedOrCursor(db: Database, service: string): { paused: boolean; cursor: string | null } {
+export function pausedOrCursor(
+  db: Database,
+  service: string,
+): { paused: boolean; cursor: string | null } {
   const row = db
     .query("SELECT paused, cursor FROM scheduler_state WHERE service_id = ?")
     .get(service) as { paused: number; cursor: string | null } | null;
@@ -278,7 +298,7 @@ export function connectorState(
 
 export function sourceState(
   db: Database,
-  source: PostureSource,
+  source: Exclude<PostureSource, "guardduty">,
   trivyEnabled: boolean,
 ): { state: PostureSourceState; lastSyncMs: number | null } {
   const known = connectorState(db, source);
