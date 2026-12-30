@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798669683512,
+  "lastUpdate": 1798670223661,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "aa010cf8a6a942ba352d5d4e5164aeeb1b7a2418",
-          "message": "docs: changelog for the test-health follow-ups (#2234, #2235) (#2236)\n\nDocs only: the changelog entry for #2234 and #2235.\n\nThis PR first carried a code change: raising `bun:sqlite`'s\n`MAX_QUERY_CACHE_SIZE` so `db.close()` would release the database file.\nThat change is withdrawn.\n\n- **Why it looked needed:** seven integration tests failed `EBUSY` on\nevery local Windows run. On Bun **1.3.14**, `db.query()` caches 20\nstatements per connection, and `close()` does not finalize the uncached\nones past that, so the file stays open.\n- **Why it isn't:** CI and the release build use Bun **1.4**. Its\n`bun:sqlite` marks every `query()` statement as owned by the database,\nand native `close()` finalizes all of them (`src/js/bun/sqlite.ts` at\n`bun-v1.4.5`). The change's own premise test failed on all three CI legs\nfor exactly that reason.\n\nSo the shipped binary never had the leak. The remedy for a 1.3 dev\nmachine is upgrading Bun, which the changelog entry records as \"not a\nbug\".\n\nThe #2234 explanation was re-checked against Bun 1.4.5's\n`node/child_process.ts`. `spawn` is still queued after `Bun.spawn`\nreturns, while `exit` is queued from `onExit`, so the reordering it\nfixes is real on 1.4.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-30T06:55:57Z",
-          "tree_id": "80f0ac0de00aa766252b3dc5ae20e403628aa16f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/aa010cf8a6a942ba352d5d4e5164aeeb1b7a2418"
-        },
-        "date": 1796022399612,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 274.5537888999967,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 269.55120699999895,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 300.64398705000315,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ef80df7ce7cc3c9cbb696c1d734f9af2da222790",
+          "message": "fix(ui): ask before a delete, and say why an action failed (#2924)\n\nIn the desktop app, Delete on a watcher or a workflow and Remove on an extension acted at once. The pages asked through the browser's `confirm`, which Tauri replaces with a function that returns a Promise: always truthy, so the code went on without asking.\n\n- The three pages now use the app's own dialog (`useConfirm`); Cancel changes nothing.\n- On Watchers and Marketplace, a failed pause, resume, enable, disable, delete or remove shows its reason, until the next action.\n- `test/no-browser-dialogs.test.ts` refuses the browser's `confirm`, `alert` and `prompt` in the app.\n\n**Who must act:** nobody.\n\n**Checked:** all 1631 UI tests, the type check and `preflight:fast` pass. With the \"Cancel\" check taken out of each page, and with the browser's `confirm` put back, tests fail. Not tried in the running app.\n\nFixes #2756\nFixes #2758\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-31T00:15:26+02:00",
+          "tree_id": "3f35a944320ccbfc47c210064151a2c3cac648ae",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ef80df7ce7cc3c9cbb696c1d734f9af2da222790"
+        },
+        "date": 1798670217455,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.64511210000038,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.44149199999848,
             "unit": "ms"
           }
         ]
