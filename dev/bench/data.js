@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798620355246,
+  "lastUpdate": 1798620872794,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4c47669dabfa6ff6a52211950ab90fd4a5b2515e",
-          "message": "fix(gateway): pin @nimbus-dev/connectors 0.23.4 (no credential leaves its origin) (#2207)\n\nBumps the connectors pin from 0.23.2 to\n[0.23.4](https://github.com/nimbus-agent/nimbus-mcp-servers/releases/tag/connectors-v0.23.4).\nThat's 0.23.3 below, plus 0.23.4 (nimbus-agent/nimbus-mcp-servers#138),\nwhich changes only one refusal message and the standalone upgrade notes.\nA redirected read-only POST in google-photos, prefect or snyk now says\n\"refused (a read: nothing was written)\" instead of the write wording.\n\n## What 0.23.3 and 0.23.4 change for the gateway\n\n**No tool is added, removed or redefined.** The write manifest\nregenerates unchanged (144 writes), and the package manifest changes\nonly its `version`.\n\nWhat a gateway-started connector does differently:\n- **Guarded requests everywhere** (nimbus-agent/nimbus-mcp-servers#136).\n- These connectors now go through the guarded fetch: bigquery, fastmail,\npipedrive, snyk, prefect, ramp, superset, wiz, readwise, onedrive,\ngoogle-drive, google-meet and google-photos, plus the shared\n`postGraphql` used by wiz and dagster.\n- A read follows only a same-origin redirect, a write's (or token\nPOST's) 3xx is refused, and every request times out.\n- OneDrive `/content` and Drive `alt=media` still download from a signed\nstorage URL on another host, in one https request without the\ncredential.\n- **Pre-states** (nimbus-agent/nimbus-mcp-servers#134).\n`argocd_app_sync`, `argocd_app_rollback`, `looker_schedule_run_once` and\n`iac_pulumi_up` are now `recoverable: false` with a pre-state. That\napplies to the standalone consent kit only; the gateway's own\nreversibility table is untouched.\n- **Standalone write scope** (nimbus-agent/nimbus-mcp-servers#135).\nApple calendar delete is now checked as `calendar:<calendar name>`, like\ncreate, and a Snowflake object as its resolved name. Both apply only in\nstandalone mode.\n\n## Gates (at 0.23.4)\n\n- `gen:connector-write-manifest`: no change. `gen:connector-registry`\nisn't needed, since only `version` changed in the package manifest.\n- `bun run preflight:fast`: passed.\n- `audit:connector-hosts`: OK, 100 connectors (327 files; the extra one\nis the new `shared/signed-download.ts`).\n- `report:connector-version-skew`: ok, pinned 0.23.4, latest 0.23.4.\n- `bun test src/connectors` (packages/gateway): 10034 pass, 4 fail. The\n4 are in `mesh-user-mcp-write-grant.test.ts`, which refuses a path with\na `.claude` segment. They fail the same way on unmodified `origin/main`\nin a `.claude/worktrees/` checkout, as on #2199 and #2202, so they come\nfrom the path, not this change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T14:27:57+02:00",
-          "tree_id": "8f23c36640107e1404cbafcb2a4991fbfbdebc9e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4c47669dabfa6ff6a52211950ab90fd4a5b2515e"
-        },
-        "date": 1795869307153,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 183.7878618000015,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.33574350000345,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 213.00724830000036,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ae21e39f8b1ac45944cdb231eb890814665ec896",
+          "message": "feat(ask): list the tickets of a person, and say who has one (#2897)\n\nSecond part of the ticket assignee design (the first, storing them, is #2893).\n\n**What changes**\n- \"Which open Jira tickets are assigned to Dana?\", \"... assigned to me?\" and \"... unassigned?\" are read from the index as a list. Jira and Linear by name; monday.com has \"me\" and \"unassigned\" only.\n- The model reads who has a ticket that the question names (\"Who works on SHOP-20?\").\n- Nimbus adds the exact number under the answer, and how many tickets do not say who has them.\n\n**Never a wrong list under a person's name**\n- A name must fit whole words of ONE person's name. Nobody or several people of that name: no list, and a line says why.\n- Two people, a team, a negation, a time or a due date beside the name: no such list.\n\n**Privacy**\n- Names and lists are used only when the answer cannot leave the computer (`mayNamePeople`): not with a remote model, over HTTP or MCP, from ChatOps, or with `--at`. A test covers each.\n\n**Tested**\n- Unit and whole-turn tests; all gateway suites it touches, `scripts` and `preflight:fast` on top of main.\n- Three local models (qwen3.5:9b, gemma4:12b, gpt-oss:20b) with made-up tickets whose text names nobody: 20 of 20 each. Their first misses led to two clearer wordings.\n\n**Who must act:** nobody. `nimbus index rebody` adds the assignee to tickets stored before #2893.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T10:33:47+02:00",
+          "tree_id": "aa681b70cae3d108ae524ac9b72a2f0c11acc5d0",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ae21e39f8b1ac45944cdb231eb890814665ec896"
+        },
+        "date": 1798620866894,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 212.3796846500014,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 207.18272650000034,
             "unit": "ms"
           }
         ]
