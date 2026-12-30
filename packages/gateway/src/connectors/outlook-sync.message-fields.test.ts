@@ -6,11 +6,7 @@ import {
   requestUrlString,
 } from "../testing/bun-test-support.ts";
 import { createOutlookSyncable } from "./outlook-sync.ts";
-import {
-  deltaResponse,
-  type FetchInput,
-  withEmptyCalendar,
-} from "./testing/outlook-sync.test-helpers.ts";
+import { deltaResponse, type FetchInput, inboxOnly } from "./testing/outlook-sync.test-helpers.ts";
 
 describe("createOutlookSyncable", () => {
   registerGlobalFetchRestore(afterEach);
@@ -22,7 +18,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -56,7 +52,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -80,7 +76,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([{ id: "nosub", lastModifiedDateTime: "2024-05-01T10:00:00Z" }]);
@@ -102,7 +98,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([{ id: "empsub", subject: "" }]);
@@ -123,7 +119,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([{ id: "nobody", subject: "Test" }]);
@@ -144,7 +140,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([{ id: "nolink", subject: "No link" }]);
@@ -165,7 +161,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -189,7 +185,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([{ id: "nofrom", subject: "No from" }]);
@@ -210,7 +206,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -233,7 +229,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -261,7 +257,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -290,7 +286,7 @@ describe("createOutlookSyncable", () => {
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
     const longSubject = "A".repeat(600);
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([{ id: "longsubj", subject: longSubject }]);

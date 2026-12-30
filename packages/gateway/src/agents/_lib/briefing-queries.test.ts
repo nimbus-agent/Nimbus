@@ -445,6 +445,15 @@ describe("selectUnreadMail", () => {
     expect(r.predateReadTracking).toBe(1);
   });
 
+  test("Outlook mail in Sent or Archive does not wait, and does not count as predating read tracking", () => {
+    const receivedDateTime = new Date(NOW - HOUR).toISOString();
+    outlook("a", { receivedDateTime, is_read: false, folder: "archive" }, NOW - HOUR);
+    outlook("s", { receivedDateTime, folder: "sent" }, NOW - HOUR);
+    const r = selectUnreadMail(db, NOW);
+    expect(r.threads).toEqual([]);
+    expect(r.predateReadTracking).toBe(0);
+  });
+
   test("unparseable metadata is counted; the scan is not capped here", () => {
     gmail("1", { labelIds: ["UNREAD"] }, NOW - HOUR);
     db.run("UPDATE item SET metadata = '\"UNREAD\" {bad'");

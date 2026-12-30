@@ -83,6 +83,8 @@ describe("Outlook sync with the calendar stream", () => {
     const urls: string[] = [];
     globalThis.fetch = (async (input: FetchInput) => {
       const url = requestUrlString(input);
+      // Sent, Archive and the owner's address have their own tests.
+      if (/\/mailFolders\/(?:sentitems|archive)\/|\/me\?/.test(url)) return deltaResponse([]);
       urls.push(url);
       if (url.includes("/calendarView/")) {
         return (

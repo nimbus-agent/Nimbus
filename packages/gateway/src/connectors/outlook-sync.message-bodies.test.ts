@@ -6,11 +6,7 @@ import {
   requestUrlString,
 } from "../testing/bun-test-support.ts";
 import { createOutlookSyncable, encodeOutlookSyncCursor } from "./outlook-sync.ts";
-import {
-  deltaResponse,
-  type FetchInput,
-  withEmptyCalendar,
-} from "./testing/outlook-sync.test-helpers.ts";
+import { deltaResponse, type FetchInput, inboxOnly } from "./testing/outlook-sync.test-helpers.ts";
 
 describe("createOutlookSyncable", () => {
   registerGlobalFetchRestore(afterEach);
@@ -21,7 +17,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -55,7 +51,7 @@ describe("createOutlookSyncable", () => {
     // first step neutralises every source newline to a space, so if the text
     // arm were ever routed through it, "line one\nline two" would come back as
     // "line one line two" instead of unchanged.
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -115,7 +111,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -166,7 +162,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -205,7 +201,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         return deltaResponse([
@@ -235,7 +231,7 @@ describe("createOutlookSyncable", () => {
     const { db, ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       if (url.includes("/messages/delta")) {
         // Pre-upgrade delta-link shape: no `body` field on the message at all.
@@ -258,7 +254,7 @@ describe("createOutlookSyncable", () => {
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
 
     let seenUrl = "";
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       seenUrl = url;
       if (url.includes("/messages/delta")) {
@@ -281,7 +277,7 @@ describe("createOutlookSyncable", () => {
     const cursor = encodeOutlookSyncCursor({ v: 2, mail: { nextUrl: storedNextLink } });
 
     let seenUrl = "";
-    globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
+    globalThis.fetch = inboxOnly((async (input: FetchInput) => {
       const url = requestUrlString(input);
       seenUrl = url;
       return deltaResponse([]);
