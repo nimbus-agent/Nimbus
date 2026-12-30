@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798662196986,
+  "lastUpdate": 1798664203045,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "380f33307721e49bd0488b5de21ced484f320d60",
-          "message": "fix(cli): consistent --help, index list/remove, honest status and not-configured messages (#2226)\n\nPass-2 manual-test findings P2-01, 06, 07, 08, 09, 11, 13, 15, 21, 24\nand 25: CLI hygiene, all reproduced live on 11.23.0.\n\n## `--help` (P2-01, P2-06)\n- The CLI dispatcher intercepts `--help` / `-h` after any known command,\nbefore a handler runs. It prints that command's block of `nimbus help`\nand exits 0, without contacting the gateway. New `lib/command-help.ts`.\n- `index add <path> --help` used to register the root; it now prints\nhelp, and a test pins that a mutating command given `--help` changes\nnothing.\n- Commands whose own handler already prints a fuller usage for a leading\n`--help` with no gateway keep it. Every other position, such as\n`connector list --help`, goes through the interception.\n- Bound: an argument that is literally `-h` or `--help` reads as a help\nrequest (safe: it prints help and never acts). A bare `--` ends the\nscan, so values after it are passed through.\n\n## Index roots (P2-07)\nNew `nimbus index list [--json]` and `nimbus index remove <path>` for\nroots registered with `index add`. They edit `registered-roots.json`\nfrom the CLI: the gateway reads that file only at start, so `remove`\nsays it takes effect at the next start. No new IPC method.\n\n## Messages\n- **P2-08:** `workflow save` now says when the name came from the file\nname.\n- **P2-09:** `share list` prints `No shares.` when empty.\n- **P2-11:** `clip status` has a `Paired browsers (label, fingerprint,\nscopes):` heading.\n- **P2-13:** the `audit` and `audit --door` headers say `(UTC)`.\n- **P2-15:** after a gateway crash, `status` prints the standard\n\"Gateway is not running\" line plus the stale pid from `gateway.json`,\ninstead of a raw `connect ENOENT`.\n- **P2-21:** `extension install <short name>` that is not found suggests\nclose ids from every registry read, including `nimbus-official` (e.g.\n`did you mean com.nimbus.readwise`). Display only; it never changes what\ninstalls.\n- **P2-24:** `identity`, `scim`, `chatops` and `tribal` say `<feature>\nis not configured (add [<section>] to nimbus.toml)` instead of a raw\n`Method not found`. A bare `nimbus identity` prints usage instead of\nstarting a login.\n- **P2-25:** `tail` writes `Following gateway events (Ctrl-C to stop)…`\nto stderr at start.\n\n## Test plan\n- New tests:\n- `command-help.test.ts` spawns the real CLI against an isolated root,\nwith paths resolved in a child.\n- `index-roots.test.ts`, `workflow-name-note.test.ts`,\n`status-stale.test.ts` and `tail-start-line.test.ts`.\n  - Not-found suggestion cases in `registry-resolve`.\n- `bun test packages/cli --parallel`: 6793 pass, 12 fail. `main` has the\nsame 11. The 12th, `extension-publish`, is a git-clone timeout under\nload and passes alone (27/27).\n- `bun run preflight:fast`: passed. `typecheck`, `typecheck:tests` and\n`audit:file-size` all pass.\n\nNo migration, invariant, IPC method or allowlist change.\n`docs/cli-reference.md` is updated. Part of the pass-2 fix batch; the\nCHANGELOG entry lands in the batch's docs PR. The exit-code findings\n(P2-10, P2-18) are in the consent PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T17:50:22Z",
-          "tree_id": "0d57a709d64a7007eacc2d2d70f0bc4cc5339ee9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/380f33307721e49bd0488b5de21ced484f320d60"
-        },
-        "date": 1795975270245,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 273.19694559999954,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 263.1786871999975,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 291.4394571499979,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a8707123f91fa7f127bd419b5d8cdd1596574aaa",
+          "message": "feat(outlook): read the Sent and Archive folders too (#2921)\n\nOutlook read the inbox only: sent mail was never found, and an archived mail left the index.\n\n**What changed**\n\n- Sent and Archive are read beside the inbox, each as its own stream, because Microsoft reports changes per folder. The stored cursor gains optional parts, so the inbox and the calendar go on where they were.\n- A folder that cannot be read costs the inbox nothing: it keeps its place, waits 4 minutes, and the sync says what was not read. A mailbox without an archive folder is no failure.\n- When Microsoft no longer knows where the last sync stopped (HTTP 410), the folder starts again. Before, the mail sync failed from then on.\n- The owner's own addresses are recorded once, so the mail they sent does not count as a customer's in the customer-data guard.\n- The morning briefing still counts unread mail of the inbox only.\n\n**Bounds:** Junk, Deleted, Drafts and the owner's own folders are not read. Mail is found by subject and text, not by recipient. After a restart of a folder, a mail deleted in between stays in the index. The first sync takes longer, and the index grows by the mail in both folders.\n\n**Who must act:** nobody. The permission given at sign-in covers all folders.\n\n**Checked:** connectors 13709, agents/guard/sync 3137, security invariants/IPC/index 8808 and scripts 4539 pass; after two last small edits the Outlook, briefing and guard tests again (2127), and `preflight:fast`. Seven rules were taken out one at a time, and each made a test fail. Not tried on a real mailbox yet.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T22:08:53+02:00",
+          "tree_id": "20e63817a7e8f5637755f71dc19fa820015229c1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a8707123f91fa7f127bd419b5d8cdd1596574aaa"
+        },
+        "date": 1798664195220,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 221.0569249000011,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 243.72745320000323,
             "unit": "ms"
           }
         ]
