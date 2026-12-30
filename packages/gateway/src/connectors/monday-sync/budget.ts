@@ -31,10 +31,6 @@ export type DayPlan = {
   readonly remaining: number;
 };
 
-export function utcDay(nowMs: number): string {
-  return new Date(nowMs).toISOString().slice(0, 10);
-}
-
 /**
  * How many calls the account can still make before it is 90 percent used, counting Nimbus's own
  * since the limit was read. Without a limit from monday there is nothing to measure against.
