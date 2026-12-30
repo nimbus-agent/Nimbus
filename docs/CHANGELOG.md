@@ -18,6 +18,318 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-30: a severe Prometheus alert opens an incident record, one per outage (schema V127).** **What changed:**
+  an alert of the severity `critical` or `page` now gets a record like a page does. If PagerDuty or Jira Service
+  Management paged about the same service within 30 minutes and that page has a record, the alert joins it instead,
+  and so do later alerts of the same service. For a service linked to one of these two tools Nimbus waits for the page
+  first: about 10 to 12 minutes with PagerDuty, up to about 16 with Jira, 30 at most when they cannot be read, longer
+  only after the computer slept. Every record of a page or an alert lists what other tools said about the same outage
+  under `## Also reported by`. `nimbus incident show <alert>` answers the record the alert joined, and `--own` gives
+  it its own; over IPC that is `incident.assemble` with `own: true`, and `incident.get` answers `joinedFrom`. **Stated
+  bounds:** service and time decide, so two different problems of one service within 30 minutes share a record until
+  you split them; an alert that joins a page that is already closed leaves no open record, even while it still fires;
+  muted alerts, warnings, alerts of another environment and those that were over or more than a day old when Nimbus
+  first read Prometheus open none; no on-call push from these alerts unless `[oncall.push] sources` names
+  `prometheus`. **Who must act:** owners with their own `[incident] severities` add `critical` to it if they want
+  records from Prometheus.
+- **2026-12-30: "Which Jira tickets were updated this week?" gets a list, and you choose the day a week starts on.** What
+  changed: `nimbus ask` reads the last change of tickets and pull requests from the index, as it did for opened, merged
+  and resolved. A source right before the kind ("Jira tickets") now limits a question that names a time. "This week",
+  "last week", "this month" and "last month" are those of the calendar; "in the last week" stays the last 7 days. The
+  line under the answer names the source and the exact dates. `[time] week_start` is `"monday"` (the default),
+  `"sunday"` or `"saturday"`, and holds for the weekly cost figures too.
+  Stated bounds: only the last change is known, not what changed or who changed it, so a ticket changed last week and
+  again today is not in "updated last week". `nimbus cost --period week` counts UTC days, `nimbus ask` those of the
+  gateway's zone. English questions only.
+  Who must act: nobody; set `week_start` when your week does not start on Monday.
+- **2026-12-30: `nimbus ask` answers "which open Jira tickets are assigned to Dana?" and "who works on SHOP-20?".** What
+  changed: the assignee is read from the index, for Jira and Linear, instead of being guessed from the ticket's text or
+  its creator. "Assigned to me" and "unassigned" work for monday.com too. Nimbus adds the exact number under the answer.
+  With two people of one name it lists nothing and says so.
+  Stated bounds: only when the answer cannot leave the computer; with a remote model, over HTTP or MCP, from ChatOps and
+  with `--at` such a question is answered as before. The question must name the source. Other forms ("Dana's tickets") are
+  not recognised, and a team, two people or a time beside the name gets no such list.
+  Who must act: nobody; `nimbus index rebody` adds the assignee to tickets that were stored before.
+- **2026-12-30: `nimbus audit verify` checks the entries after an old `nimbus db repair` too.** What changed: up to 12.27.0
+  a repair wrote its own entry without its checksum, and from then on the check stopped there, so a later change to the
+  log would have gone unnoticed. The check now names such an entry in plain words and goes on behind it. `nimbus audit
+  replay`, `nimbus prove --by-proposer` and the Audit page of the desktop app say the same.
+  Stated bounds: such a log keeps failing the check (exit code 1), because nothing can prove that no entry is missing at
+  that place. No entry is changed. Only a `db.repair` entry without both hashes is treated this way.
+  Who must act: nobody.
+- **2026-12-30: CloudWatch's alarms are in the index, and one linked to a service opens an incident record (V128).**
+  **What changed:** the CloudWatch connector stores one `cloudwatch:alert` item for each time an alarm goes off,
+  with its start and end from AWS's history, so short alarms and those of a weekend asleep are there too. The new
+  setting `cloudwatch_alarms = ["checkout-*"]` under `[ci.service.<id>]` or `[metrics.dora.<id>]` links alarms to a
+  service; a linked one opens an incident record or joins one, by the rules of the other monitoring tools. Alarms
+  that no service names open none. Whether an alarm is muted comes from its actions, its suppressor and the alarm
+  mute rules. CloudWatch is now asked every 2 minutes instead of every 10 (V128 moves a stored interval of exactly
+  10 minutes); the log groups are read a page of 50 per run, a round every 10 minutes. On Windows, all AWS
+  connectors now read names with letters outside the system's own alphabet; one such letter made the whole request
+  fail. **Stated bounds:** written from AWS's service description and tried with the real `aws` program against a
+  stand-in server, not yet against a real account; one region; at most 7 days of a pause are caught up; at most
+  1,000 state changes per look; about 43,000 requests a month (AWS's free tier covers 1 million). **Who must act:**
+  name the alarms that matter in `cloudwatch_alarms`; an access key limited to certain rights needs
+  `cloudwatch:DescribeAlarms`, or the connector is shown as failing, and `DescribeAlarmHistory`,
+  `ListAlarmMuteRules` and `GetAlarmMuteRule`; whoever chose 10 minutes on purpose sets it again
+  (`nimbus connector set-interval cloudwatch 10m`); an `alert_fired` watcher without a `service` filter now fires
+  for CloudWatch too, also for the alarms AWS makes for automatic scaling.
+- **2026-12-30: Datadog's alerts are in the index, and a severe one opens an incident record (no schema change).**
+  **What changed:** the Datadog connector stores one `datadog:alert` item for each time a monitor goes into the state
+  Alert, with its severity (the `severity` tag, else the priority `P1` to `P5`), service, environment, start and
+  whether a downtime mutes it. They follow the same rules as the alerts of Prometheus and Grafana: linked to services
+  (`alert_services`), one incident record per outage, `## Also reported by`, watchers, `--at`. The severity `P1` now
+  opens a record for all three tools, beside `critical` and `page`. The monitors are read in pages of 1,000, and an
+  answer that is no list now fails the run. `nimbus incident investigate` no longer names Datadog as a gap. Every
+  request waits at most 30 s and never follows a redirect to another address. **Stated bounds:** written from
+  Datadog's API reference, not yet run against a real account; an alert that begins and ends between two looks (2
+  minutes) is missed; downtimes are asked for at most 20 alerting monitors per run, of more the others in turn; an
+  alert keeps what was last known about its muting, and counts as not muted when nothing is. **Who must act:** an
+  application key limited to scopes needs `monitors_downtime`, or muted alerts count as not muted; an `alert_fired`
+  watcher without a `service` filter now fires for Datadog too; owners with their own `[incident] severities` add
+  `p1` and `critical` to it if they want records from Datadog.
+- **2026-12-30: `nimbus security` shows GitHub's own security alerts (service `github_security`, invariant I74).**
+  **What changed:** where GitHub is connected, Nimbus reads the Dependabot, code scanning and leaked-secret alerts of
+  the watched repositories every hour and ranks them with the findings of the other scanners. A Dependabot alert and a
+  Snyk or Trivy report of the same CVE are one finding. The report says for every repository which of the three lists
+  were read, which are off and which the token may not read, so that a missing right never looks like "nothing found".
+  The leaked secret is neither asked for nor read; Nimbus rates such an alert high, or critical when GitHub says that
+  the secret still works or was seen in public. **Stated bounds:** at most 50 watched repositories and 500 open alerts
+  per list; code scanning only for the default branch and only alerts with a security rating; a changed state is seen
+  within about an hour and a half with 50 repositories, a changed severity within a day; a CVE that a tool uploaded to
+  code scanning names no package and can be listed beside Dependabot's; GitHub's list leaves out generic secrets such
+  as private keys and passwords; an alert cannot be triaged from Nimbus. Not run against a GitHub Enterprise Server or
+  a repository with real leaked secrets. **Who must act:** owners who want
+  these alerts give the token the right to read them: `Dependabot alerts`, `Code scanning alerts` and
+  `Secret scanning alerts` for a fine-grained token, `security_events` or `repo` for a classic one. A team
+  policy with a connector allowlist must also name `github_security`. Everybody else changes nothing.
+- **2026-12-30: Grafana's own alerts are in the index, and a severe one opens an incident record (no schema change).**
+  **What changed:** the Grafana connector asks every 2 minutes which alerts Grafana's alerting reports as firing and
+  stores one `grafana:alert` item for each time an alert goes off, with its severity, service, environment, exact start
+  and whether it is muted. They follow the same rules as the alerts of Prometheus: linked to services
+  (`alert_services`), one incident record per outage, `## Also reported by`, watchers, `--at`. If Prometheus and Grafana
+  report the same outage, there is one record. `nimbus incident investigate` no longer names Grafana as a gap. Both
+  reads now wait at most 30 s and never follow a redirect to another address. **Stated bounds:** an alert that begins
+  and ends between two looks is missed; a mute timing is not visible; only alerts of Grafana's own Alertmanager are
+  read; checked against Grafana 13.4.1, not against Grafana Cloud. **Who must act:** owners whose Grafana token may not
+  read alerts see the connection fail in `nimbus connector status` until the token has the role Viewer (the dashboards
+  are still updated); an `alert_fired` watcher without a `service` filter now fires for Grafana too; owners with their
+  own `[incident] severities` add `critical` to it if they want records from Grafana.
+- **2026-12-30: `nimbus ask` knows when things happened.** What changed: the model now sees when a pull request was
+  opened and merged, an issue or incident opened and resolved, and a deployment started and finished, and what time it
+  is now. "Which pull requests were merged in the last week?", "the newest pull request" and "incidents yesterday" are
+  answered from the time of that event and no longer from the last change, where an old pull request with a new comment
+  pushed out one merged two days ago. Nimbus adds a line under such a list with the number, the span, and how many
+  items hold no such time.
+  Stated bounds: no times for messages, mail, calendar events, builds, releases, files and cloud resources. GitHub
+  issues hold no time of opening and Bitbucket pull requests none of merging, so they are counted in the line, not
+  listed. A question that also names a topic is still searched by its words.
+  Who must act: nobody.
+- **2026-12-30: releases are published with action-gh-release 3.1.1 (CI only).** It had stayed at 3.0.4, because only a
+  real release shows whether a new version works; the release 0.39.11 of nimbus-vscode has shown it since. **What
+  changed:** the action now checks every uploaded file and fails the step when one cannot be confirmed. The helper behind
+  the links to document sections removes HTML tags in a way that code scanning accepts; every heading keeps its address.
+  **Stated bounds:** running the publish step of a release a second time replaces its notes, the part about the desktop app
+  included, until the desktop workflow runs again. Before, it added the generated part twice.
+  **Who must act:** nobody.
+- **2026-12-30: small repairs to answers about dates and to the live sync line.** Found by a review after the merge.
+  What changed: "since last Tuesday", asked on a Tuesday, means a week ago and not today. "Issues resolved last week" no
+  longer counts the ones that are still open as lacking a time. An item from a source whose clock runs a little ahead is
+  listed, and a stored time that cannot be one is said to be missing. `nimbus connector sync` gives the prompt back at
+  once after a short sync or Ctrl+C, and holds no more memory the longer it watches. A sync that starts after an aborted
+  one no longer says that it waits when it does not.
+  Stated bounds: a FireHydrant incident without a time of resolution counts as still open.
+  Who must act: nobody.
+- **2026-12-30: the schema reference is an index with one page per topic.** `docs/schema-reference.md` was one file of
+  156 KB with a single SQL block of 1,363 lines and no list of tables. **What changed:** the text moved unchanged to twelve
+  pages by topic and one page of version notes in `docs/schema/`; the old path stays and now lists every table and every
+  version section with its page. Links into its sections lead to the new pages. A test,
+  `scripts/structure-audit/doc-folders.test.ts`, fails when a page or a table is missing from the index.
+  **Stated bounds:** an old link from outside this repository into one section opens the index at its top. V86 to V90,
+  V103, V104 and V117 are still described only in their SQL files.
+  **Who must act:** nobody. A new table goes on the page of its topic and into the list of tables.
+- **2026-12-30: the security invariants are an index with one page per invariant.** `docs/SECURITY-INVARIANTS.md` was one
+  file of 1.26 MB. **What changed:** each invariant has its own page in
+  `docs/security-invariants/`, named like its test, and a static rule that belongs to no invariant has one too. The text
+  moved unchanged, apart from a few words that pointed to "this file" or to a section now on another page. The old path
+  stays and lists every page, so a mention such as "I35 in the security invariants" still leads there. The checks that
+  compare this document with the code read the index and its pages together. They now also fail when a page is missing or
+  not listed, when a page has the number of another invariant, and when the page of I13 leaves out a write route.
+  **Stated bounds:** an old link from outside this repository into one section opens the index at its top. Two pages stay
+  over 100 KB (I53 and I29).
+  **Who must act:** nobody who uses Nimbus. A contributor who adds an invariant adds a page and its row in the index.
+- **2026-12-30: the package `tar` moves to 8.2.2, which repairs a small weakness on Windows.** `tar` 8.2.0 and 8.2.1
+  could write a file through a link whose target does not exist (GHSA-h4px-73qx-fmc4, low). Nimbus unpacks its own
+  backups with the package, and extension archives when it checks a registry; the second refuses links already. Both
+  unpack into a new, empty folder, so nothing outside of it could be written. **Who must act:** nobody.
+- **2026-12-30: a team credential works without the values that its service does not need (invariant I19).** Found with
+  two test gateways. **What changed:** a colleague's `nimbus team invoke` was refused with `team_secret_missing` until
+  the team entry held every value Nimbus knows for that service, also those it never needs: a Jira entry without the
+  site id of the alert tools, a GitLab, Sentry or Datadog entry without its own address, a Bitbucket entry without both
+  kinds of sign-in, and some 15 more. Only the values without which the connector does not start are needed now, and the
+  message names the missing one. An approved request whose tool fails leaves its row in the audit log too
+  (`teamvault.invoke.tool_failed`). **Stated bounds:** an AWS entry needs its access key, secret key and region, and a
+  Google Cloud entry its key file: with less, the tool could use your own sign-in on that computer. An address you leave
+  out means the service's public one. **Who must act:** nobody.
+- **2026-12-30: `nimbus team vault put` works again, and a colleague's preflight check runs on Windows (invariants I1,
+  I24).** Three repairs, found with two test gateways. **What changed:** the gateway asks you before it stores a team
+  secret, but `nimbus team` never showed that question, so `nimbus team vault put` always ended after 30 seconds with a
+  timeout and stored nothing. It asks now, and waits as long as `nimbus vault set` does; `nimbus vault delete` waits as
+  long too. On Windows no command of a colleague's preflight check (`nimbus preflight`) ever started, and they read
+  "failed (exit 68)": the command was given an environment in which Windows starts no program. It gets the same small
+  environment as a connector now (`PATH`, the system folder, a temporary folder), on every system. And when that command
+  is killed before it ends (out of memory, a crash), the colleague reads "stopped before it finished" and not "passed";
+  a command that cannot start is reported at once and not after its whole time limit. **Stated bounds:** the command
+  still sees only its own folder and the programs of the system, and no network, so a tool installed in your home folder
+  may not start; without a terminal the approval question is declined, as everywhere else. **Who must act:** nobody.
+- **2026-12-30: The index knows who a Jira or Linear ticket is assigned to, and that stays on this computer.** What
+  changed: the sync stores the assignee's account id with the ticket, and their name with the people Nimbus knows. It also
+  tells "nobody" from "not known". A name that the tracker hides no longer puts an account id in the place of a name
+  already known. Removing Confluence no longer forgets a colleague who only has Jira tickets assigned.
+  The ids (`assignee_ids`) are taken out of the HTTP API, of replies to connected programs and paired computers, and of
+  what the model's search tools return, for monday.com too, which sent them until now.
+  Stated bounds: `nimbus ask` does not use the assignee yet; that comes next. Tickets already stored get it when they
+  change, or with `nimbus index rebody`. A monday.com board without an owner column no longer says that nobody has its
+  items. A local program that sends its own SQL can still read the ids, as it can read the index file.
+  Who must act: whoever reads monday.com's `assignee_ids` over HTTP or MCP no longer gets them.
+- **2026-12-30: The Linux desktop app gets the fixed D-Bus library, and the one accepted vulnerability is gone.** What
+  changed: `zbus` 5.19.2 and `zvariant` 5.15.2 fix RUSTSEC-2026-0740 and RUSTSEC-2026-0741, published on 2026-12-30, and
+  RUSTSEC-2026-0724, which was accepted on 2026-12-27 until a fix came. Its exception is deleted. Only the lock file's
+  four entries of these libraries moved.
+  Stated bounds: Linux only; the three "unmaintained" notices of the same family stay listed.
+  Who must act: nobody.
+- **2026-12-29: two CI reports tell the truth again (CI only).** **What changed:** when GitHub has no free computer for a
+  job, it ends the job with the result `abandoned`. `scripts/ci/report-ci-health.ts` did not know that word and stopped,
+  so the nightly run of 2026-12-29 was red and no issue said why. It now opens its issue and says that the job got no
+  computer and should run again. And `junit-reports/` held a committed result file of 518 desktop tests from
+  September: the reporting step of every test job counted it, so the end-to-end job showed 574 passed tests when 56 had
+  run. The file is gone, and a test refuses a new one. **Stated bounds:** a job still waits for a computer as long as GitHub
+  lets it; at most five macOS jobs run at once. **Who must act:** nobody.
+- **2026-12-29: a request to a colleague waits for the person who must approve it.** A gateway that asked a
+  colleague's gateway gave up after 5 seconds, even when a person had to answer (only a free/busy request waited). So
+  their yes nearly always came too late: `nimbus team query` and `nimbus team invoke` failed, a delegate's yes counted
+  for nothing, and a preflight command or a shared tool could still run on the colleague's computer when nobody was
+  waiting for its result any more. **What changed:** the asking gateway waits 10 minutes for a query or a shared tool,
+  40 minutes for each colleague in a preflight (all of them are asked at the same time), and for a delegate as long as
+  its own `consent_timeout_seconds`, at most 2 minutes. A colleague who is offline is still noticed within 5 seconds.
+  The other gateway is told how long the asker waits: it closes its question in time for the answer to travel back,
+  and at once when the asker hangs up, so nothing starts for nobody. Silence is no longer taken for a no: the owner of
+  a delegated action is asked, and a preflight lists "nobody answered in time" among its gaps. A delegation that runs
+  out while the delegate is deciding no longer counts (I20), and `nimbus panic` also closes the calls that are open.
+  `nimbus team schedule` no longer gives up before the gateway does. How long each side waits: `docs/cli/team.md`.
+  **Stated bounds:** with the default settings an owner whose delegate is online but silent is asked after up to 35
+  seconds instead of 5; a tool or command that is already running goes on when the asker hangs up; Ctrl+C does not
+  take a request back; `nimbus team audit` and the briefs `ghost`, `conflicts` and `huddle` still wait 5 seconds, and
+  get an answer that was given later in their next run. **Who must act:** nobody has to change a setting, but both
+  gateways need the new version: an older one still gives up after 5 seconds when it asks.
+- **2026-12-29: `nimbus team listen` shows everything colleagues ask you, and only you can answer it (invariants I5,
+  I17, I18, I20, I21, I24, I35, I63; IPC: who may call `federation.*`, `teamvault.*`, `hitl.*`, `computer.*`).**
+  Colleagues can ask five kinds of question, and the terminal showed two of them; a vote, a preflight request and a
+  delegated decision reached no screen at all. **What changed:** `nimbus team listen` asks all of them and the chat
+  bot's question, one at a time, and says what a yes does: the command and folder of a preflight, all inputs of a tool
+  that needs votes, the namespace that is shared. It also shows what was waiting before it started, closes a question
+  when its time is over or somebody answered it in another window, preselects No, and ignores an answer given within
+  half a second. The system notification for such a question now names that command. `nimbus team consent`,
+  `nimbus team approve|deny` and `nimbus preflight approve|deny` (`deny` is new) answer one by its id and end with
+  exit code 1 when nothing waits for it. The questions go to the command line and the desktop app only, and only those
+  two can answer them, pair, grant, delegate, change the team vault or open a pairing window; until now any program on
+  the computer could do almost all of that. What only a colleague calls (`federation.query`, `federation.invoke` and
+  eight more) is refused on this computer's own socket, where a program could write any colleague's name. An answer
+  given here counts in your own name only, so one person can no longer fill a rule that needs two. A gateway whose own
+  sign-in is invalid decides nothing for a colleague, and all of `computer.*` answers the command line alone. The chat
+  bot's question can now be answered while team federation is off, and the two numbers on the status page
+  (`nimbus_hitl_pending` in the metrics) count everything that waits, votes included. **Stated bounds:** no Nimbus
+  program sends a colleague's vote yet, so a rule that needs two or more people is met by nobody and the tool does not
+  run; the desktop app has no screen for these questions; the kind a program declares is its own claim, not proof;
+  tool inputs over 8,000 characters are refused when a vote is needed, and so is a preflight ref or symbol name over
+  300. **Who must act:** whoever answers with `nimbus team approve --as <another name>` (refused now: answer without
+  `--as`), and whoever has a script or an old command line that talks to the gateway without saying what it is: it can
+  no longer answer, pair, grant, delegate, change the team vault or open a pairing window. A program that drives
+  computer use has to say that it is the command line (`cli`).
+- **2026-12-29: the desktop app can connect another service after the first-run setup.**
+  What changed: Settings → Connectors has a "Connect another service" button. It lists every built-in service that
+  is not connected yet, with a search field and the service's own way to sign in: the browser, the form for Jira
+  and Confluence, the token field for monday.com, or the command to run in a terminal. Until now the app offered
+  sign-in only during the first-run setup, and only for the services suggested there. Also repaired: the app
+  stopped waiting for a browser sign-in after 30 seconds and showed an error, in the first-run setup too; it now
+  waits as long as the gateway does, five minutes. Whoever closed the browser page can press "Stop waiting" and
+  try again. The text under a terminal command no longer promises that the command signs in, because for some
+  services it names the settings to store instead.
+  Stated bounds: most services still need the terminal. Sources on the computer itself (local files, git blame,
+  Obsidian, OpenAPI files, Trivy) are not listed, because there is nothing to sign in to. A service leaves the
+  list after its first sync, not at the moment of signing in. Extensions and own MCP servers are set up elsewhere.
+  Who must act: nobody.
+- **2026-12-29: a new copy of a function is refused (CI only).**
+  What changed: `bun run audit:copied-functions` finds functions that stand word for word in several files of one
+  package, apart from types and the names inside them. A new one fails the pull request, with the place of the
+  function to import. The 156 groups that were there stand in
+  `docs/structure-audit/copied-functions-baseline.json`, which only gets shorter; three more may stay, each with its
+  reason. The checks for file size and split folders read the repository through the same helper now.
+  Stated bounds: functions under 15 words, methods, and functions that use something of their own file are not
+  compared, which is about half of all; two packages are never compared.
+  Who must act: nobody.
+- **2026-12-29: The first Google Drive sync gets past its first page.** What changed: with more than 100 files changed in
+  the last 30 days, every page after the first failed with "400 - Invalid Value", and the sync never finished. The start
+  of the 30 days was worked out again for each page, and Google takes a page token only with the query it was given for.
+  All pages now use the same start. An install that is stuck starts the listing again by itself.
+  Stated bounds: a page token Google refuses for another reason restarts the listing once; after that the sync fails with
+  Google's answer.
+  Who must act: nobody.
+- **2026-12-29: `nimbus ask` says so when a local model returns nothing.** What changed: the answer is then "The model
+  returned no answer. Ask again, or ask in other words." Before, it was empty.
+  Stated bounds: the question is not asked again by itself, and only the path that answers without tools is covered.
+  Who must act: nobody.
+- **2026-12-29: `nimbus lan peers` works with a paired gateway, and the docs say what `--standing` does.** What changed:
+  the command crashed as soon as one gateway was paired, because the gateway answered with the column names of its
+  database. `docs/cli/team.md` said that `nimbus team namespace grant --standing` keeps a grant for longer. Every grant
+  stays until it is revoked; `--standing` means that the peer's queries are answered without asking you. The example used
+  a role that does not exist (`reader`), and a wrong role is now answered with the ones that do.
+  Stated bounds: what a grant allows is unchanged.
+  Who must act: whoever granted with `--standing` and wants to be asked grants again without it.
+- **2026-12-29: alerts from Prometheus and Alertmanager in the index (a new connector; no schema change).** **What
+  changed:** `nimbus connector auth prometheus` connects your own server. Every 2 minutes the gateway asks which alerts
+  fired and stores one `prometheus:alert` item for each time an alert goes off, however many servers it fires on, with
+  its severity, service, environment, start and end. With Alertmanager's address it also knows which alerts are muted.
+  Plain `http://` is accepted only without a token or password, and only after a yes (`--allow-http`). An alert belongs
+  to a service when its `service` label (`[monitoring] service_label` names another one) is the service's id or in the new
+  `alert_services` list of `[ci.service.<id>]` and `[metrics.dora.<id>]`. Alerts are searchable, linked to deployments,
+  kept in the state history, and set off `alert_fired` watchers unless muted.
+  **Stated bounds:** read-only; alerts open no incident record and no on-call push yet; labels other than those named above
+  are not stored; at most 500 new alerts per run; the first run reads 24 hours; checked against Prometheus 3.17.0 and
+  Alertmanager 0.35.1, not against Thanos, Mimir or VictoriaMetrics.
+  **Who must act:** if you connect Prometheus and have an `alert_fired` watcher that names no service, it also fires for
+  these alerts; give it a `service` filter to keep it as it was.
+- **2026-12-29: `nimbus db repair` no longer breaks the check of the audit log.** What changed: the repair wrote its own
+  audit entry without the hash that links it to the entry before, so `nimbus audit verify` reported a break there from
+  then on. The entry is now a link of the chain like every other.
+  Stated bounds: a break that an earlier repair left stays reported. No entry was changed or lost by it.
+  Who must act: nobody.
+- **2026-12-29: `nimbus db repair` says when it makes every connector start again.** What changed: after it removes
+  orphaned vectors, every connector reads its source again from the start. The help, the text shown without `--yes`, the
+  result and the documentation now say so.
+  Stated bounds: what the repair does is unchanged.
+  Who must act: nobody.
+- **2026-12-29: The main buttons of the desktop app's set-up steps are readable.** What changed: "Continue", "Open
+  dashboard" and the other main buttons of these steps had white text on the light accent colour (contrast 2.9:1). They
+  now have the dark text the rest of the app uses (6.5:1).
+  Stated bounds: none.
+  Who must act: nobody.
+- **2026-12-29: You can see whether a running sync works or is stuck.** What changed: in a terminal,
+  `nimbus connector sync <name>` shows one live line until the sync is done: the time, the items saved, the last
+  activity, a wait for the service's request limit, or how many syncs are ahead of it. After two minutes of silence it
+  says that the sync may be stuck. It ends with the result, or with the reason and exit code 1. Before, it returned
+  after the first part of a long sync and always said "Sync requested". The same facts are in `connector list`,
+  `connector status`, Settings → Connectors and the last set-up step of the desktop app. New: `--no-wait` returns as
+  soon as the sync is accepted.
+  Stated bounds: a connector that makes one long call looks silent, so "may be stuck" can be wrong; nothing is stopped
+  because of it. No percentage. The numbers begin at zero when the gateway restarts. A paired gateway that may read
+  the connector status sees them too.
+  Who must act: a script that looks for "Sync requested" in the output must look for "Synced", or use `--no-wait`.
+- **2026-12-29: `nimbus db verify` finds a search index that lost entries.** What changed: the check only looked at the
+  index by itself, so an empty one passed, and `nimbus db repair` had nothing to do. It is now compared with the stored
+  items, and the repair builds it again.
+  Stated bounds: the check takes longer on a large index.
+  Who must act: nobody.
 - **2026-12-29: `nimbus ask` lists the tickets of "which open or in progress Jira tickets ...?".** What changed: a
   question that starts by asking for one source's issues, tickets or pull requests in one state is answered from the
   stored list, as "what is open on Jira?" already was. Before, a word search picked some of them, and a ticket could be
