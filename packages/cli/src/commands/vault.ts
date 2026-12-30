@@ -31,8 +31,8 @@ export const VAULT_SET_ARGV_DEPRECATION =
 export const VAULT_GET_NEEDS_TERMINAL =
   "nimbus vault get prints a secret and asks before it does, so it needs an interactive terminal; refused without prompting. Run it in a terminal.";
 
-/** `vault.set` waits on the owner's approval prompt, which the default 30s bound cuts off. */
-const VAULT_SET_IPC = { requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS } as const;
+/** `vault.set` and `vault.delete` wait on the owner's approval prompt, which the default 30s bound cuts off. */
+const VAULT_APPROVED_IPC = { requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS } as const;
 
 export async function runVaultSet(client: IPCClient, key: string, value: string): Promise<void> {
   await client.call("vault.set", { key, value });
@@ -80,7 +80,7 @@ export async function runVault(
       }
       if (value !== undefined) {
         console.warn(VAULT_SET_ARGV_DEPRECATION);
-        await withGatewayIpc((c) => runVaultSet(c, key, value), undefined, VAULT_SET_IPC);
+        await withGatewayIpc((c) => runVaultSet(c, key, value), undefined, VAULT_APPROVED_IPC);
         return;
       }
       assertPipedSecretCanBeApproved(io);
@@ -88,7 +88,7 @@ export async function runVault(
       await withGatewayIpc(
         async (c) => runVaultSet(c, key, await readSecretValue(io, key)),
         undefined,
-        VAULT_SET_IPC,
+        VAULT_APPROVED_IPC,
       );
       return;
     }
@@ -108,7 +108,7 @@ export async function runVault(
       if (key === undefined) {
         throw new Error("Usage: nimbus vault delete <key>");
       }
-      await withGatewayIpc((c) => runVaultDelete(c, key));
+      await withGatewayIpc((c) => runVaultDelete(c, key), undefined, VAULT_APPROVED_IPC);
       return;
     }
     case "list": {

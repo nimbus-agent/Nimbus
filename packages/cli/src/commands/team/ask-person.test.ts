@@ -11,7 +11,9 @@ import { createStreamCapture } from "../../../test/helpers/stream-capture.ts";
 // Imported AFTER cli-mocks: the gateway state and the IPC client are the in-process fakes.
 const { readGatewayState } = await import("../../lib/gateway-process.ts");
 const { getCliBasePaths } = await import("../../paths.ts");
-const { COLLEAGUE_RPC_TIMEOUT_MS } = await import("../../lib/rpc-timeouts.ts");
+const { COLLEAGUE_RPC_TIMEOUT_MS, INTERACTIVE_RPC_TIMEOUT_MS } = await import(
+  "../../lib/rpc-timeouts.ts"
+);
 const { runTeam } = await import("../team.ts");
 const { askPerson } = await import("./ask-person.ts");
 
@@ -57,10 +59,37 @@ describe("how long a team command waits for its gateway", () => {
     expect(await limitOf(argv)).toBe(COLLEAGUE_RPC_TIMEOUT_MS);
   });
 
+  test("vault put: long enough for your own approval", async () => {
+    expect(await limitOf(["vault", "put", "eng", "jira", "--secret", "jira.api_token=x"])).toBe(
+      INTERACTIVE_RPC_TIMEOUT_MS,
+    );
+  });
+
   test("a command that no person has to answer keeps the usual limit", async () => {
     expect(await limitOf(["who-knows", "peer:b", "auth.ts"])).toBeUndefined();
     expect(await limitOf(["delegations"])).toBeUndefined();
   });
+});
+
+test("vault put can show the approval that the gateway asks for before it stores a secret", async () => {
+  const listening: string[] = [];
+  const calls: string[] = [];
+  setFixture({
+    gatewayState: { socketPath: FAKE_SOCKET_PATH },
+    ipcClient: {
+      connect: async (): Promise<void> => {},
+      disconnect: async (): Promise<void> => {},
+      onNotification: (method: string): void => {
+        listening.push(method);
+      },
+      call: async (method: string): Promise<unknown> => {
+        calls.push(`${method} after ${listening.join()}`);
+        return { ok: true };
+      },
+    },
+  });
+  await runTeam(["vault", "put", "eng", "jira", "--secret", "jira.api_token=x"]);
+  expect(calls).toEqual(["teamvault.put after consent.request"]);
 });
 
 describe("askPerson", () => {
