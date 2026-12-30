@@ -229,7 +229,11 @@ export function createAgentDoor(deps: AgentDoorDeps): AgentDoor {
       if (isChatopsDestinationRow(row.toolId)) return CHATOPS_CHANNEL_REFUSAL;
       throw err;
     }
-    return modelWriteRefusal(row.toolId, input, { chatops, kb: deps.tribalKbConfig() });
+    return modelWriteRefusal(row.toolId, input, {
+      chatops,
+      kb: deps.tribalKbConfig(),
+      index: deps.db,
+    });
   };
 
   const verifyDefinition = async (

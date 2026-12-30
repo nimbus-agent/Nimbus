@@ -67,6 +67,7 @@ export function createStandingRuleDeps(src: StandingRuleDepsSource): StandingRul
       return modelWriteRefusal(toolId, input, {
         chatops: enforced?.chatops,
         kb: src.getTribalKbConfig(),
+        index: src.db,
       });
     },
     ...(src.now === undefined ? {} : { now: src.now }),

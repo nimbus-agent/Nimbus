@@ -31,6 +31,7 @@
 // These modules name only model-offerable write rows; the gate-confined post and KB tools stay
 // named only inside their own gates (D17/D19).
 
+import type { Database } from "bun:sqlite";
 import { containsStandIn, STAND_IN_REFUSAL } from "../../guard/stand-ins.ts";
 import type { ChatopsPolicy } from "../../policy/types.ts";
 import { calendarRefusal } from "./calendar-refusals.ts";
@@ -38,6 +39,7 @@ import { commitModelRefusal } from "./commit-paths.ts";
 import { deployModelRefusal } from "./deploy-refusals.ts";
 import { iacModelRefusal } from "./iac-limits.ts";
 import { k8sModelRefusal } from "./k8s-manifest.ts";
+import { azureAssigneeRefusal } from "./model-write-refusals/azure-assignee.ts";
 import {
   CHATOPS_POST_ROWS,
   isKnowledgeBaseCapableRow,
@@ -121,6 +123,8 @@ export interface RefusalContext {
   /** The ChatOps bindings of the LIVE enforced policy; `undefined` means "cannot tell". */
   readonly chatops: ChatopsPolicy | undefined;
   readonly kb: TribalKbConfig | undefined;
+  /** The local index, for whom a ticket may be assigned to; without it nobody can be. */
+  readonly index?: Database | undefined;
 }
 
 /** F3: the ChatOps-channel check for a ChatOps-platform row; `undefined` for any other row. */
@@ -220,6 +224,8 @@ export function modelWriteRefusal(
   // Firebase distribute to tester emails. Outside origins only.
   const deploy = deployModelRefusal(toolId, input);
   if (deploy !== undefined) return deploy;
+  const assignee = azureAssigneeRefusal(toolId, input, ctx.index);
+  if (assignee !== undefined) return assignee;
   const kb = knowledgeBaseRefusal(toolId, input, ctx.kb);
   // I67, last so a rule that refuses where it reads keeps its own refusal: a stand-in never goes out.
   return kb ?? (containsStandIn(input) ? STAND_IN_REFUSAL : undefined);

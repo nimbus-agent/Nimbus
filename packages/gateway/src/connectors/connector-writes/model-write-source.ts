@@ -173,7 +173,11 @@ export function createModelWriteToolSource(deps: ModelWriteSourceDeps): Connecto
         if (isChatopsDestinationRow(row.toolId)) return CHATOPS_CHANNEL_REFUSAL;
         throw err;
       }
-      return modelWriteRefusal(row.toolId, input, { chatops, kb: deps.getTribalKbConfig?.() });
+      return modelWriteRefusal(row.toolId, input, {
+        chatops,
+        kb: deps.getTribalKbConfig?.(),
+        index: deps.db,
+      });
     },
     warn: deps.warn,
   };

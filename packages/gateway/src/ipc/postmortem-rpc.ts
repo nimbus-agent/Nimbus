@@ -205,7 +205,11 @@ async function postmortemPush(
   });
   try {
     return await pushPostmortem(
-      { db: ctx.db, executor, refusal: { chatops: undefined, kb: act.getTribalKbConfig() } },
+      {
+        db: ctx.db,
+        executor,
+        refusal: { chatops: undefined, kb: act.getTribalKbConfig(), index: ctx.db },
+      },
       recordId,
       target,
       markdown,
