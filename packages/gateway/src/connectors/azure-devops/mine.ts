@@ -5,8 +5,8 @@ import { unexpectedAnswer } from "../../sync/request-failed.ts";
 import { SyncRequestFailedError } from "../../sync/types.ts";
 import { errorText } from "../../util/error-text.ts";
 import { extractRecords, numberField } from "../unknown-record.ts";
-import { isElsewhere } from "./changes.ts";
-import type { MineAsking } from "./cursor.ts";
+import { FAILURES_IN_A_ROW, isElsewhere } from "./changes.ts";
+import type { MineAsking, ProjectState } from "./cursor.ts";
 import { type TicketPlace, upsertTicket } from "./item-row.ts";
 import { ADO_ORIGIN } from "./org.ts";
 import { AdoNotAllowed } from "./request.ts";
@@ -55,38 +55,60 @@ async function askProject(run: AdoRun, place: TicketPlace, asking: MineAsking): 
   asking.capped ||= ids.length >= MINE_PER_PROJECT;
 }
 
-/** The old answer stays until every project that can be read has answered. */
-async function askEachProject(run: AdoRun): Promise<void> {
-  const { state } = run;
-  state.asking ??= { at: run.now(), ids: [], asked: [], capped: false };
-  const { asking } = state;
-  for (const project of state.projects) {
-    if (project.trouble !== undefined || asking.asked.includes(project.id)) continue;
-    run.rest();
+/** What went wrong with this project's question; an error that is not about this one project goes on. */
+async function tryProject(
+  run: AdoRun,
+  project: ProjectState,
+  asking: MineAsking,
+): Promise<string | null> {
+  run.rest();
+  try {
     const place = await run.placeOf(project);
     run.rest();
     await askProject(run, place, asking);
-    asking.asked.push(project.id);
+  } catch (err) {
+    if (err instanceof SyncRequestFailedError || err instanceof AdoNotAllowed) return err.message;
+    throw err;
   }
+  asking.asked.push(project.id);
+  return null;
+}
+
+/**
+ * The old answer stays until every project has answered, also one whose changes could not be read: without its answer
+ * its tickets would drop out of the owner's work. Only a project the token may not read is left out.
+ */
+async function askEachProject(run: AdoRun): Promise<string | null> {
+  const { state } = run;
+  state.asking ??= { at: run.now(), ids: [], asked: [], capped: false };
+  const { asking } = state;
+  let first: string | null = null;
+  let inARow = 0;
+  for (const project of state.projects) {
+    if (project.trouble === "not_allowed" || asking.asked.includes(project.id)) continue;
+    const failure = await tryProject(run, project, asking);
+    inARow = failure === null ? 0 : inARow + 1;
+    first ??= failure;
+    if (inARow === FAILURES_IN_A_ROW) break;
+  }
+  if (first !== null) return first;
   state.mine = { ids: asking.ids, at: asking.at };
   state.mineCapped = asking.capped;
+  return null;
 }
 
 /** A question that fails is asked again an hour later; the run goes on without it. */
 export async function askMine(run: AdoRun): Promise<void> {
   const { state, ctx } = run;
   if (ctx.forced !== true && run.now() < state.mineDueAt) return;
-  try {
-    await askEachProject(run);
-    state.mineDueAt = run.now() + 24 * HOUR_MS;
-  } catch (err) {
-    if (!(err instanceof SyncRequestFailedError || err instanceof AdoNotAllowed)) throw err;
+  const failure = await askEachProject(run);
+  if (failure !== null) {
     ctx.logger.warn(
-      { service: "azure_devops", err: err.message },
-      "azure devops sync: could not ask which tickets are assigned to you",
+      { service: "azure_devops", err: failure },
+      "azure devops sync: could not ask every project which tickets are assigned to you",
     );
-    state.mineDueAt = run.now() + HOUR_MS;
   }
+  state.mineDueAt = run.now() + (failure === null ? 24 : 1) * HOUR_MS;
   state.asking = null;
 }
 

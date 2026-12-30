@@ -12,7 +12,8 @@ import type { GapNote } from "./findings.ts";
 const SERVICE_ID = "azure_devops";
 const NAMES_SHOWN = 5;
 const SETTING = "[azure_devops] in nimbus.toml";
-const FAILED: ReadonlySet<string> = new Set(["error", "unauthenticated"]);
+/** `degraded`: the last run failed, and the next one tries again. */
+const FAILED: ReadonlySet<string> = new Set(["degraded", "error", "unauthenticated"]);
 
 function named(names: readonly string[]): string {
   const more = names.length - NAMES_SHOWN;
@@ -25,7 +26,7 @@ function gap(detail: string, remediation: string): GapNote {
   return { category: "missing_connector", detail: `Azure DevOps: ${detail}`, remediation };
 }
 
-function projectGaps({ notAllowed, failed, missing }: AzureDevopsReport): GapNote[] {
+function projectGaps({ notAllowed, failed, unread, missing }: AzureDevopsReport): GapNote[] {
   const gaps: GapNote[] = [];
   if (notAllowed.length > 0) {
     gaps.push(
@@ -40,6 +41,15 @@ function projectGaps({ notAllowed, failed, missing }: AzureDevopsReport): GapNot
       gap(
         `the last read of ${named(failed)} failed, so its newest tickets may be missing here.`,
         "Nimbus asks again by itself; `nimbus connector sync azure_devops` asks now.",
+      ),
+    );
+  }
+  if (unread.length > 0) {
+    const are = unread.length === 1 ? "is" : "are";
+    gaps.push(
+      gap(
+        `${named(unread)} ${are} not read to its end yet, so tickets are missing here.`,
+        "Nimbus goes on by itself; `nimbus connector sync azure_devops` goes on now.",
       ),
     );
   }
@@ -62,12 +72,13 @@ export function azureTicketGaps(
   if (!isConnectorConnected(db, SERVICE_ID)) return [];
   const report = azureDevopsReport(loadSchedulerState(db, SERVICE_ID)?.cursor ?? null);
   const status = "`nimbus connector status azure_devops` says how the last sync ended.";
-  if (report === null) {
+  const refused = report?.refused ?? null;
+  if (report === null || (refused === null && report.projects === 0)) {
     return [
       gap("it is not known which projects were read, so tickets may be missing here.", status),
     ];
   }
-  if (report.refused !== null) {
+  if (refused !== null) {
     return [
       gap(
         `${SETTING} is refused, so no tickets are read until it is corrected.`,

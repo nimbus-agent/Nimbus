@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { type AdoCursor, encodeCursor, freshCursor } from "../../connectors/azure-devops/cursor.ts";
-import { transitionHealth } from "../../connectors/health.ts";
+import { type HealthEvent, transitionHealth } from "../../connectors/health.ts";
 import { dbRun } from "../../db/write.ts";
 import { upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
 import { markSynced } from "../../testing/briefing-fixtures.ts";
@@ -16,8 +16,8 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const PAY = { id: "p1", name: "Payments", done: true };
-const WEB = { id: "p2", name: "Web", done: true };
+const PAY = { id: "p1", name: "Payments", done: true, readAt: NOW };
+const WEB = { id: "p2", name: "Web", done: true, readAt: NOW };
 
 /** Azure DevOps connected, after a run that left this behind. */
 function connected(over: Partial<AdoCursor> | string = {}): void {
@@ -91,11 +91,29 @@ describe("what Azure DevOps could not read", () => {
     ]);
   });
 
-  test("a last run that failed as a whole", () => {
+  test.each<[string, HealthEvent]>([
+    ["once", { type: "transient_error", error: "x", attempt: 1 }],
+    ["again and again", { type: "persistent_error", error: "x" }],
+    ["at the sign-in", { type: "unauthenticated" }],
+  ])("a last run that failed as a whole, %s", (_name, event) => {
     connected();
-    transitionHealth(db, "azure_devops", { type: "persistent_error", error: "x" });
+    transitionHealth(db, "azure_devops", event);
     expect(details()).toEqual([
       "Azure DevOps: the last sync failed, so its newest tickets may be missing here.",
+    ]);
+  });
+
+  test("a first run that could not even list the projects", () => {
+    connected({ projects: [] });
+    expect(details()).toEqual([
+      "Azure DevOps: it is not known which projects were read, so tickets may be missing here.",
+    ]);
+  });
+
+  test("a first round that is still going on names what is not read yet", () => {
+    connected({ projects: [PAY, { id: "p2", name: "Web", done: false }] });
+    expect(details()).toEqual([
+      "Azure DevOps: Web is not read to its end yet, so tickets are missing here.",
     ]);
   });
 

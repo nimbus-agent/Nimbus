@@ -273,12 +273,13 @@ the cursor. A place that Azure DevOps no longer accepts starts that project's st
 read. A project the token may not read (403) or that failed is kept by name in the cursor, and the others go on;
 three failures in a row end the run. The project list is read once a day, and at once when the setting changed;
 tickets of a project that is gone from a complete list are removed (`replaceItemSet`, `projects.ts`). Once a day
-`mine.ts` asks each project what is assigned to the token's owner. Ticket types and their state categories differ
+`mine.ts` asks each project what is assigned to the token's owner; when one cannot answer, the old answer stays and
+all are asked again an hour later. Ticket types and their state categories differ
 per project and are kept in memory for a day (`run.ts`).
 
-**Signing in.** `connector.auth` takes `org` and the token and asks two questions behind one egress row:
-`connectionData`, which must name a user other than the anonymous one, and the list of relation types, which
-needs the right to read tickets. The old token is deleted first and the new one stored last, so an interrupted
+**Signing in.** `connector.auth` takes `org` and the token and asks three questions behind one egress row:
+`connectionData`, which must name a user other than the anonymous one, the list of relation types, which needs
+the right Work Items (Read), and one project, which needs Project and Team (Read). The old token is deleted first and the new one stored last, so an interrupted
 sign-in never leaves one organization's token beside another's name. `connector.status` adds `organization`,
 `projects`, `projectsNotAllowed`, `projectsNotFound` and `projectsFailed`.
 

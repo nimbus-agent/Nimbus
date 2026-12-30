@@ -1,5 +1,5 @@
 // `connector.auth azure_devops`: an organization and a personal access token for it. Azure DevOps is asked who the token
-// belongs to and whether it may read tickets (one egress row first, I29); the three values are stored together.
+// belongs to and whether it may read tickets and list projects (one egress row first, I29); the three values are stored together.
 
 import {
   AdoNotAllowed,
@@ -25,7 +25,7 @@ const SERVICE_ID = "azure_devops";
 
 const NOT_ACCEPTED =
   "Azure DevOps did not accept this token for the organization: it may be mistyped, expired, or made for another one.";
-const RIGHT = "The token needs the right Work Items (Read).";
+const RIGHTS = "It needs the rights Work Items (Read) and Project and Team (Read).";
 
 function refuse(message: string): never {
   throw new ConnectorRpcError(-32602, `${message} Nothing was stored.`);
@@ -50,7 +50,7 @@ function orgOf(raw: string): string {
 /** Which failure the owner can do something about. The thrown text itself is not passed on. */
 function whyNot(err: unknown, org: string): string {
   if (err instanceof UnauthenticatedError) return NOT_ACCEPTED;
-  if (err instanceof AdoNotAllowed) return RIGHT;
+  if (err instanceof AdoNotAllowed) return `The token may not do this. ${RIGHTS}`;
   return isHttpFailure(err, SIGN_IN_WHAT, 404)
     ? `Azure DevOps knows no organization called ${org}.`
     : "Azure DevOps could not be asked who this token belongs to.";
@@ -71,7 +71,9 @@ async function confirm(
     case "anonymous":
       return refuse(NOT_ACCEPTED);
     case "no_ticket_right":
-      return refuse(`The token may not read tickets. ${RIGHT}`);
+      return refuse(`The token may not read tickets. ${RIGHTS}`);
+    case "no_project_right":
+      return refuse(`The token may not list the projects. ${RIGHTS}`);
     case "unnamed":
       return refuse("Azure DevOps did not say who this token belongs to.");
   }

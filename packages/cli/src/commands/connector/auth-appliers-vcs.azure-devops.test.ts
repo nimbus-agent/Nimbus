@@ -50,9 +50,15 @@ describe("nimbus connector auth azure_devops", () => {
     );
   });
 
-  test("its help names both, and the right the token needs", () => {
+  test("its help names both, and the rights the token needs", () => {
     const help = signInHelp("azure_devops");
-    for (const part of ["--org", "--token", ...KEYS, "Work Items (Read)"]) {
+    for (const part of [
+      "--org",
+      "--token",
+      ...KEYS,
+      "Work Items (Read)",
+      "Project and Team (Read)",
+    ]) {
       expect(help).toContain(part);
     }
   });

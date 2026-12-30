@@ -16,13 +16,13 @@ Pull requests and builds are not read yet. Azure DevOps Server, installed on a c
 
 One item stands for one ticket: its number and title, type, state, project, parent, due date, who made it and who it is assigned to, and its text (the description, the steps to reproduce a bug and the acceptance criteria). Comments, attachments and your own custom fields are not read. Types that Azure DevOps keeps off its boards, such as test cases, are left out.
 
-The first time, Nimbus reads what changed in the last 30 days, and every open ticket assigned to you, however old. After that it asks every 15 minutes what changed. A ticket that was deleted, or moved to a project Nimbus does not read, leaves the index.
+The first time, Nimbus reads what changed in the last 30 days, and the open tickets assigned to you, however old (up to 200 in each project). After that it asks every 15 minutes what changed. A ticket that was deleted, or moved to a project Nimbus does not read, leaves the index.
 
 ## Authenticate
 
 1. Open `https://dev.azure.com/<organization>/_usersSettings/tokens` and make a new token.
 2. Choose this one organization, not "all accessible organizations": Microsoft ends such tokens on 27 January 2027.
-3. Give it the right **Work Items (Read)**.
+3. Give it the rights **Work Items (Read)** and **Project and Team (Read)**. Azure DevOps shows the second one after "Show all scopes".
 
 ```bash
 nimbus connector auth azure_devops --org <organization> --token <token>
@@ -30,7 +30,7 @@ nimbus connector auth azure_devops --org <organization> --token <token>
 
 `--org` takes the name or an address: `acme`, `https://dev.azure.com/acme` or `https://acme.visualstudio.com`. To keep the token out of your shell's history, use the environment instead: `NIMBUS_AZURE_DEVOPS_ORG` and `NIMBUS_AZURE_DEVOPS_TOKEN`. In the desktop app, open **Settings → Connectors → Connect another service**.
 
-Before it stores anything, Nimbus asks Azure DevOps who the token belongs to and whether it may read tickets. If either answer is no, nothing is stored. The organization, your user id and the token are kept in the Vault under `azure_devops.*`. Signing in with another organization or as another user starts the reading over.
+Before it stores anything, Nimbus asks Azure DevOps who the token belongs to, and whether it may read tickets and list the projects. If an answer is no, nothing is stored. The organization, your user id and the token are kept in the Vault under `azure_devops.*`. Signing in with another organization or as another user starts the reading over.
 
 One organization can be connected at a time.
 
@@ -54,7 +54,7 @@ The next sync uses the new list. Tickets of a project that is no longer on it le
 
 ## When something is missing
 
-`nimbus connector status azure_devops` shows the organization, how many projects are read, which ones the token may not read (`projectsNotAllowed`), which could not be read last time (`projectsFailed`), and which names in your setting were not found (`projectsNotFound`). The briefing, the stand-up and the pre-mortem say it too, so a project nobody could read never looks like one without tickets.
+`nimbus connector status azure_devops` shows the organization, how many projects are read, which ones the token may not read (`projectsNotAllowed`), which could not be read last time (`projectsFailed`), and which names in your setting were not found (`projectsNotFound`). The briefing, the stand-up and the pre-mortem say it too, also while the first reading is still going on. The on-call handoff and `nimbus ask` do not say it.
 
 ## Limits
 
@@ -68,6 +68,7 @@ The next sync uses the new list. Tickets of a project that is no longer on it le
 |---|---|
 | "Azure DevOps did not accept this token" | The token is mistyped, expired, or made for another organization. Make a new one. |
 | "The token may not read tickets" | Add the right **Work Items (Read)** to it. |
+| "The token may not list the projects" | Add the right **Project and Team (Read)** to it. |
 | "Azure DevOps knows no organization called …" | Use the first part behind `https://dev.azure.com/`. |
 
 ## See also

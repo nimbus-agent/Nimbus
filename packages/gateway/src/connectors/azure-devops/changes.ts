@@ -16,7 +16,7 @@ const PER_PAGE = 200;
 const PAGES_PER_RUN = 25;
 export const FIRST_SYNC_DAYS = 30;
 /** So many projects in a row that could not be read: Azure DevOps is down, and the others wait. */
-const FAILURES_IN_A_ROW = 3;
+export const FAILURES_IN_A_ROW = 3;
 
 type Page = { readonly rows: Record<string, unknown>[]; readonly last: boolean };
 

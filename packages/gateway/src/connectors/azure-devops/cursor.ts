@@ -134,6 +134,8 @@ export type AzureDevopsReport = {
   readonly missing: readonly string[];
   readonly notAllowed: readonly string[];
   readonly failed: readonly string[];
+  /** Not yet read to their end even once. */
+  readonly unread: readonly string[];
   readonly mineCapped: boolean;
   readonly refused: string | null;
 };
@@ -149,6 +151,9 @@ export function azureDevopsReport(cursor: string | null): AzureDevopsReport | nu
     missing: state.missing,
     notAllowed: inTrouble("not_allowed"),
     failed: inTrouble("failed"),
+    unread: state.projects
+      .filter((p) => p.trouble === undefined && p.readAt === undefined)
+      .map((p) => p.name),
     mineCapped: state.mineCapped,
     refused: state.refused,
   };

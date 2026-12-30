@@ -19,16 +19,22 @@ const STORED = {
   "azure_devops.user_id": "u-1",
 };
 
-type Answers = { user?: () => Response; tickets?: () => Response };
+type Answers = { user?: () => Response; tickets?: () => Response; projects?: () => Response };
 
-/** An organization that knows this user and lets the token read tickets, unless told otherwise. */
+/** An organization that knows this user and lets the token read tickets and projects, unless told otherwise. */
 const organization =
-  (userId = "u-1", { user, tickets }: Answers = {}): AdoFetch =>
-  async (url) =>
-    new URL(url).pathname.endsWith("/connectionData")
-      ? (user?.() ??
-        Response.json({ authenticatedUser: { id: userId, providerDisplayName: "Dana" } }))
-      : (tickets?.() ?? Response.json({ value: [] }));
+  (userId = "u-1", { user, tickets, projects }: Answers = {}): AdoFetch =>
+  async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith("/connectionData")) {
+      return (
+        user?.() ??
+        Response.json({ authenticatedUser: { id: userId, providerDisplayName: "Dana" } })
+      );
+    }
+    const asked = pathname.endsWith("/_apis/projects") ? projects : tickets;
+    return asked?.() ?? Response.json({ value: [] });
+  };
 
 function harness() {
   const db = new Database(":memory:");
@@ -88,13 +94,14 @@ function harness() {
 }
 
 describe("connector.auth azure_devops", () => {
-  test("one row, two questions, and the three values are stored", async () => {
+  test("one row, three questions, and the three values are stored", async () => {
     const h = harness();
     await h.auth();
     expect(h.seq).toEqual([
       "egress",
       "/acme/_apis/connectionData",
       "/acme/_apis/wit/workitemrelationtypes",
+      "/acme/_apis/projects",
     ]);
     expect(Object.fromEntries(h.secrets)).toEqual(STORED);
     expect(loadSchedulerState(h.db, "azure_devops")).not.toBeNull();
@@ -134,7 +141,22 @@ describe("connector.auth azure_devops", () => {
     [
       "no right to read tickets",
       organization("u-1", { tickets: () => Response.json({}, { status: 403 }) }),
-      "Work Items (Read)",
+      "may not read tickets. It needs the rights Work Items (Read) and Project and Team (Read)",
+    ],
+    [
+      "a missing right that is answered like a dead token",
+      organization("u-1", { tickets: () => Response.json({}, { status: 401 }) }),
+      "may not read tickets",
+    ],
+    [
+      "no right to list the projects",
+      organization("u-1", { projects: () => Response.json({}, { status: 401 }) }),
+      "may not list the projects",
+    ],
+    [
+      "a failure behind the first question",
+      organization("u-1", { projects: () => Response.json({}, { status: 500 }) }),
+      "could not be asked",
     ],
     ["no network", async () => Promise.reject(new TypeError("fetch failed")), "could not be asked"],
     [

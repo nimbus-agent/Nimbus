@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { RateLimitError } from "../sync/types.ts";
 import {
+  type AdoCall,
   adoContext,
   DAY,
   FakeAzureDevops,
@@ -52,6 +53,61 @@ describe("what is assigned to me", () => {
       c.path.endsWith("wiql") ? Response.json({}, { status: 400 }) : undefined;
     expect(await w.run({ forced: true })).toMatchObject({ hasMore: false });
     expect(w.myWork()).toEqual(["1"]);
+  });
+
+  const fails =
+    (...endings: string[]) =>
+    (c: AdoCall): Response | undefined =>
+      endings.some((e) => c.path.endsWith(e)) ? Response.json({}, { status: 500 }) : undefined;
+
+  test("a project whose changes could not be read is asked all the same", async () => {
+    const w = world();
+    w.azure.put(1, PAY.id, MINE, { at: NOW - 400 * DAY });
+    w.azure.put(2, WEB.id, MINE, { at: NOW - 400 * DAY });
+    await w.run();
+    w.now += DAY + 1;
+    w.azure.intercept = fails("p-web/_apis/wit/reporting/workitemrevisions");
+    await w.run();
+    expect(w.report()?.failed).toEqual(["Web"]);
+    expect(w.myWork()).toEqual(["1", "2"]);
+  });
+
+  test("a project that cannot be asked keeps its old tickets, and does not hold up the others", async () => {
+    const w = world();
+    w.azure.put(1, PAY.id, MINE, { at: NOW - 400 * DAY });
+    await w.run();
+    w.azure.put(2, WEB.id, MINE, { at: NOW - 400 * DAY });
+    w.now += DAY + 1;
+    w.azure.intercept = fails("p-pay/_apis/wit/wiql");
+    w.azure.calls.length = 0;
+    await w.run();
+    expect(w.azure.asked("wiql")).toHaveLength(2);
+    expect(w.myWork()).toEqual(["1", "2"]);
+    w.azure.intercept = undefined;
+    w.azure.calls.length = 0;
+    w.now += 59 * 60_000;
+    await w.run();
+    expect(w.azure.asked("wiql")).toHaveLength(0);
+    w.now += 60_000;
+    await w.run();
+    expect(w.azure.asked("wiql")).toHaveLength(2);
+  });
+
+  test("three projects in a row that cannot be asked end the question", async () => {
+    const w = world(["a", "b", "c", "d", "e"].map((id) => ({ id: `p-${id}`, name: id })));
+    w.azure.intercept = fails("/wiql");
+    await w.run();
+    expect(w.azure.asked("wiql")).toHaveLength(3);
+  });
+
+  test("a project the token may not read is not asked", async () => {
+    const w = world();
+    w.azure.intercept = (c) =>
+      c.path === "p-web/_apis/wit/reporting/workitemrevisions"
+        ? Response.json({}, { status: 403 })
+        : undefined;
+    await w.run();
+    expect(w.azure.asked("wiql").map((c) => c.path)).toEqual(["p-pay/_apis/wit/wiql"]);
   });
 
   test("asked to wait between two projects: the first one is not asked again", async () => {

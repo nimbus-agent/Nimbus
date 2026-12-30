@@ -103,7 +103,7 @@ export function applyAzureDevopsConnectorAuth(
     ["NIMBUS_AZURE_DEVOPS_TOKEN"],
     [
       "Azure DevOps needs a personal access token: nimbus connector auth azure_devops --org <name> --token <token>  (or set NIMBUS_AZURE_DEVOPS_TOKEN)",
-      `  Make one for this organization, with the right Work Items (Read): https://dev.azure.com/${name}/_usersSettings/tokens`,
+      `  Make one for this organization, with the rights Work Items (Read) and Project and Team (Read): https://dev.azure.com/${name}/_usersSettings/tokens`,
     ].join("\n"),
   );
 }
