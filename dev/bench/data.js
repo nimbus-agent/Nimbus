@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798641999296,
+  "lastUpdate": 1798645566351,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3b71f8d278717b5136b158c1547d3e8d3ed74741",
-          "message": "docs: changelog for the manual-test fix batch (#2217-#2221) (#2224)\n\nThe CHANGELOG entry for the batch of fixes from the manual test pass on\nv11.22.0: #2217, #2218, #2219, #2220 and #2221. All five are merged.\n\nPer the parallel-PR convention, the shared CHANGELOG entry lands in one\nPR after the batch. `docs/README.md` has no dated status line, and these\nare bug fixes, so the status summaries in `CLAUDE.md`, `GEMINI.md` and\n`docs/roadmap.md` stay accurate. Nothing else needs changing.\n\nDocs only: no code, tests or schema.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T15:36:05Z",
-          "tree_id": "9f7be3ef67035ff9708783a2eb86bc9e282edb4d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3b71f8d278717b5136b158c1547d3e8d3ed74741"
-        },
-        "date": 1795967196429,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 174.85137374999948,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.63509095000444,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 266.02054459999783,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac609fa164cc204792eaa806947841f0c871042e",
+          "message": "fix(team): a colleague's Proton Mail tool never uses the owner's own Bridge (#2917)\n\nAntigravity reviewed the merged #2904 and #2914 and found four things. Each one was checked against the code and is real.\n\n**Team credentials (I19, #2904, released in 12.29.0)**\n- A team entry for Proton Mail was accepted without its server's address. The connector then uses its default, the Proton Mail Bridge on the computer that holds the entry, so a colleague's tool reached the owner's own local program. `protonmail.imap_host` is needed again.\n- Without `protonmail.smtp_host`, sending goes through the server that is used for reading, not through this computer.\n- A Bitbucket entry with half of each sign-in was accepted and then failed without a useful message. A group in `TEAM_SECRET_ANYOF_GROUPS` can now name keys that only work together, and the refusal lists both complete forms.\n- Found while fixing: a value of only spaces passed the check, although the connectors trim it and then use their default. It counts as missing now.\n\n**Approval questions (I63, #2914, not released yet)**\n- A connection that was asked while undeclared and then declared `mcp` kept its question open until the time ran out, because its answer is refused before it reaches the coordinator. The question now ends as refused when the kind is declared.\n- The I63 page said in four places that a method is open to every kind; `mcp` is the exception.\n\n**Tests**\n- Over a real connection: asked, then declares `mcp`, is refused at once.\n- Every alternative of a sign-in group starts its connector; half pairs and blank values are refused before anything starts; no entry for this computer in the sandbox when the mail server is another one.\n- Gateway ipc, teamvault, federation, engine, platform, security-invariants, connectors; scripts; `preflight:fast`.\n\n**Who must act:** who shares a Proton Mail entry without its address adds it with `nimbus team vault put`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T17:35:52+02:00",
+          "tree_id": "9baf981d47e2b1b76fa8c3a1049e685423670f3a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ac609fa164cc204792eaa806947841f0c871042e"
+        },
+        "date": 1798645559393,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 243.5653557499987,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 243.59565299999812,
             "unit": "ms"
           }
         ]
