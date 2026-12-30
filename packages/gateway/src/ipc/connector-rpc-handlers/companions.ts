@@ -6,7 +6,7 @@ import type { SyncScheduler } from "../../sync/scheduler.ts";
  */
 const COMPANION_SYNCS: ReadonlyMap<string, readonly string[]> = new Map(
   Object.entries({
-    github: ["github_actions", "github_billing", "supply_chain"],
+    github: ["github_actions", "github_billing", "github_security", "supply_chain"],
     gitlab: ["gitlab_billing"],
     bitbucket: ["bitbucket_billing"],
     jenkins: ["jenkins_billing"],

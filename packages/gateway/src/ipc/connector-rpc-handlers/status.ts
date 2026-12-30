@@ -15,6 +15,7 @@ import {
   requireRegisteredSchedulerServiceId,
   resolveConnectorListFilterServiceId,
 } from "../connector-rpc-shared.ts";
+import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 
 /** The rows come from the database; what runs right now only the scheduler knows. */
@@ -98,7 +99,7 @@ export async function withConfiguredInstance(
   hit: ConnectorRpcHit,
 ): Promise<ConnectorRpcHit> {
   const row = hit.value as { serviceId?: unknown } | null;
-  const githubFamily = ["github", "github_actions", "github_billing", "supply_chain"];
+  const githubFamily = withCompanions("github");
   if (row?.serviceId === "bitbucket") return withBitbucketCredential(ctx, hit);
   if (row?.serviceId === "monday") return withMondayDetail(ctx, hit);
   if (typeof row?.serviceId !== "string" || !githubFamily.includes(row.serviceId)) return hit;

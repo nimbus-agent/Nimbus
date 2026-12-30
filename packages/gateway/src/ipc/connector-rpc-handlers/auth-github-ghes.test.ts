@@ -279,11 +279,15 @@ describe("cursor invalidation lives in connector.auth github", () => {
       botPrs: [run],
     });
     expect(cursorOf("github_actions")).toBe("nimbus-gha1:abc");
+    // The new token may read other alerts: all are looked at again, and at once.
+    expect(cursorOf("github_security")).toBeNull();
 
     // The same token again changes nothing.
     setSchedulerCursor(db, "github", old);
+    setSchedulerCursor(db, "github_security", "nimbus-ghsec1:abc");
     await handleConnectorAuth(ctxFor({}));
     expect(cursorOf("github")).toBe(old);
+    expect(cursorOf("github_security")).toBe("nimbus-ghsec1:abc");
   });
 
   test("the first-ever auth against a GHES registers github and its companions and does not throw", async () => {
@@ -293,7 +297,12 @@ describe("cursor invalidation lives in connector.auth github", () => {
       service_id: string;
     }[];
     // github_billing (Phase 7 slice 5) is registered too; on a GHES base it records a gap and makes no request.
-    expect(ids.map((r) => r.service_id)).toEqual(["github", "github_actions", "github_billing"]);
+    expect(ids.map((r) => r.service_id)).toEqual([
+      "github",
+      "github_actions",
+      "github_billing",
+      "github_security",
+    ]);
   });
 });
 

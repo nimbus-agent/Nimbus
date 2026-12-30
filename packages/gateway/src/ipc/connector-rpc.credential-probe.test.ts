@@ -25,6 +25,7 @@ function fakeLocalIndex(): LocalIndex {
   LocalIndex.ensureSchema(db);
   return {
     ensureConnectorSchedulerRegistration: () => {},
+    clearConnectorSyncCursor: () => {},
     getDatabase: () => db,
   } as unknown as LocalIndex;
 }

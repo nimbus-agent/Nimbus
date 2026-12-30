@@ -19,7 +19,7 @@ const GROUPS: readonly [string, (to: Registrar) => void, readonly string[]][] = 
   [
     "security",
     (to) => registerSecuritySyncables(to, new Database(":memory:")),
-    ["semgrep", "wiz", "gitguardian", "firehydrant", "okta"],
+    ["semgrep", "wiz", "gitguardian", "github_security", "firehydrant", "okta"],
   ],
   [
     "data platform",

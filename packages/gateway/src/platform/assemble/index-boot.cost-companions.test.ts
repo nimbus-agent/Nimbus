@@ -8,6 +8,7 @@ import { ensureGithubCircleCiSchedulerCompanions } from "./index-boot.ts";
 
 const COMPANIONS = [
   "github_billing",
+  "github_security",
   "gitlab_billing",
   "bitbucket_billing",
   "jenkins_billing",
@@ -34,7 +35,7 @@ async function registeredWith(
   }
 }
 
-describe("ensureGithubCircleCiSchedulerCompanions, the cost syncs", () => {
+describe("ensureGithubCircleCiSchedulerCompanions, the syncs without a sign-in of their own", () => {
   test("registers none of them with an empty vault", async () => {
     expect(await registeredWith([])).toEqual([]);
   });

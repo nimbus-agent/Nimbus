@@ -20,7 +20,7 @@ import {
 
 const REPO_FILE_SERVICES: ReadonlySet<string> = new Set(["github", "gitlab"]);
 
-/** At most this many repos are watched for dependency-bot PRs; the rest are counted, not read. */
+/** At most this many repos are watched for dependency-bot PRs and for security alerts; the rest are counted, not read. */
 export const GITHUB_WATCHED_REPOS_CAP = 50;
 
 export interface RepoFileSyncCapabilities {
@@ -31,9 +31,9 @@ export interface RepoFileSyncCapabilities {
   /** Drops the rows of every repo no declared service binds any more. Returns repos removed. */
   pruneUnboundRepoFiles(): number;
   /**
-   * Phase 12 S6: the `owner/repo` ids the GitHub sync watches for dependency-bot PRs: declared services'
+   * The `owner/repo` ids watched for dependency-bot PRs and for security alerts: declared services'
    * repos, Backstage Components' repos and `[github] watch_repos`, de-duplicated case-insensitively, valid
-   * GitHub ids only, sorted, capped at 50 (`dropped` counts the rest). GitHub sync only (not GitLab). The ids
+   * GitHub ids only, sorted, capped at 50 (`dropped` counts the rest). The GitHub sync and GitHub's security alerts only (not GitLab). The ids
    * apply to the one host the Vault names. Without a config dir the toml source contributes nothing.
    */
   githubWatchedRepos(): { readonly repos: readonly string[]; readonly dropped: number };
@@ -87,7 +87,7 @@ export function buildRepoFileSyncCapabilities(
     },
     // Its own check, not `allowed`: GitLab may use the repo-file capabilities but not this one.
     githubWatchedRepos: () => {
-      if (serviceId !== "github") {
+      if (serviceId !== "github" && serviceId !== "github_security") {
         throw new Error(`githubWatchedRepos is not available to "${serviceId}".`);
       }
       return watchedGithubRepos(db, opts.configDir);

@@ -46,6 +46,23 @@ export const NOT_READ_YET: ListMemory = {
   wholeMs: null,
 };
 
+/** What is known of a repository before its first read. */
+export function unreadRepo(name: string): RepoMemory {
+  return { name, lists: eachList(() => NOT_READ_YET), unwatchedSince: null };
+}
+
+export function withList(
+  m: AlertMemory,
+  repo: string,
+  list: AlertList,
+  memory: ListMemory,
+): AlertMemory {
+  const repos = m.repos.map((r) =>
+    r.name === repo ? { ...r, lists: { ...r.lists, [list]: memory } } : r,
+  );
+  return { ...m, repos };
+}
+
 /** The three lists of one repository, each made by `make`. */
 function eachList(make: (list: AlertList) => ListMemory): RepoMemory["lists"] {
   return { dependabot: make("dependabot"), code: make("code"), secret: make("secret") };
@@ -130,7 +147,7 @@ export function carryRepos(
   const now = watched.repos.map((name): RepoMemory => {
     const known = before.get(name.toLowerCase());
     before.delete(name.toLowerCase());
-    return { name, lists: known?.lists ?? eachList(() => NOT_READ_YET), unwatchedSince: null };
+    return { ...(known ?? unreadRepo(name)), name, unwatchedSince: null };
   });
   const forget: string[] = [];
   for (const left of before.values()) {
@@ -141,15 +158,17 @@ export function carryRepos(
   return { memory: { repos: now, dropped: watched.dropped }, forget };
 }
 
-/** The lists whose turn it is: those never tried, then the oldest attempt. */
+/** The lists whose turn it is, all of them when the owner asks: those never tried, then the oldest attempt. */
 export function dueLists(
   m: AlertMemory,
   nowMs: number,
+  forced = false,
 ): readonly { readonly repo: string; readonly list: AlertList }[] {
   const due = watchedRepos(m).flatMap((r) =>
     ALERT_LISTS.flatMap((list) => {
       const { attemptMs } = r.lists[list];
-      if (attemptMs !== null && nowMs - attemptMs < LIST_INTERVAL_MS) return [];
+      const rests = attemptMs !== null && nowMs - attemptMs < LIST_INTERVAL_MS;
+      if (rests && !forced) return [];
       return [{ repo: r.name, list, last: attemptMs ?? Number.NEGATIVE_INFINITY }];
     }),
   );
