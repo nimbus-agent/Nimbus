@@ -131,11 +131,16 @@ describe("ToolExecutor — HITL whitelist", () => {
     const wave4 = new Set(
       CONNECTOR_WRITE_ROWS.filter((r) => r.wave === 4).map((r) => r.actionType),
     );
+    // A change that sends what its prompt read is refused unasked where nothing can read it.
+    const pinned = new Set(
+      CONNECTOR_WRITE_ROWS.filter((r) => r.before?.pinAs !== undefined).map((r) => r.actionType),
+    );
+    expect(pinned.size).toBe(3);
     for (const actionType of HITL_REQUIRED) {
       const m = createMocks(true);
       const exec = new ToolExecutor(m.consent, m.audit, m.connectors, undefined, NULL_EGRESS_SINK);
       const out = await exec.execute({ type: actionType });
-      if (wave4.has(actionType) || guardConfirmPlan(actionType)) {
+      if (wave4.has(actionType) || pinned.has(actionType) || guardConfirmPlan(actionType)) {
         expect(m.consentCalls, actionType).toHaveLength(0);
         expect(out.status, actionType).toBe("rejected");
       } else {

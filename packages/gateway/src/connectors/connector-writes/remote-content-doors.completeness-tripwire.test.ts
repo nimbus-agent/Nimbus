@@ -81,6 +81,10 @@ function schemaTextKeys(toolId: string): readonly string[] {
         (m) => m[1] ?? "",
       ),
     );
+    // And one made from another (`const commentSchema = descriptionSchema.refine(...)`).
+    for (const m of file.matchAll(/\bconst\s+([\w$]+)\s*=\s*([\w$]+)\.refine\(/g)) {
+      if (stringSchemas.has(m[2] ?? "")) stringSchemas.add(m[1] ?? "");
+    }
     for (const m of text.matchAll(
       /\b(body|text|description|content|message)\s*:\s*(z\s*\.\s*string\b|[A-Za-z_$][\w$]*)/g,
     )) {
@@ -102,12 +106,12 @@ describe("B3r and B3w completeness tripwire", () => {
   // An outside agent reaches every row the model is offered, so one set covers both.
   const doorRows = CONNECTOR_WRITE_ROWS.filter((r) => isModelOfferableRow(r));
 
-  test("the scanned rows are exactly the thirty-three, with exactly the field column", () => {
+  test("the scanned rows are exactly the thirty-six, with exactly the field column", () => {
     const fields = Object.fromEntries(
       remoteContentScannedRows().map((id) => [id, remoteContentScannedKeys(id)]),
     );
     // `toEqual` on the object compares its key set too: it pins the row list as well as the fields.
-    expect(remoteContentScannedRows()).toHaveLength(33);
+    expect(remoteContentScannedRows()).toHaveLength(36);
     expect(fields).toEqual({
       outlook_draft_create: ["body"],
       confluence_page_create: ["storageHtml"],
@@ -139,6 +143,9 @@ describe("B3r and B3w completeness tripwire", () => {
       linear_issue_create: ["description"],
       linear_issue_update: ["description"],
       monday_comment_add: ["body"],
+      azure_devops_ticket_comment_add: ["body"],
+      azure_devops_ticket_create: ["description"],
+      azure_devops_ticket_update: ["description"],
       // 0.25.0: the security triage note or comment (optional; each scanner renders Markdown).
       semgrep_finding_triage: ["note"],
       sonarqube_issue_transition: ["comment"],

@@ -6,6 +6,7 @@ import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { CHATOPS_POST_TOOL_IDS } from "../../chatops/transport/connector-post.ts";
 import { TRIBAL_KB_WRITE_TOOL_IDS } from "../../tribal/tribal-write-gate.ts";
 import {
+  constStatement,
   followedConstStatement,
   topLevelArgs,
   withSchemaArgumentDeclarations,
@@ -132,8 +133,12 @@ describe("connector write manifest", () => {
       const shape = /^iac_terraform_(apply|destroy|apply_refresh_only)$/.test(r.toolId)
         ? (fileCode.match(/const applyShape = \{[^}]*\}/)?.[0] ?? "")
         : "";
-      const call = `${declared}
-${shape}`;
+      // An object literal may spread a const of the registering function (`{ ...target, state }`, as
+      // the Azure DevOps changes do): its keys are the tool's too.
+      const spread = [...own.matchAll(/\.\.\.([A-Za-z_$][\w$]*)\s*[,}]/g)].map(
+        (m) => constStatement(fileCode, m[1] ?? "") ?? "",
+      );
+      const call = [declared, shape, ...spread].join("\n");
       // A key is declared as `key:` or as a shorthand property (`key,` / `key }`: connectors
       // 0.20.0's Google Calendar schemas take `summary` and `sendUpdates` from consts).
       const declares = (k: string): boolean =>

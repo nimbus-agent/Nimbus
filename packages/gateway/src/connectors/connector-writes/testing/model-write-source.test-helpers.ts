@@ -48,6 +48,7 @@ export const REAL_SERVICES = [
   "jira",
   "linear",
   "monday",
+  "azure_devops",
   "notion",
   "confluence",
   "gmail",

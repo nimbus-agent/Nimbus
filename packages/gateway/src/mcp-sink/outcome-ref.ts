@@ -20,6 +20,7 @@ const LINK_FIELDS = [
   "htmlLink",
   "url",
   "permalink",
+  "page",
 ] as const;
 
 const JIRA_SELF = /^(https:\/\/[^?#]+?)\/rest\/api\/[^/]+\/issue\/[^/]+$/;

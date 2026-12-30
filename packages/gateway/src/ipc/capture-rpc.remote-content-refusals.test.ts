@@ -125,6 +125,9 @@ describe("B3r act door: remote content is refused at submit and at accept", () =
   test("the scanned types an approved agent can propose are all proposable (no mail send among them)", () => {
     const types = new Set(ACT_REFUSED_CASES.map(typeOf));
     expect([...types].sort((a, b) => a.localeCompare(b))).toEqual([
+      "azure_devops.ticket.comment",
+      "azure_devops.ticket.create",
+      "azure_devops.ticket.update",
       "bitbucket.pr.comment.create",
       "confluence.comment.add",
       "confluence.page.append",

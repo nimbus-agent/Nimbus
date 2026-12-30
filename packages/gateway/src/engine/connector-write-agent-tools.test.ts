@@ -312,11 +312,11 @@ describe("description and schema", () => {
 // AD3a-2a task 2: the "reader unlisted" and "prepare tool unlisted" helpers moved to `listed-support.ts`
 // (shared with the agent door). The model door's offered set over the REAL table, with and without the
 // readers and prepare tools listed, must be what it was before the move (pre-move 126 / 84; 0.25.0
-// added the four triage rows to both, 0.28.0 seven AWS rows, 0.29.0 five Azure rows, 0.30.0 six GCP rows (four bare), 0.31.0 two Vantage rows and 0.32.0 two Kubecost rows (none bare), 0.33.0 four CloudZero rows (two bare), 0.36.0 seven Datadog, CloudHealth and Flexera rows (one bare): 142 / 92 before them).
-const SNAP_FULL_COUNT = 168;
-const SNAP_FULL_DIGEST = "9131aac319f241ef12f95a65baa56312bac27f79a53259ca42310c82c5f0e2a5";
-const SNAP_BARE_COUNT = 104;
-const SNAP_BARE_DIGEST = "0f53553842d9f4fde5ba261d6013add0fcb53a2761ea39416b2c17121fd6c7da";
+// added the four triage rows to both, 0.28.0 seven AWS rows, 0.29.0 five Azure rows, 0.30.0 six GCP rows (four bare), 0.31.0 two Vantage rows and 0.32.0 two Kubecost rows (none bare), 0.33.0 four CloudZero rows (two bare), 0.36.0 seven Datadog, CloudHealth and Flexera rows (one bare), 0.41.0 five Azure DevOps rows: 142 / 92 before them).
+const SNAP_FULL_COUNT = 173;
+const SNAP_FULL_DIGEST = "bf9da3a87c1084be60359e3f29d13a1cc511db1ddf1d0e0947396693042439b4";
+const SNAP_BARE_COUNT = 109;
+const SNAP_BARE_DIGEST = "dd00536e15416cebf837eddc5eae9f629dc9fdc6a57b68533fa5000d88b040d2";
 describe("the model door's offered set over the real table (listing-helper extraction snapshot)", () => {
   async function offered(withSupportTools: boolean): Promise<string[]> {
     const offerable = CONNECTOR_WRITE_ROWS.filter(isModelOfferableRow);

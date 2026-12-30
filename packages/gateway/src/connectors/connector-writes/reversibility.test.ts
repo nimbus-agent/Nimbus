@@ -227,6 +227,8 @@ describe("reversibility: six reversible rows, each proven by a recorded before-s
 
 describe("reversibility: the irreversible rows and the default", () => {
   const IRREVERSIBLE = [
+    "azure_devops_ticket_comment_add",
+    "azure_devops_ticket_create",
     "firehydrant_incident_close",
     "firehydrant_incident_resolve",
     "okta_user_unsuspend",
@@ -281,7 +283,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     expect(d?.class === "irreversible" && d.reason.length > 0).toBe(true);
   });
 
-  test("the table holds exactly the thirty-two reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts, the 0.33.0 CloudZero rows in cloudzero-cost-reversibility.test.ts, the 0.36.0 Datadog, CloudHealth and Flexera rows in cost-undo-0-36.test.ts)", () => {
+  test("the table holds exactly the thirty-five reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts, the 0.28.0 AWS cost rows in aws-cost-rows.test.ts, the 0.29.0 Azure cost rows in azure-cost-reversibility.test.ts, the 0.41.0 Azure DevOps rows in azure-devops-reversibility.test.ts, the 0.30.0 GCP cost rows in gcp-cost-reversibility.test.ts, the 0.31.0 Vantage budget rows in vantage-cost-reversibility.test.ts, the 0.32.0 Kubecost budget rows in kubecost-cost-reversibility.test.ts, the 0.33.0 CloudZero rows in cloudzero-cost-reversibility.test.ts, the 0.36.0 Datadog, CloudHealth and Flexera rows in cost-undo-0-36.test.ts)", () => {
     const reversible = Object.entries(REVERSIBILITY_TABLE)
       .filter(([, e]) => e.decl.class === "reversible")
       .map(([id]) => id)
@@ -299,6 +301,9 @@ describe("reversibility: the irreversible rows and the default", () => {
       "azure_advisor_recommendation_postpone",
       "azure_advisor_recommendation_reactivate",
       "azure_budget_update",
+      "azure_devops_ticket_assign",
+      "azure_devops_ticket_state_set",
+      "azure_devops_ticket_update",
       "cloudhealth_budget_update",
       "cloudzero_budget_update",
       "cloudzero_insight_update",

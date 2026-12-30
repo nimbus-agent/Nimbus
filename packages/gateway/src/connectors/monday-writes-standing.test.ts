@@ -14,7 +14,8 @@ import {
   NOW,
   seedWorkflow,
 } from "./connector-writes/standing-fixtures.test-helpers.ts";
-import { fakeMonday, installedMondayTools } from "./testing/monday-writes.test-helpers.ts";
+import { installedTools } from "./testing/connector-write-harness.test-helpers.ts";
+import { fakeMonday } from "./testing/monday-writes.test-helpers.ts";
 
 const TOKEN = "MONDAY_API_TOKEN";
 const held = process.env[TOKEN];
@@ -65,7 +66,7 @@ function scheduledAction(): PlannedAction {
 /** Runs the scheduled write; `afterFirstRead` changes the item before the gateway reads it again. */
 async function run(afterFirstRead: () => void) {
   const action = scheduledAction();
-  const tools = await installedMondayTools();
+  const tools = await installedTools("monday");
   let reads = 0;
   const executor = buildUnattendedWorkflowWriteExecutor({
     localIndex: new LocalIndex(db),

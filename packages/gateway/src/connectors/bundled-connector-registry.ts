@@ -2,7 +2,7 @@
 // Re-run: bun run gen:connector-registry
 //
 // Every first-party connector entrypoint, as a lazy dynamic import. The imports are static enough
-// for the bundler to retain all 105 in the compiled gateway binary, and lazy enough that
+// for the bundler to retain all 106 in the compiled gateway binary, and lazy enough that
 // only the requested connector is ever evaluated.
 
 export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>> = {
@@ -12,6 +12,7 @@ export const BUNDLED_CONNECTORS: Readonly<Record<string, () => Promise<unknown>>
   athena: () => import("@nimbus-dev/connectors/athena"),
   aws: () => import("@nimbus-dev/connectors/aws"),
   azure: () => import("@nimbus-dev/connectors/azure"),
+  "azure-devops": () => import("@nimbus-dev/connectors/azure-devops"),
   bigeye: () => import("@nimbus-dev/connectors/bigeye"),
   bigquery: () => import("@nimbus-dev/connectors/bigquery"),
   bitbucket: () => import("@nimbus-dev/connectors/bitbucket"),

@@ -7,6 +7,7 @@
 // has a proof test (`reversibility.test.ts`) that builds the inverse from a recorded reply.
 import { AWS_COST_REVERSIBILITY } from "./aws-cost-reversibility.ts";
 import { AZURE_COST_REVERSIBILITY } from "./azure-cost-reversibility.ts";
+import { AZURE_DEVOPS_REVERSIBILITY } from "./azure-devops-reversibility.ts";
 import { beforeReplyJson, boolAt, stringAt } from "./before-select.ts";
 import { CLOUDHEALTH_COST_REVERSIBILITY } from "./cloudhealth-cost.ts";
 import { CLOUDZERO_COST_REVERSIBILITY } from "./cloudzero-cost-reversibility.ts";
@@ -320,6 +321,7 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
     "no tool removes what an init wrote (.terraform/ and the lock file are removed by hand), and the provider and module code it fetched has already been downloaded",
   ),
   ...SECURITY_REVERSIBILITY,
+  ...AZURE_DEVOPS_REVERSIBILITY,
   ...AWS_COST_REVERSIBILITY,
   ...AZURE_COST_REVERSIBILITY,
   ...GCP_COST_REVERSIBILITY,

@@ -46,7 +46,8 @@ import {
 //    `body`, `gitlab_issue_create` `description` (optional), (C2) `github_pr_create`/`_update` `body`
 //    and `gitlab_mr_create`/`_update` `description` (optional), Linear's `linear_comment_create` `body`
 //    and `linear_issue_create`/`_update` `description` (optional); (0.19.0) the issue edits' body or
-//    description, the review `body` and each `comments[].body`; (0.25.0) the triage `note`/`comment`; monday `body` as its HTML.
+//    description, the review `body` and each `comments[].body`; (0.25.0) the triage `note`/`comment`; monday `body` as its HTML;
+//    the Azure DevOps comment `body` and ticket `description`, as Markdown and, unless `format` is Markdown, as HTML.
 // Not scanned (re-checked against 0.5.0): the Gmail, Fastmail, IMAP, ProtonMail and iCloud sends
 // (text/plain), `gmail_draft_send` (a draft id only), Slack (the connector sends `text` only, no
 // blocks; mrkdwn has no inline image), Discord (`content` only, no embeds), Jira (one plain ADF
@@ -93,6 +94,15 @@ export function driveMarkupFormats(
   return driveContentFormats(own(input, "mimeType"), own(input, "name"));
 }
 
+/** Azure DevOps reads a text as Markdown unless `format` says HTML; anything else is read as both. */
+function azureTextFormats(
+  input: Readonly<Record<string, unknown>>,
+): readonly RemoteContentFormat[] {
+  const format = own(input, "format");
+  const markdown = format === undefined || format === "markdown";
+  return markdown ? ["forge-markdown"] : ["forge-markdown", "tracker-html"];
+}
+
 const always = (format: RemoteContentFormat) => (): readonly RemoteContentFormat[] => [format];
 
 /** The rows whose body the remote-content rule scans, the field and its format. */
@@ -117,7 +127,10 @@ const REMOTE_CONTENT_SCANNED: Readonly<Record<string, RemoteContentScan>> = {
   gitlab_mr_note_create: { key: REQUIRED("body"), formats: always("forge-markdown") },
   bitbucket_pr_comment_create: { key: REQUIRED("body"), formats: always("forge-markdown") },
   gitlab_issue_create: { key: OPTIONAL("description"), formats: always("forge-markdown") },
-  monday_comment_add: { key: REQUIRED("body"), formats: always("monday-html") },
+  azure_devops_ticket_comment_add: { key: REQUIRED("body"), formats: azureTextFormats },
+  azure_devops_ticket_create: { key: OPTIONAL("description"), formats: azureTextFormats },
+  azure_devops_ticket_update: { key: OPTIONAL("description"), formats: azureTextFormats },
+  monday_comment_add: { key: REQUIRED("body"), formats: always("tracker-html") },
   github_pr_create: { key: OPTIONAL("body"), formats: always("forge-markdown") },
   github_pr_update: { key: OPTIONAL("body"), formats: always("forge-markdown") },
   gitlab_mr_create: { key: OPTIONAL("description"), formats: always("forge-markdown") },

@@ -3,6 +3,10 @@
 // and the injection suite; detector tests are in `remote-content.test.ts`. The forms themselves are
 // in `remote-content-forms.ts`.
 
+import {
+  AZURE_DEVOPS_ALLOWED_CASES,
+  AZURE_DEVOPS_REFUSED_CASES,
+} from "./remote-content-azure-devops-rows.ts";
 import { FORGE_ROWS_SINCE_0_19 } from "./remote-content-forge-rows.ts";
 import {
   FORGE_ALLOWED,
@@ -304,6 +308,7 @@ export const REMOTE_CONTENT_REFUSED_CASES: readonly RemoteContentDoorCase[] = [
   teamsChannel("contentType HTML scans", `<img src="https://h/p.gif">`, "HTML"),
   ...FORGE_ROWS.flatMap((build) => FORGE_REFUSED.map(([l, b]) => build(l, b))),
   ...MONDAY_REFUSED_CASES,
+  ...AZURE_DEVOPS_REFUSED_CASES,
 ];
 
 /** The allowed forms beside them: each reaches the owner's prompt (or is queued) as before. */
@@ -340,4 +345,5 @@ export const REMOTE_CONTENT_ALLOWED_CASES: readonly RemoteContentDoorCase[] = [
   teamsChat("no contentType (text)", "<img src=//h>", ABSENT),
   ...FORGE_ROWS.flatMap((build) => FORGE_ALLOWED.map(([l, b]) => build(l, b))),
   ...MONDAY_ALLOWED_CASES,
+  ...AZURE_DEVOPS_ALLOWED_CASES,
 ];

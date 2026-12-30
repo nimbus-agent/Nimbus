@@ -14,11 +14,8 @@ import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
 import { ineligibleReason } from "../standing/standing-rule-derive.ts";
 import { MONDAY_ROWS } from "./connector-writes/monday-rows.ts";
 import { dispatchMonday, MAY_HAVE_APPLIED } from "./monday-dispatch.ts";
-import {
-  fakeMonday,
-  installedMondayTools,
-  mondayHarness,
-} from "./testing/monday-writes.test-helpers.ts";
+import { installedTools, writeHarness } from "./testing/connector-write-harness.test-helpers.ts";
+import { fakeMonday } from "./testing/monday-writes.test-helpers.ts";
 
 const INPUTS: Readonly<Record<string, Record<string, unknown>>> = {
   monday_item_create: { boardId: "42", name: "New", groupId: "topics" },
@@ -45,7 +42,7 @@ let restore: () => void;
 const held = process.env["MONDAY_API_TOKEN"];
 
 beforeAll(async () => {
-  connector = await installedMondayTools();
+  connector = await installedTools("monday");
 });
 beforeEach(() => {
   process.env["MONDAY_API_TOKEN"] = "invented-token";
@@ -61,14 +58,14 @@ afterAll(() => {
 
 describe("monday.com writes through the gate", () => {
   test.each(Object.keys(INPUTS))("%s: nothing is sent when the owner declines", async (id) => {
-    const { executor, seen } = mondayHarness(connector, { approve: false });
+    const { executor, seen } = writeHarness(connector, { approve: false });
     expect((await executor.execute(write(id))).status).toBe("rejected");
     expect(seen.prompts).toHaveLength(1);
     expect(monday.state.mutations).toEqual([]);
   });
 
   test.each(Object.keys(INPUTS))("%s: one mutation after approval", async (id) => {
-    const { executor, seen } = mondayHarness(connector);
+    const { executor, seen } = writeHarness(connector);
     expect((await executor.execute(write(id))).status).toBe("ok");
     expect(monday.state.mutations).toHaveLength(1);
     expect(seen.egress.every((e) => e === "monday authorized")).toBe(true);
@@ -77,7 +74,7 @@ describe("monday.com writes through the gate", () => {
   });
 
   test("the prompt shows the item as it is, by name", async () => {
-    const { executor, seen } = mondayHarness(connector);
+    const { executor, seen } = writeHarness(connector);
     await executor.execute(write("monday_item_status_set"));
     expect(seen.details[0]).toMatchObject({
       before: {
@@ -94,7 +91,7 @@ describe("monday.com writes through the gate", () => {
   });
 
   test("a create shows the board and group by name, an assign who is replaced", async () => {
-    const created = mondayHarness(connector);
+    const created = writeHarness(connector);
     await created.executor.execute(write("monday_item_create"));
     expect(created.seen.details[0]).toMatchObject({
       before: {
@@ -104,7 +101,7 @@ describe("monday.com writes through the gate", () => {
         ],
       },
     });
-    const assigned = mondayHarness(connector);
+    const assigned = writeHarness(connector);
     await assigned.executor.execute(write("monday_item_assign"));
     expect(JSON.stringify(assigned.seen.details[0])).toContain("User 11 (person 11)");
   });
@@ -130,7 +127,7 @@ describe("monday.com writes through the gate", () => {
     ],
   ];
   test.each(CHANGES)("%s: refused when the column changed after the prompt", async (id, change) => {
-    const { executor, seen } = mondayHarness(connector, { whileAsked: change });
+    const { executor, seen } = writeHarness(connector, { whileAsked: change });
     expect(await executor.execute(write(id))).toMatchObject({
       status: "rejected",
       reason: PINNED_CHANGED_REFUSAL,
@@ -141,7 +138,7 @@ describe("monday.com writes through the gate", () => {
   });
 
   test("a rename is refused when the name changed after the prompt", async () => {
-    const { executor } = mondayHarness(connector, {
+    const { executor } = writeHarness(connector, {
       whileAsked: () => {
         monday.state.name = "Renamed meanwhile";
       },
@@ -155,14 +152,14 @@ describe("monday.com writes through the gate", () => {
 
   test.each(PINNED)("%s: refused with no prompt when the item cannot be read", async (id) => {
     monday.state.unreadable = true;
-    const { executor, seen } = mondayHarness(connector);
+    const { executor, seen } = writeHarness(connector);
     expect(await executor.execute(write(id))).toMatchObject({ reason: PINNED_UNREAD_REFUSAL });
     expect(seen.prompts).toEqual([]);
     expect(monday.state.mutations).toEqual([]);
   });
 
   test("a second read that fails refuses the write, and does not say the item changed", async () => {
-    const { executor, seen } = mondayHarness(connector, {
+    const { executor, seen } = writeHarness(connector, {
       whileAsked: () => {
         monday.state.unreadable = true;
       },
@@ -176,14 +173,14 @@ describe("monday.com writes through the gate", () => {
   });
 
   test.each(PINNED)("%s: refused by an executor that cannot read", async (id) => {
-    const { executor, seen } = mondayHarness(connector, { withRunner: false });
+    const { executor, seen } = writeHarness(connector, { withRunner: false });
     expect(await executor.execute(write(id))).toMatchObject({ reason: PINNED_UNREAD_REFUSAL });
     expect(seen.prompts).toEqual([]);
     expect(seen.dispatched).toEqual([]);
   });
 
   test("a column the item does not have is refused before the prompt", async () => {
-    const { executor, seen } = mondayHarness(connector);
+    const { executor, seen } = writeHarness(connector);
     const input = { itemId: "555", columnId: "nope", value: "x" };
     // The fake answers any asked column; the gateway's read asks for all and finds no `nope`.
     expect(await executor.execute(write("monday_item_update", input))).toMatchObject({
@@ -196,7 +193,7 @@ describe("monday.com writes through the gate", () => {
     "%s: a lost reply is never resent, and says it may have been applied",
     async (id) => {
       monday.state.mode = "lost";
-      const { executor } = mondayHarness(connector);
+      const { executor } = writeHarness(connector);
       await expect(executor.execute(write(id))).rejects.toThrow(MAY_HAVE_APPLIED);
       expect(monday.state.mutations).toHaveLength(1);
     },
@@ -204,19 +201,19 @@ describe("monday.com writes through the gate", () => {
 
   test.each(PINNED)("%s: an unconfirmed result is not reported as done", async (id) => {
     monday.state.mode = "ignored";
-    const { executor } = mondayHarness(connector);
+    const { executor } = writeHarness(connector);
     await expect(executor.execute(write(id))).rejects.toThrow("confirmed: false");
   });
 
   test("the calls a write makes are counted: its reads and its own", async () => {
-    const column = mondayHarness(connector);
+    const column = writeHarness(connector);
     await column.executor.execute(write("monday_item_update"));
     // The prompt's read, the read after the answer, and the connector's read and write.
     expect(column.seen.calls).toBe(4);
-    const added = mondayHarness(connector);
+    const added = writeHarness(connector);
     await added.executor.execute(write("monday_comment_add"));
     expect(added.seen.calls).toBe(2);
-    const declined = mondayHarness(connector, { approve: false });
+    const declined = writeHarness(connector, { approve: false });
     await declined.executor.execute(write("monday_item_update"));
     expect(declined.seen.calls).toBe(1);
   });
@@ -236,9 +233,9 @@ describe("monday.com writes through the gate", () => {
 
   test("the owner's own step is read and checked too, where the executor reads every origin", async () => {
     const { origin: _model, ...own } = write("monday_item_update");
-    const door = mondayHarness(connector);
+    const door = writeHarness(connector);
     expect(await door.executor.execute(own)).toMatchObject({ reason: PINNED_UNREAD_REFUSAL });
-    const step = mondayHarness(connector, { readsEveryOrigin: true });
+    const step = writeHarness(connector, { readsEveryOrigin: true });
     expect((await step.executor.execute(own)).status).toBe("ok");
     expect(monday.state.mutations).toHaveLength(1);
   });
@@ -246,7 +243,7 @@ describe("monday.com writes through the gate", () => {
   test.each(["model", "agent"] as const)(
     "a delegate never answers a write of %s origin",
     async (origin) => {
-      const { executor, seen } = mondayHarness(connector, { delegate: true });
+      const { executor, seen } = writeHarness(connector, { delegate: true });
       const proposer = {
         door: "agent" as const,
         captureId: "cap_0123456789abcdef0123456789abcdef",
@@ -265,7 +262,7 @@ describe("monday.com writes through the gate", () => {
 
   test("a delegate's approval is held to the same second read", async () => {
     const { origin: _model, ...own } = write("monday_item_status_set");
-    const { executor, seen } = mondayHarness(connector, {
+    const { executor, seen } = writeHarness(connector, {
       delegate: true,
       readsEveryOrigin: true,
       whileAsked: () => {

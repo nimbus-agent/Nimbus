@@ -1,6 +1,7 @@
 // packages/gateway/src/connectors/connector-write-dispatch.ts
 import { isBeforeReadActionType } from "../engine/before-state.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
+import { dispatchAzureDevops, isAzureDevopsAction } from "./azure-devops-dispatch.ts";
 import { connectorWriteByActionType } from "./connector-write-registry.ts";
 import { type ConnectorWriteContext, invokeConnectorWrite } from "./connector-write-transport.ts";
 import { CONNECTOR_WRITE_ROWS } from "./connector-writes/index.ts";
@@ -22,11 +23,11 @@ function otherToolNamed(action: PlannedAction, toolId: string, service: string):
   );
 }
 
-/** A monday.com write is a `mesh` row, so the registry alone would let it name a read. */
-function mondayRefusal(action: PlannedAction): Error | undefined {
+/** The refusal of a `mesh` row's write: the registry alone would let it name a read. */
+function meshRowRefusal(action: PlannedAction, service: string): Error | undefined {
   if (isBeforeReadActionType(action.type)) return undefined;
   const row = CONNECTOR_WRITE_ROWS.find((r) => r.actionType === action.type);
-  return row === undefined ? undefined : otherToolNamed(action, row.toolId, "monday");
+  return row === undefined ? undefined : otherToolNamed(action, row.toolId, service);
 }
 
 /**
@@ -52,9 +53,14 @@ export function createConnectorWriteDispatcher(
     },
     dispatch(action: PlannedAction): Promise<unknown> {
       if (isMondayAction(action.type)) {
-        const wrongTool = mondayRefusal(action);
+        const wrongTool = meshRowRefusal(action, "monday");
         if (wrongTool !== undefined) return Promise.reject(wrongTool);
         return dispatchMonday(inner, deps, action);
+      }
+      if (isAzureDevopsAction(action.type)) {
+        const wrongTool = meshRowRefusal(action, "azure_devops");
+        if (wrongTool !== undefined) return Promise.reject(wrongTool);
+        return dispatchAzureDevops(inner, action);
       }
       const write = connectorWriteByActionType(action.type);
       if (write === undefined) return inner.dispatch(action);

@@ -19,6 +19,17 @@ describe("outcomeRefOf: what the connectors answer", () => {
       "https://acme.example/jira/browse/ENG-7",
     ],
     [
+      "Azure DevOps, a changed ticket",
+      {
+        ok: true,
+        confirmed: true,
+        ticket_id: 7,
+        assigned_to: { name: "Ada", address: "ada@example.com" },
+        page: "https://dev.azure.com/contoso/Web%20Shop/_workitems/edit/7",
+      },
+      "https://dev.azure.com/contoso/Web%20Shop/_workitems/edit/7",
+    ],
+    [
       "monday.com, a created item",
       {
         ok: true,

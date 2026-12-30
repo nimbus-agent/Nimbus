@@ -215,10 +215,10 @@ export function teamsHtmlRemote(text: string, opts: DetectOptions): boolean {
 }
 
 /**
- * monday.com comment HTML: the HTML rules with no `cid:` and no rule of its own. Markdown is plain
- * text to monday, so a `![` is not refused.
+ * HTML of a ticket tracker (a monday.com comment, an Azure DevOps text): the HTML rules with no
+ * `cid:` and no rule of its own. Markdown is plain text in it, so a `![` is not refused.
  */
-export function mondayHtmlRemote(text: string, opts: DetectOptions): boolean {
+export function trackerHtmlRemote(text: string, opts: DetectOptions): boolean {
   return htmlMarkupRemote(text, opts, {
     allowCid: false,
     tripwire: "default",

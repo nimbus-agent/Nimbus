@@ -42,9 +42,9 @@ import { forgeMarkdownRemote } from "./remote-content/forge.ts";
 import {
   DEFAULT_DETECT_OPTIONS,
   type DetectOptions,
-  mondayHtmlRemote,
   outlookHtmlRemote,
   teamsHtmlRemote,
+  trackerHtmlRemote,
 } from "./remote-content/html.ts";
 import { obsidianRemote } from "./remote-content/markdown.ts";
 import { notionRemote } from "./remote-content/notion.ts";
@@ -63,7 +63,7 @@ export { urlIsExternal } from "./remote-content/shared.ts";
 export type RemoteContentFormat =
   | "outlook-html"
   | "teams-html"
-  | "monday-html"
+  | "tracker-html"
   | "confluence-storage"
   | "notion-blocks"
   | "notion-properties"
@@ -93,8 +93,8 @@ export function remoteContentIn(
         return outlookHtmlRemote(text, opts);
       case "teams-html":
         return teamsHtmlRemote(text, opts);
-      case "monday-html":
-        return mondayHtmlRemote(text, opts);
+      case "tracker-html":
+        return trackerHtmlRemote(text, opts);
       case "confluence-storage":
         return confluenceStorageRemote(text, opts);
       case "notion-blocks":

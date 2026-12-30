@@ -3,6 +3,7 @@
 // structure audit imports this module.
 import { AWS_COST_ROWS } from "./aws-cost-rows.ts";
 import { AZURE_COST_ROWS } from "./azure-cost-rows.ts";
+import { AZURE_DEVOPS_ROWS } from "./azure-devops-rows.ts";
 import { BITBUCKET_COMMENT_ROWS } from "./bitbucket-comment-rows.ts";
 import { CLOUD_INFRA_ROWS } from "./cloud-infra.ts";
 import { CLOUDHEALTH_COST_ROWS } from "./cloudhealth-cost.ts";
@@ -38,6 +39,7 @@ export const CONNECTOR_WRITE_ROWS: readonly ConnectorWriteRow[] = applyReversibi
   ...TICKETS_ROWS,
   ...ISSUE_EDIT_ROWS,
   ...MONDAY_ROWS,
+  ...AZURE_DEVOPS_ROWS,
   ...KNOWLEDGE_ROWS,
   ...MAIL_CALENDAR_ROWS,
   ...GOOGLE_CALENDAR_ROWS,
