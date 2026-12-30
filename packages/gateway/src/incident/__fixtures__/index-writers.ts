@@ -38,6 +38,7 @@ export function serviceConfig(over: Partial<ServiceConfig> = {}): ServiceConfig 
     jsmAlertTags: ["payments"],
     sentryProjects: ["payments-api"],
     dataModels: ["analytics.payments.*"],
+    alertServices: ["payments"],
     ...over,
   };
 }

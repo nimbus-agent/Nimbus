@@ -91,12 +91,18 @@ describe("the owner's context", () => {
   function boot() {
     const ipcOpts: Parameters<typeof bootIncident>[0]["ipcOpts"] = {};
     let topProposal: ((recordId: string) => PushedProposal | null) | undefined;
-    const incidentEngine = {} as Parameters<typeof bootIncident>[0]["incidentEngine"];
+    const steps = { n: 0 };
+    const incidentEngine = {
+      decide: async () => {
+        steps.n += 1;
+      },
+    } as Parameters<typeof bootIncident>[0]["incidentEngine"];
     const { bindIncidentExecutor } = bootIncident({
       db: fixture.db,
       paths: fixture.paths,
       ipcOpts,
       incidentEngine,
+      sidecarStops: fixture.stops,
       oncallPush: {
         bindTopProposal: (read) => {
           topProposal = read;
@@ -109,7 +115,16 @@ describe("the owner's context", () => {
       throw new Error("the start left a part of the incident context out");
     }
     const { remediation, runbooks } = ctx;
-    return { ctx, remediation, runbooks, live, topProposal, bindIncidentExecutor, incidentEngine };
+    return {
+      ctx,
+      remediation,
+      runbooks,
+      live,
+      topProposal,
+      bindIncidentExecutor,
+      incidentEngine,
+      steps,
+    };
   }
 
   /** An open PagerDuty incident of `payments`, stored; answers its record id. */
@@ -122,6 +137,12 @@ describe("the owner's context", () => {
       nowMs: Date.now(),
     }).recordId;
   }
+
+  test("the alerts of monitoring tools are decided on from the start, with a stop", () => {
+    const { steps } = boot();
+    expect(steps.n).toBe(1);
+    expect(fixture.stops).toHaveLength(1);
+  });
 
   test("until an executor is bound, a remediation, a runbook step and a live read are refused; then all three use it", async () => {
     fixture.writeToml(PAYMENTS);

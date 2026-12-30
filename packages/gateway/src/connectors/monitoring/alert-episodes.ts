@@ -77,6 +77,13 @@ export function alertKeyHash(key: AlertKey): string {
     .slice(0, 16);
 }
 
+/**
+ * Left out at the first read, and over: what fires after it is a new alert, however soon. Nobody was told about
+ * the first one, so continuing it would leave the new one out too.
+ */
+const isOverAndLeftOut = (s: StoredEpisode, nowMs: number): boolean =>
+  s.baseline && s.status === "closed" && s.lastSeenAtMs <= nowMs;
+
 /** One series per alert: the counts of all its series added up, minute by minute. */
 export function mergeSeries(series: readonly AlertSeries[]): AlertSeries[] {
   const byKey = new Map<string, { key: AlertKey; minutes: Map<number, number> }>();
@@ -130,6 +137,7 @@ function continuedBy(drafts: readonly Draft[], stretch: Stretch, nowMs: number):
   for (const d of drafts) {
     const continues =
       d.lastSeenAtMs <= nowMs &&
+      !(d.previous !== null && isOverAndLeftOut(d.previous, nowMs)) &&
       stretch.lastMs >= d.openedAtMs &&
       stretch.firstMs - d.lastSeenAtMs < CONTINUE_MS;
     if (continues && (best === null || d.lastSeenAtMs > best.lastSeenAtMs)) best = d;
@@ -182,7 +190,11 @@ export function advanceEpisodes(input: {
     const keyHash = alertKeyHash(key);
     const known = drafts.get(keyHash) ?? [];
     drafts.set(keyHash, known);
-    for (const stretch of stretchesOf(points)) {
+    const ended = known.flatMap((d) =>
+      d.previous !== null && isOverAndLeftOut(d.previous, input.nowMs) ? [d.lastSeenAtMs] : [],
+    );
+    const since = Math.max(...ended, Number.NEGATIVE_INFINITY);
+    for (const stretch of stretchesOf(points.filter(([at]) => at > since))) {
       const d = continuedBy(known, stretch, input.nowMs);
       if (d === null) {
         known.push({

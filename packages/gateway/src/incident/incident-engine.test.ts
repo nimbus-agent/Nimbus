@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { DEFAULT_INCIDENT_CONFIG } from "../config/incident-toml.ts";
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
+import { configMap, serviceConfig } from "./__fixtures__/index-writers.ts";
 import {
   writeJsmAlert,
   writePagerdutyIncident,
@@ -323,6 +324,79 @@ describe("trigger", () => {
     expect(getByTriggerItem(d, a)?.checked_at_ms).toBe(NOW);
     expect(h.emitted).toHaveLength(1);
   });
+});
+
+describe("many pages of one service at once", () => {
+  /** How many records were assembled in a pass, and the most of them between two pauses. */
+  function counted(d: Database) {
+    const count = { total: 0, inARow: 0, most: 0 };
+    const h = harness(d, {
+      loadServiceConfigs: () => {
+        count.total += 1;
+        count.inARow += 1;
+        count.most = Math.max(count.most, count.inARow);
+        return configMap(serviceConfig());
+      },
+      yieldToEventLoop: async () => {
+        count.inARow = 0;
+      },
+    });
+    return { h, count };
+  }
+
+  test("each record is looked at twice at most, and others get a turn between two", async () => {
+    const d = db();
+    const pages = Array.from({ length: PASS_CAP }, (_, i) =>
+      writePagerdutyIncident(
+        d,
+        { id: `P${String(i)}`, openedAtMs: recent(i), priority: "P1" },
+        resolver,
+      ),
+    );
+    const { h, count } = counted(d);
+    await h.engine.trigger("pagerduty");
+    expect(h.emitted.length).toBeLessThanOrEqual(2 * PASS_CAP);
+    for (const id of pages) {
+      const stored = JSON.parse(getByTriggerItem(d, id)?.record_json ?? "{}") as {
+        alsoReported?: { items: { record: string | null }[] };
+      };
+      expect(stored.alsoReported?.items.every((x) => x.record?.startsWith("inc_"))).toBe(true);
+    }
+    // Deciding about alerts reads the settings too, but there is none here.
+    expect(count.total).toBeLessThanOrEqual(2 * PASS_CAP);
+    expect(count.most).toBe(1);
+  });
+
+  test("a single one that is asked for also gives others a turn", async () => {
+    const d = db();
+    const write = (n: number): string =>
+      writePagerdutyIncident(
+        d,
+        { id: `P${String(n)}`, openedAtMs: recent(n), priority: "P1" },
+        resolver,
+      );
+    for (let i = 0; i < 10; i += 1) write(i);
+    const { h, count } = counted(d);
+    await h.engine.trigger("pagerduty");
+    count.most = 0;
+    count.inARow = 0;
+    await h.engine.assembleNow(write(11));
+    expect(count.most).toBe(1);
+  });
+});
+
+test("a sync that ends while a pass is just ending is not forgotten", async () => {
+  for (let turns = 0; turns < 40; turns += 1) {
+    const d = db();
+    const h = harness(d);
+    const first = h.engine.trigger("pagerduty");
+    for (let i = 0; i < turns; i += 1) await Promise.resolve();
+    const page = { id: "LATE", openedAtMs: recent(1), priority: "P1" };
+    const id = writePagerdutyIncident(d, page, resolver);
+    await h.engine.trigger("pagerduty");
+    await first;
+    expect({ turns, ids: ids(d) }).toEqual({ turns, ids: [id] });
+  }
 });
 
 describe("one pass sees concurrent records converge", () => {

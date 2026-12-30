@@ -25,6 +25,7 @@ export const SYNC_CAPABILITY_NAMES: readonly string[] = [
   "listIndexedMetadataValues",
   "listIndexedMetadataValuesForOrigin",
   "monitoringSettings",
+  "notePagesRead",
   "prEnrichCandidates",
   "prFileCandidates",
   "pruneBlameForFile",

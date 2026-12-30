@@ -44,7 +44,7 @@ function dbtCount(data: { readonly dbtTests?: readonly unknown[] }): number {
 }
 
 export type CapStep = {
-  readonly lane: "chat" | "concurrent" | "prior" | "history" | "data";
+  readonly lane: "chat" | "concurrent" | "prior" | "history" | "data" | "also reported";
   readonly before: number;
   readonly after: number;
 };
@@ -77,7 +77,8 @@ export function allocate(n: number, sizes: readonly number[]): number[] {
 }
 
 /**
- * Cut lists until `record_json` fits the soft cap, in a fixed order (chat, concurrent, prior, history, data):
+ * Cut lists until `record_json` fits the soft cap, in a fixed order (chat, concurrent, prior, history, data, also
+ * reported):
  * each lane's list is halved, then emptied, before the next lane is touched. Returns the record and the cuts
  * made; the caller adds a `truncated` gap naming them, so a cut is never silent. A record that already fits is
  * returned unchanged.
@@ -165,6 +166,16 @@ export function capRecordSize(
         ...(data.runs === undefined ? {} : { runs: data.runs.slice(0, runs) }),
       };
     });
+  }
+  const others = work.alsoReported;
+  if (others !== undefined) {
+    shrink(
+      "also reported",
+      () => work.alsoReported?.items.length ?? 0,
+      (n) => {
+        work.alsoReported = { ...others, items: others.items.slice(0, n) };
+      },
+    );
   }
   return { record: work, cuts };
 }

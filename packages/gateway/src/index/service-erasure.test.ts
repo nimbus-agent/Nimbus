@@ -6,6 +6,8 @@ import { resolvePersonForSync } from "../people/linker.ts";
 import { upsertBlameLines } from "../security/blame-store.ts";
 import { upsertIndexedItemForSync } from "./item-store.ts";
 import type { LocalIndex } from "./local-index.ts";
+import { notePagesRead, pagesReadMs } from "./paging-read-store.ts";
+import { eraseServiceRows } from "./service-erasure.ts";
 
 const SERVICE = "github";
 
@@ -125,6 +127,15 @@ describe("what an erased service leaves behind", () => {
     const kept = { ...KEPT, ...(path === "data delete" ? KEPT_BY_DATA_DELETE : {}) };
     expect(stillThere(index.rawDb, seeded).sort()).toEqual(Object.keys(kept).sort());
   });
+});
+
+test("when its pages were last read is forgotten, so that a new connection is waited for", () => {
+  const index = newIndex();
+  notePagesRead(index.rawDb, "pagerduty", 1);
+  notePagesRead(index.rawDb, "jira", 1);
+  eraseServiceRows(index.rawDb, "pagerduty");
+  expect(pagesReadMs(index.rawDb, "pagerduty")).toBeNull();
+  expect(pagesReadMs(index.rawDb, "jira")).toBe(1);
 });
 
 /** One pull request with its author and repository, and one incident a person was assigned to. */

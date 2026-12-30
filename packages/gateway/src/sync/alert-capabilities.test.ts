@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resetLayeredConfigsForTests } from "../config/layered-config.ts";
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
+import { pagesReadMs } from "../index/paging-read-store.ts";
 import { buildAlertSyncCapabilities, refusingAlertSyncCapabilities } from "./alert-capabilities.ts";
 
 const dirs: string[] = [];
@@ -40,4 +41,19 @@ test("the refusing variant names what was asked for", () => {
   });
   expect(() => caps.alertEpisodes(0)).toThrow("no alertEpisodes");
   expect(() => caps.monitoringSettings()).toThrow("no monitoringSettings");
+  expect(() => caps.notePagesRead(1)).toThrow("no notePagesRead");
+});
+
+test("only a paging sync may say that the pages were read, and it gets nothing else here", () => {
+  const db = createMemoryIndexDb();
+  for (const service of ["pagerduty", "jira"] as const) {
+    const caps = buildAlertSyncCapabilities(db, service, {});
+    caps.notePagesRead(7);
+    expect(pagesReadMs(db, service)).toBe(7);
+    expect(() => caps.alertEpisodes(0)).toThrow(`alertEpisodes is not available to "${service}".`);
+  }
+  for (const service of ["github", "prometheus"]) {
+    const caps = buildAlertSyncCapabilities(db, service, {});
+    expect(() => caps.notePagesRead(7)).toThrow(`notePagesRead is not available to "${service}".`);
+  }
 });

@@ -29,6 +29,7 @@ describe("incident.list", () => {
       "sentry",
       "montecarlo",
       "bigeye",
+      "prometheus",
     ]);
     markSynced(s.db, "pagerduty", NOW);
     const b = (await call(s, "incident.list", {})) as ListOut;

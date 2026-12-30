@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
+import { decisionOf } from "./alert-decision-store.ts";
 import { TRIGGER_SOURCES, type TriggerService } from "./trigger-sources.ts";
 
 /**
@@ -13,7 +14,13 @@ export function incidentIdFor(triggerItemId: string): string {
 }
 
 export type IncidentRef =
-  | { readonly kind: "record"; readonly recordId: string; readonly triggerItemId: string }
+  | {
+      readonly kind: "record";
+      readonly recordId: string;
+      readonly triggerItemId: string;
+      /** The alert that was asked for, when it has no record of its own and joined this one. */
+      readonly joinedFrom?: string;
+    }
   | { readonly kind: "item"; readonly triggerItemId: string; readonly service: TriggerService }
   | { readonly kind: "ambiguous"; readonly candidates: readonly string[] }
   | { readonly kind: "not_a_trigger"; readonly itemId: string }
@@ -29,22 +36,35 @@ function triggerPairClause(): { sql: string; params: string[] } {
   };
 }
 
+type StoredRef = Extract<IncidentRef, { kind: "record" }>;
+
+function recordOf(db: Database, triggerItemId: string): StoredRef | null {
+  const rec = db
+    .query("SELECT id FROM incident_record WHERE trigger_item_id = ?")
+    .get(triggerItemId) as { id: string } | null;
+  return rec === null ? null : { kind: "record", recordId: rec.id, triggerItemId };
+}
+
 function asRef(db: Database, row: ItemRow): IncidentRef {
   const found = TRIGGER_SOURCES.find((s) => s.service === row.service && s.type === row.type);
   if (found === undefined) return { kind: "not_a_trigger", itemId: row.id };
-  const rec = db.query("SELECT id FROM incident_record WHERE trigger_item_id = ?").get(row.id) as {
-    id: string;
-  } | null;
-  return rec === null
+  const own = recordOf(db, row.id);
+  if (own !== null) return own;
+  const decision = decisionOf(db, row.id);
+  const joined =
+    decision?.state === "joined" && decision.recordItemId !== null
+      ? recordOf(db, decision.recordItemId)
+      : null;
+  return joined === null
     ? { kind: "item", triggerItemId: row.id, service: found.service }
-    : { kind: "record", recordId: rec.id, triggerItemId: row.id };
+    : { ...joined, joinedFrom: row.id };
 }
 
 /**
  * Resolve what a person typed: a record id, then a trigger item id, then a provider id (the item's
  * `external_id`, among the trigger item types). Every comparison is an equality on a bound value, so a
  * LIKE metacharacter in the input matches literally. A provider id that names two items is ambiguous
- * and returns the candidate item ids.
+ * and returns the candidate item ids. An alert that joined another record answers that record.
  */
 export function resolveIncidentRef(db: Database, ref: string): IncidentRef {
   const byRecord = db
@@ -53,13 +73,9 @@ export function resolveIncidentRef(db: Database, ref: string): IncidentRef {
   if (byRecord !== null) {
     return { kind: "record", recordId: byRecord.id, triggerItemId: byRecord.trigger_item_id };
   }
-  const byTrigger = db
-    .query("SELECT id, trigger_item_id FROM incident_record WHERE trigger_item_id = ?")
-    .get(ref) as { id: string; trigger_item_id: string } | null;
+  const byTrigger = recordOf(db, ref);
   // A retained record whose item left the index (an upstream delete) is still found by its trigger item id.
-  if (byTrigger !== null) {
-    return { kind: "record", recordId: byTrigger.id, triggerItemId: byTrigger.trigger_item_id };
-  }
+  if (byTrigger !== null) return byTrigger;
   const byItem = db
     .query("SELECT id, service, type FROM item WHERE id = ?")
     .get(ref) as ItemRow | null;

@@ -65,6 +65,9 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
       writers.writeSentryIssue(db, { id: "S", level: "fatal", firstSeenMs: T }, resolver);
       writers.writeMonteCarloIncident(db, { id: "M", severity: "SEV-1", firstSeenMs: T }, resolver);
       writers.writeBigeyeIssue(db, { id: "B", slaStatus: "breached", syncedAtMs: T }, resolver);
+      // Of no configured service, so it opens a record of its own beside the pages.
+      writers.writePrometheusAlert(db, { id: "A", openedAtMs: T, alertService: "x" }, resolver);
+      db.run("UPDATE _meta SET value = '0' WHERE key = 'incident_alert_decisions_since_ms'");
       const deps: EngineDeps = {
         db,
         now: () => T + 60_000,
@@ -89,7 +92,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
       }) as unknown as typeof fetch;
       try {
         const engine = createIncidentEngine(deps);
-        for (const svc of ["pagerduty", "jira", "sentry", "montecarlo", "bigeye"]) {
+        for (const svc of ["pagerduty", "jira", "sentry", "montecarlo", "bigeye", "prometheus"]) {
           await engine.trigger(svc);
         }
       } finally {
@@ -100,7 +103,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
         before,
       );
       expect((db.query("SELECT count(*) AS n FROM incident_record").get() as { n: number }).n).toBe(
-        5,
+        6,
       );
     } finally {
       db.close();
@@ -143,6 +146,9 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
     const body = src.slice(from, src.indexOf("\n  });", from));
     expect(body.length).toBeGreaterThan(100);
     expect(body).not.toMatch(/\b(?:egress|executor|connectors|vault|llm)\b/i);
+    // Settings read as empty would decide for good that no alert belongs to a service: a failed read must throw.
+    expect(body).toContain("loadNimbusServiceConfigsFromConfigDir(");
+    expect(body).not.toMatch(/loadServiceConfigsOr/);
   });
 
   test("4b: a retried non-PagerDuty push passes the same proof as the first push, by ONE shared predicate", async () => {

@@ -223,6 +223,20 @@ describe("D46(d) - the incident record tables are written only by their store (P
     );
   });
 
+  test("a write verb on incident_alert_decision outside its store is refused, a read is not", () => {
+    const path = `${SRC}incident/alert-decider.ts`;
+    for (const sql of [
+      'dbRun(db, "UPDATE incident_alert_decision SET state = 1")',
+      'dbRun(db, "INSERT INTO incident_alert_decision (a) VALUES (1)")',
+      'dbRun(db, "DELETE FROM incident_alert_decision")',
+    ]) {
+      expect(rules(withBad(path, `${sql};\n`))).toEqual(["incident-record-confined"]);
+      expect(rules(withBad(`${SRC}incident/alert-decision-store.ts`, `${sql};\n`))).toEqual([]);
+    }
+    const read = 'db.query("SELECT * FROM incident_alert_decision");\n';
+    expect(rules(withBad(path, read))).toEqual([]);
+  });
+
   test("each guarded identifier is refused outside its allowed files", () => {
     const cases: [string, string[]][] = [
       ["upsertIncidentRecord(db, i);", [ENGINE, ERASURE, RETENTION, LOCAL_INDEX]],

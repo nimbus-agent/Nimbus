@@ -6,17 +6,20 @@ import {
   syncTestContext,
 } from "../../connectors/connector-sync-test-helpers.ts";
 import { mapJsmAlertToItem } from "../../connectors/jsm-alert-mapping.ts";
+import type { MuteState } from "../../connectors/monitoring/alert-episodes.ts";
+import { alertItem } from "../../connectors/monitoring/alert-item.ts";
 import { mapMonteCarloIncidentToItem } from "../../connectors/monte-carlo-dq-mapping.ts";
 import { syncPagerdutyIncidentItems } from "../../connectors/pagerduty-sync.ts";
 import { mapSentryIssueToItem } from "../../connectors/sentry-issue-mapping.ts";
 import type { ServiceIdentityResolver } from "../../metrics/service-identity.ts";
 
 /**
- * Fixture writers for the five incident trigger sources, built from the REAL connector writers and mappers
+ * Fixture writers for the incident trigger sources, built from the REAL connector writers and mappers
  * (never hand-built metadata), so a test cannot filter on a key no writer writes.
  */
 
-export type FixtureService = "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "slack";
+export type FixtureService =
+  "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "slack";
 
 export function fixtureCtx(
   db: Database,
@@ -189,4 +192,57 @@ export function writeBigeyeIssue(
   if (row === null) throw new Error("bigeye fixture rejected");
   fixtureCtx(db, "bigeye", resolver).upsertItem(row);
   return `bigeye:${f.id}`;
+}
+
+export type PrometheusFixture = {
+  readonly id: string;
+  readonly name?: string;
+  readonly alertService?: string;
+  readonly environment?: string;
+  readonly severity?: string;
+  readonly openedAtMs: number;
+  /** Absent: the alert is still firing. */
+  readonly closedAtMs?: number;
+  readonly muted?: MuteState;
+  /** It was over, or older than a day, when the tool was read for the first time. */
+  readonly baseline?: boolean;
+  /** False: when it began is only a guess. */
+  readonly openedExact?: boolean;
+};
+
+/** Item id `prometheus:<id>`. */
+export function writePrometheusAlert(
+  db: Database,
+  f: PrometheusFixture,
+  resolver?: ServiceIdentityResolver,
+): string {
+  const closedAtMs = f.closedAtMs ?? null;
+  fixtureCtx(db, "prometheus", resolver).upsertItem(
+    alertItem({
+      service: "prometheus",
+      episode: {
+        externalId: f.id,
+        keyHash: "h",
+        key: {
+          name: f.name ?? `Alert${f.id}`,
+          service: f.alertService ?? "payments",
+          environment: f.environment ?? "prod",
+          severity: f.severity ?? "critical",
+        },
+        status: closedAtMs === null ? "open" : "closed",
+        openedAtMs: f.openedAtMs,
+        openedExact: f.openedExact ?? true,
+        lastSeenAtMs: closedAtMs ?? f.openedAtMs,
+        closedAtMs,
+        reopenedAtMs: null,
+        instances: 1,
+        previous: null,
+      },
+      summary: undefined,
+      muted: f.muted ?? "no",
+      baseline: f.baseline ?? false,
+      syncedAtMs: f.openedAtMs,
+    }),
+  );
+  return `prometheus:${f.id}`;
 }

@@ -109,6 +109,7 @@ const CLOSED_WORDS: Readonly<Record<TriggerService, readonly string[]>> = {
   sentry: ["resolved", "ignored"],
   montecarlo: ["resolved", "closed"],
   bigeye: [],
+  prometheus: ["closed"],
 };
 
 /** Whether a status VALUE (e.g. an `item_history` new value) reads closed for `service`. */
@@ -132,7 +133,7 @@ function timePair(
   return ms === null ? { ms: null, basis: "none" } : { ms, basis: basisWhenPresent };
 }
 
-/** Where an alert source keeps its status, severity and close time (PagerDuty and JSM differ only in these). */
+/** Where an alert source keeps its status, severity and close time (PagerDuty, JSM and Prometheus differ only in these). */
 type AlertShape = {
   readonly closedWords: readonly string[];
   readonly missingStatus: TriggerStatus;
@@ -177,6 +178,15 @@ function jsmFacts(meta: Meta): TriggerFacts {
     closedWords: CLOSED_WORDS.jira,
     missingStatus: "unknown",
     severityKey: "priority",
+    closedAtKey: "closed_at_ms",
+  });
+}
+
+function prometheusFacts(meta: Meta): TriggerFacts {
+  return alertFacts(meta, {
+    closedWords: CLOSED_WORDS.prometheus,
+    missingStatus: "unknown",
+    severityKey: "severity",
     closedAtKey: "closed_at_ms",
   });
 }
@@ -236,7 +246,30 @@ const FACTS_BY_SERVICE: Readonly<Record<TriggerService, (meta: Meta) => TriggerF
   sentry: sentryFacts,
   montecarlo: monteCarloFacts,
   bigeye: bigeyeFacts,
+  prometheus: prometheusFacts,
 };
+
+/** What only an alert of a monitoring tool says. Everything a tool may leave out has a value here. */
+export type MonitoringFacts = {
+  /** `unknown`: the tool could not say whether it is muted. */
+  readonly muted: "yes" | "no" | "unknown";
+  readonly environment: string;
+  /** It was over, or older than a day, when the tool was read for the first time. */
+  readonly baseline: boolean;
+  /** False: it was firing before Nimbus first looked, so when it began is not known. */
+  readonly openedExact: boolean;
+};
+
+// lane-census: scope=alert service=prometheus
+export function monitoringFacts(meta: Meta): MonitoringFacts {
+  const muted = str(meta, "muted");
+  return {
+    muted: muted === "yes" || muted === "no" ? muted : "unknown",
+    environment: str(meta, "environment")?.trim() ?? "",
+    baseline: meta["baseline"] === true,
+    openedExact: meta["opened_exact"] === true,
+  };
+}
 
 /** The facts of one trigger item row. Never throws: malformed metadata gives `metadataValid: false`. */
 export function triggerFacts(row: {
@@ -254,6 +287,7 @@ const DEFAULT_LABELS: Readonly<Record<TriggerService, readonly string[]>> = {
   sentry: ["fatal"],
   montecarlo: ["sev1", "high"],
   bigeye: [],
+  prometheus: ["critical", "page"],
 };
 
 /**
@@ -302,6 +336,7 @@ const LABEL_KEY: Readonly<Record<TriggerService, string>> = {
   sentry: "level",
   montecarlo: "severity",
   bigeye: "slaStatus",
+  prometheus: "severity",
 };
 
 export type QualifiesSql = {

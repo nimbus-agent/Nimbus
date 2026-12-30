@@ -1409,7 +1409,7 @@ Authoritative source: `packages/gateway/src/index/incident-record-v100-sql.ts`. 
 CREATE TABLE IF NOT EXISTS incident_record (
   id               TEXT PRIMARY KEY,           -- 'inc_' + the first 16 hex of SHA-256(trigger_item_id): stable across a re-assembly
   trigger_item_id  TEXT NOT NULL UNIQUE,       -- the trigger item: one record per item (a collision is a hard error)
-  trigger_service  TEXT NOT NULL,              -- pagerduty | jira | sentry | montecarlo | bigeye (no CHECK: SQLite cannot alter one)
+  trigger_service  TEXT NOT NULL,              -- pagerduty | jira | sentry | montecarlo | bigeye | prometheus (no CHECK: SQLite cannot alter one)
   trigger_type     TEXT NOT NULL,
   service          TEXT,                       -- the bound Nimbus service, NULL when unbound
   title            TEXT NOT NULL,              -- capped, single-lined
@@ -2080,4 +2080,32 @@ CREATE TABLE IF NOT EXISTS watcher_fired_item (
 CREATE INDEX IF NOT EXISTS idx_watcher_fired_item_item ON watcher_fired_item(item_id);
 -- on decision_pass_state, glossary_pass_state, premortem_pass_state, source_catchup_state and watcher:
 ALTER TABLE watcher ADD COLUMN arrival_seq INTEGER NOT NULL DEFAULT 0;
+```
+
+## V127 — what was decided about each monitoring alert (2026-12-30)
+
+Authoritative source: `packages/gateway/src/index/incident-alert-decision-v127-sql.ts`. A critical alert of a monitoring tool (Prometheus) joins the incident record of the page about the same outage, or opens its own. This table keeps the decision, so nothing is decided twice and nothing opens days later. Written only by `incident/alert-decision-store.ts` (static D46(d)).
+
+- `record_item_id` is the item whose record it is: the alert itself (`own`), or the page or alert it joined. `record_made_at_ms` is null until that record exists. A record erased because it quoted a removed connector sets it back to null, so it is made again without the quote; one that retention deleted is not made again.
+- `created_at` is when Nimbus first had to decide, by this computer's clock; it starts anew when that clock turns out to have been ahead. `opened_at_ms` is the tool's own time.
+- The row goes with the alert's item, through a trigger. Removing a paging tool also removes its ids from the rows of other tools' alerts.
+- `_meta.incident_alert_decisions_since_ms` keeps when the table was made: alerts that were over before get no record.
+
+```sql
+CREATE TABLE IF NOT EXISTS incident_alert_decision (
+  item_id           TEXT PRIMARY KEY,
+  state             TEXT NOT NULL CHECK (state IN ('waiting','joined','own','skipped')),
+  opened_at_ms      INTEGER NOT NULL,
+  record_item_id    TEXT,
+  record_made_at_ms INTEGER,
+  decided_at_ms     INTEGER NOT NULL,
+  created_at        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_record
+  ON incident_alert_decision(record_item_id);
+CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_state
+  ON incident_alert_decision(state, opened_at_ms);
+CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_due
+  ON incident_alert_decision(record_item_id, opened_at_ms)
+  WHERE record_item_id IS NOT NULL AND record_made_at_ms IS NULL;
 ```

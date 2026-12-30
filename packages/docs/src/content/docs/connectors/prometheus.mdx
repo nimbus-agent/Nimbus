@@ -18,7 +18,7 @@ One item stands for one time an alert goes off:
 
 - All firing instances of an alert count as one item, with their number. Forty servers with the same problem are one alert, not forty.
 - Alerts are told apart by name, service, environment and severity. Every other label is ignored and not stored.
-- An alert that is quiet for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again.
+- An alert that is quiet for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again. An alert that was already over, or older than a day, when Nimbus first read Prometheus is an exception: once it has stopped, it comes back as a new item.
 - The item is named after the alert and its service. Its text is the alert's `summary`, when all its instances have the same one.
 - Pending alerts, and alerts with the severity `none` (such as the usual `Watchdog`), are left out.
 
@@ -75,7 +75,27 @@ After a change in `nimbus.toml`, restart the gateway and run `nimbus index regra
 - **Search:** `nimbus query --service prometheus --type alert`, or ask in words.
 - **Be told:** a [watcher](/user-guide/watchers/) with the condition `alert_fired` fires for each alert that is not muted, warnings included.
 - **Look back:** Nimbus remembers when an alert was open, closed, muted or not, for questions with `--at <time>`.
+- **Incidents:** an alert of the severity `critical` or `page` opens an [incident record](#incident-records), or joins the one that a page of the same service opened.
 - **After a deployment:** `nimbus query --service <ci service> --type deployment --no-downstream-incident` (for example `--service github`) leaves out a deployment that was followed by an alert of the severity `critical` or `page` on its service, unless the alert is muted.
+
+## Incident records
+
+One outage makes one record, whichever tool saw it first:
+
+- If PagerDuty or Jira Service Management also paged about the same service within 30 minutes, and that page has a record (by default a P1), the alert joins it. The record lists the alert under **Also reported by**.
+- If that page has no record, for example because your account uses no priorities, the alert opens its own and lists the page there.
+- If the service is linked to one of these two tools, Nimbus waits for a page before it opens a record: about 10 to 12 minutes with PagerDuty, up to about 16 with Jira, and 30 at most when it cannot read them.
+- Without such a link the record opens as soon as the alert is read. Later alerts of the same service join it for 30 minutes.
+
+These alerts open no record: muted ones, warnings, those of another environment than the service is deployed to, and those that were over, or had been firing for more than a day, when Nimbus first read Prometheus. An alert without a service counts when its environment is `prod`, `production` or not named.
+
+```bash
+nimbus incident list --source prometheus
+nimbus incident show <alert>          # its record, or the one it joined
+nimbus incident show <alert> --own    # give it a record of its own
+```
+
+If you set `[incident] severities` yourself, that list replaces the usual one for every tool. Add `critical` to it, or no Prometheus alert opens a record.
 
 :::caution[Watchers you already have]
 An `alert_fired` watcher that names no service also fires for Prometheus alerts once you connect it. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management.
@@ -83,7 +103,8 @@ An `alert_fired` watcher that names no service also fires for Prometheus alerts 
 
 ## Limits
 
-- Alerts do not open an incident record yet, and are not part of the on-call push.
+- Alerts are not part of the on-call push unless you list `prometheus` in `[oncall.push] sources`: they open a record, but wake nobody.
+- Two different problems of one service that begin within 30 minutes of each other share a record until you split them with `--own`.
 - Whether an alert is muted is known only with Alertmanager's address. When Nimbus cannot be sure, for example because of a complicated expression in a silence or a very large number of silences, the alert says `unknown` and counts as not muted.
 - An alert says how many instances fire, not which ones.
 - A rule that Prometheus evaluates only every 10 minutes or less often makes its alert close and open again. It stays one item.

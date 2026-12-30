@@ -3,12 +3,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import { HOUR, resolverFor, serviceConfig, T0 } from "../__fixtures__/index-writers.ts";
+import { buildRecord } from "../__fixtures__/record-builder.ts";
 import {
   writeJsmAlert,
   writePagerdutyIncident,
+  writePrometheusAlert,
   writeSentryIssue,
 } from "../__fixtures__/trigger-writers.ts";
+import { type AlertDecisionState, storeDecision } from "../alert-decision-store.ts";
 import { incidentIdFor } from "../incident-id.ts";
+import { upsertIncidentRecord } from "../incident-store.ts";
 import { priorLane, priorOrder, skippedPrior } from "./prior.ts";
 
 const dbs: Database[] = [];
@@ -98,6 +102,36 @@ describe("lane 4, prior incidents", () => {
     });
     const legacy = all.lane.incidents.find((i) => i.id === old);
     expect(legacy).toMatchObject({ status: "closed", closedAtMs: null, closedBasis: "none" });
+  });
+
+  test("of the monitoring alerts only one that is an incident of its own counts", () => {
+    const d = db();
+    const write = (id: string, state: AlertDecisionState | null): string => {
+      const itemId = writePrometheusAlert(d, { id, openedAtMs: T0 + HOUR }, resolver);
+      if (state !== null) {
+        const recordItemId = state === "own" ? itemId : null;
+        storeDecision(d, { itemId, state, openedAtMs: T0 + HOUR, recordItemId }, T0);
+      }
+      return itemId;
+    };
+    const own = write("own", "own");
+    const shown = write("shown", null); // a warning whose record the owner asked for
+    upsertIncidentRecord(d, {
+      record: buildRecord({ itemId: shown, service: "prometheus" }),
+      markdown: "md",
+      recordSha256: "h",
+      citedServices: ["prometheus"],
+      nowMs: T0,
+    });
+    for (const state of ["waiting", "joined", "skipped"] as const) write(state, state);
+    write("undecided", null);
+    const { lane } = priorLane(d, {
+      service: "payment-service",
+      triggerItemId: "pagerduty:x",
+      openedAtMs: OPEN,
+    });
+    expect(lane.incidents.map((i) => i.id)).toEqual([own, shown]);
+    expect(lane.total).toBe(2);
   });
 
   test("a service with no earlier trigger says so; the order is total (ties end in the id)", () => {
