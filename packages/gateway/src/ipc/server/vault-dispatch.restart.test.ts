@@ -79,7 +79,10 @@ describe("vault.set restarts the connector of the key", () => {
   });
 
   test.each([
-    ["aws.secret_access_key", ["aws", "athena", "aws_billing", "aws_access", "cloudwatch"]],
+    [
+      "aws.secret_access_key",
+      ["aws", "athena", "aws_billing", "aws_access", "cloudwatch", "guardduty"],
+    ],
     ["gcp.credentials_json_path", ["gcp", "bigquery", "cloud_logging", "gcp_billing"]],
     ["snowflake.private_key", ["snowflake", "snowflake_usage"]],
     ["jenkins.api_token", ["jenkins", "jenkins_billing"]],

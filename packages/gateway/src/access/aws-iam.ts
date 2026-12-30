@@ -3,9 +3,8 @@
  * credential. Nothing here changes anything in AWS. An answer that is cut, too large or not what
  * AWS documents is an error, never a shorter answer.
  */
-import { awsCliJson, parseJson } from "../connectors/_lib/aws-cli.ts";
+import { type AwsCall, parseJson } from "../connectors/_lib/aws-cli.ts";
 import { field, type Json } from "../supplychain/json-read.ts";
-import type { SyncContext } from "../sync/types.ts";
 import { isRecord } from "../util/json-object.ts";
 
 const INVENTORY_TIMEOUT_MS = 120_000;
@@ -32,29 +31,6 @@ export class AwsReadError extends Error {
     super(gap);
     this.name = "AwsReadError";
   }
-}
-
-export interface AwsAnswer {
-  readonly ok: boolean;
-  readonly text: string;
-  readonly stderr?: string;
-}
-
-export interface AwsLimits {
-  readonly timeoutMs: number;
-  readonly maxStdoutBytes: number;
-}
-
-export type AwsCall = (args: string[], limits: AwsLimits) => Promise<AwsAnswer>;
-
-/** Every command of a run uses `credentials`: one stored in mid-run could be of another account. */
-export function awsCallOf(
-  ctx: SyncContext,
-  signal: AbortSignal,
-  credentials: Readonly<Record<string, string>>,
-): AwsCall {
-  return (args, { timeoutMs, maxStdoutBytes }) =>
-    awsCliJson(ctx, args, timeoutMs, { maxStdoutBytes, signal, credentials });
 }
 
 /**

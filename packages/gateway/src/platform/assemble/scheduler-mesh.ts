@@ -64,6 +64,7 @@ import { bootPolicyFor } from "../demo-boot.ts";
 import { showIgnoringFailure } from "../notifications/notifications-runtime.ts";
 import { registerUserMcpSyncablesFromDatabase } from "../register-user-mcp-sync.ts";
 import { registerAccessSyncable } from "./access-boot.ts";
+import { registerGuarddutySyncable } from "./aws-security-boot.ts";
 import { createSchedulerDepsWatchRefresher } from "./deps-watch-boot.ts";
 import { finopsSyncOptions } from "./finops-options.ts";
 import { iacAwsJitOptions, iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
@@ -441,6 +442,7 @@ export async function createSchedulerWithMesh(
   const awsAccess = syncEnabled
     ? registerAccessSyncable({ ...reviewed, notifications })
     : undefined;
+  const guardduty = syncEnabled ? registerGuarddutySyncable(reviewed) : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how
   // far `syncScheduler.start()` may sit from the guard that wraps it.
   const briefingSnapshotIntervalMinutes = (): number =>
@@ -484,6 +486,6 @@ export async function createSchedulerWithMesh(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
-    syncShutdowns: { trivy: trivyShutdownOf(trivyRunner), supplyChain, awsAccess },
+    syncShutdowns: { trivy: trivyShutdownOf(trivyRunner), supplyChain, awsAccess, guardduty },
   };
 }

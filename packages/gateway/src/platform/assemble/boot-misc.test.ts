@@ -196,6 +196,7 @@ describe("pushSchedulerMeshStops", () => {
         trivy: s("trivy"),
         supplyChain: s("supply-chain"),
         awsAccess: s("aws-access"),
+        guardduty: s("guardduty"),
       },
     });
     for (const stop of stops) stop();
@@ -207,6 +208,7 @@ describe("pushSchedulerMeshStops", () => {
       "trivy",
       "supply-chain",
       "aws-access",
+      "guardduty",
     ]);
   });
 
@@ -237,6 +239,7 @@ describe("pushSchedulerMeshStops", () => {
         trivy: trivyShutdownOf(runner),
         supplyChain: undefined,
         awsAccess: undefined,
+        guardduty: undefined,
       },
     });
     for (const stop of stops) stop();
