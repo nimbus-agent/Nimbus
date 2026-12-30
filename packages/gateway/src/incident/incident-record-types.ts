@@ -177,8 +177,8 @@ export type AlsoReportedView = {
   readonly url: string | null;
   readonly severity: string | null;
   readonly openedAtMs: number;
-  /** `joined`: it belongs to this record. A record id: it has its own. Null: neither. */
-  readonly record: "joined" | string | null;
+  /** The word `joined`: it belongs to this record. A record id: it has its own. Null: neither. */
+  readonly record: string | null;
   readonly rule: "same_service_30m";
 };
 
