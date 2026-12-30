@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798634581716,
+  "lastUpdate": 1798635800270,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "43d23e807314de02cb91e855d4097f8be98b681f",
-          "message": "fix: ask falls back when file search is unavailable; llm status and workflow output polish (#2218)\n\nFixes from a manual test pass on v11.22.0 (Windows, local Ollama).\n\n## BUG-02: `nimbus ask` exits 1 with \"Tool not found\"\nReproduced live. \"What repositories or files are indexed in my\nworkspace?\" is classified `file_search` and planned as\n`filesystem_search_files`. The gateway log shows the filesystem MCP\nchild dying on start (`Failed to connect to MCP server filesystem:\nSdkError: Connection closed`), and the registry then lists 60 tools with\nno filesystem tools among them.\n\n- **Fallback.** When a read-only search plan's tool is missing, `runAsk`\nanswers the same question from the index through the existing read-only\nconversational path. It discloses this in one line: \"file search was\nunavailable (the filesystem connector did not list …)\". Any other error\nstill propagates. So does a missing tool on a planned write\n(`file.move`, owner-approved): answering \"instead\" there would hide that\nthe approved action never ran. HITL (I2/I3/I4) and I15 are untouched.\n- **Explain.** `explain last` now records the classifier's resolved\nmodel route on the plan path. It used to say \"no model route was\nresolved\".\n- **Root cause, follow-up.** The lane spawns `bunx\n@modelcontextprotocol/server-filesystem <dataDir>` inside the I15\nsandbox with `network: []`. `bunx` can't fetch the package there, and a\nrelease install may have no `bunx` at all. The proper fix is to bundle\nthat server like `BUNDLED_CONNECTORS`. Separately, the planner's default\nroot is Nimbus's own `dataDir`, not the user's indexed workspace.\n\n## BUG-11\nA streamed `nimbus ask` answer now always ends with a newline. Before,\nthe truncation footer left the shell prompt on the same line.\n\n## BUG-09\n`nimbus llm status` sizes its columns from the data (new\n`lib/table.ts`), so long route ids stay aligned. The Context column\nstays \"—\": populating it from Ollama `/api/show` would switch on the\nrouter overflow check, which is a follow-up.\n\n## BUG-10 / BUG-17(4)\n- `nimbus workflow list` prints a table (name, step count, schedule,\nsource, updated) instead of ~450 KB of JSON including `steps_json`.\n- `workflow run` and `resume` print a one-line summary after the\nstreamed steps.\n- `--json` gives the old output exactly, and `--dry-run` keeps it.\n- Nothing parsed this stdout as JSON; the desktop app uses IPC.\n- `session list`, `watch list` and `diag` are documented as JSON-only\nand are unchanged.\n\n## BUG-17(3)\n`nimbus computer sessions` prints \"No computer-use sessions.\" when the\nlist is empty.\n\n## Test plan\n- New: `run-ask/tool-fallback.test.ts` (search falls back, write still\nfails, other errors propagate), plan-path `modelRoute` and fallback\ntests in `ask-explain-wiring.test.ts`, `ask.streaming.test.ts`,\n`lib/table.test.ts`, `workflow-format.test.ts`,\n`workflow.output.test.ts`, `computer.sessions-empty.test.ts`.\n- Gateway engine and the full `packages/cli/src` suite: green.\n- `bun run preflight:fast`: passed.\n\nDocs: `docs/cli-reference.md` and the workflows docs page. Part of a\nbatch; the CHANGELOG, README and status lines for the batch land in its\nlast PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T12:51:17Z",
-          "tree_id": "93e4f9fd901140a1824a5c607793f8d3044531c9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/43d23e807314de02cb91e855d4097f8be98b681f"
-        },
-        "date": 1795957129567,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.28751434999793,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.95578975000245,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 243.0526453500035,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "644eee6afdfad59deefe436d2e9109d678f647d4",
+          "message": "ci: two checks that stumbled over odd input (#2908)\n\nTwo repairs to our own checks. Nothing in the product changes.\n\n**The SonarCloud gate.** SonarCloud sometimes answers with an error page in place of JSON. The enforced gate step piped that page into `jq` under `set -e` and stopped with exit 5: run 52726740439 on `main` went red that way although the verdict was OK. The step meant to tolerate faults on SonarCloud's side, and the comment above it says so. It is now `scripts/ci/sonar-gate.ts`: an answer that is no JSON is asked for again (five tries for the verdict), and only then does the step pass with a warning. A verdict of ERROR, and a scan that left no report, fail the job as before.\n\n**`stripComments`.** Many static checks read the source through it. One variable stood for \"inside a string\", so a template inside a template, or an apostrophe in the text of a page, turned the rest of the file inside out: comments counted as code. It now keeps a stack, and a plain string ends with its line; `stripStringLiterals` got the same limit. Compared with the TypeScript compiler over 4,518 source files, three were read wrongly before and none now. No check found anything new in those three.\n\n**Tests.** Each new test was seen failing first. The gate has twelve, one of them that the workflow runs this script as its enforced step.\n\nWho must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T14:54:07+02:00",
+          "tree_id": "f48905488be4d5bcbc1b56687220c9fc4636ce33",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/644eee6afdfad59deefe436d2e9109d678f647d4"
+        },
+        "date": 1798635792289,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 260.7027866500006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 252.11343325000053,
             "unit": "ms"
           }
         ]
