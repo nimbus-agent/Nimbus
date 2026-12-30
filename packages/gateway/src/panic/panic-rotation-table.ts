@@ -32,6 +32,8 @@ const AZURE_SECRETS =
 const ATLASSIAN = "https://id.atlassian.com/manage-profile/security/api-tokens";
 const LINEAR = "https://linear.app/settings/account/security";
 const MONDAY = "https://developer.monday.com/api-reference/docs/authentication";
+const AZURE_DEVOPS =
+  "https://learn.microsoft.com/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate";
 const OPENAI_ADMIN = "https://platform.openai.com/settings/organization/admin-keys";
 const ANTHROPIC_ADMIN = "https://platform.claude.com/docs/en/manage-claude/admin-api-keys";
 const G = GENERIC_ROTATE_AT;
@@ -93,6 +95,7 @@ const TABLE = {
   linear: row(API_KEY, LINEAR),
   jira: row("Atlassian API token", ATLASSIAN),
   monday: row("monday.com personal API token", MONDAY),
+  azure_devops: row("Azure DevOps personal access token", AZURE_DEVOPS),
   notion: generic(OAUTH),
   confluence: row("Atlassian API token", ATLASSIAN),
   discord: row("bot token", "https://discord.com/developers/applications"),

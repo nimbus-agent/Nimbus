@@ -17,6 +17,7 @@ const SERVICES_BY_ACCOUNT: Readonly<Record<AccountField, readonly string[]>> = {
   microsoftUserId: ["teams"],
   discordUserId: ["discord"],
   mondayUserId: ["monday"],
+  azureDevopsId: ["azure_devops"],
 };
 const ACCOUNTS = (Object.keys(ACCOUNT_COLUMNS) as AccountField[]).map((account) => ({
   column: escapeIdentifier(ACCOUNT_COLUMNS[account]),

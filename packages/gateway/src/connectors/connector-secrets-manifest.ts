@@ -72,6 +72,8 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   jira: ["jira.api_token", "jira.email", "jira.base_url", "jira.cloud_id"],
   // The token, plus the account it belongs to, both learned from monday.com at sign-in.
   monday: ["monday.api_token", "monday.user_id", "monday.base_url"],
+  // The token, its organization, and the id of the person it belongs to, learned at sign-in.
+  azure_devops: ["azure_devops.token", "azure_devops.org", "azure_devops.user_id"],
   notion: ["notion.oauth"],
   confluence: ["confluence.api_token", "confluence.email", "confluence.base_url"],
   discord: ["discord.bot_token", "discord.enabled"],

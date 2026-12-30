@@ -15,6 +15,7 @@ export type Provider =
   | "linear"
   | "jira"
   | "monday"
+  | "azure_devops"
   | "notion"
   | "confluence"
   | "discord"
@@ -130,6 +131,8 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   linear: { requestsPerMinute: 60, burstSize: 10 },
   // The day's call budget is what really bounds monday.com; this only keeps a pass unhurried.
   monday: { requestsPerMinute: 60, burstSize: 10 },
+  // Azure DevOps counts load per person, not requests, and says itself when to wait.
+  azure_devops: { requestsPerMinute: 120, burstSize: 20 },
   jira: { requestsPerMinute: 60, burstSize: 10 },
   notion: { requestsPerMinute: 120, burstSize: 5 },
   confluence: { requestsPerMinute: 60, burstSize: 10 },

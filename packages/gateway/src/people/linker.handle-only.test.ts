@@ -18,10 +18,16 @@ const HANDLES = [
   ["microsoftUserId", "microsoft"],
   ["discordUserId", "discord"],
   ["mondayUserId", "monday"],
+  ["azureDevopsId", "azure_devops"],
 ] as const;
 
 /** Ids that say nothing to a reader do not become a name. */
-const OPAQUE: ReadonlySet<string> = new Set(["linearMemberId", "jiraAccountId", "mondayUserId"]);
+const OPAQUE: ReadonlySet<string> = new Set([
+  "linearMemberId",
+  "jiraAccountId",
+  "mondayUserId",
+  "azureDevopsId",
+]);
 
 const dbs: Database[] = [];
 afterEach(() => {

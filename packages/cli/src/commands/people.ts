@@ -21,6 +21,7 @@ type PersonJson = {
   jiraAccountId: string | null;
   notionUserId: string | null;
   mondayUserId?: string | null;
+  azureDevopsId?: string | null;
   linked: boolean;
   itemCount?: number;
 };
@@ -38,8 +39,9 @@ function printPerson(p: PersonJson): void {
     handleText("linear", p.linearMemberId),
     handleText("jira", p.jiraAccountId),
     handleText("notion", p.notionUserId),
-    // An older gateway sends no monday field at all.
+    // An older gateway does not send these fields at all.
     handleText("monday", p.mondayUserId ?? null),
+    handleText("azure-devops", p.azureDevopsId ?? null),
   ].filter((s) => s !== "");
   const link = p.linked ? "linked" : "unlinked";
   const email = p.canonicalEmail ?? "—";

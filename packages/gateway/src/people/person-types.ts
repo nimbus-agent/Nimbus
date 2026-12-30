@@ -12,6 +12,7 @@ export type PersonRecord = {
   microsoftUserId: string | null;
   discordUserId: string | null;
   mondayUserId: string | null;
+  azureDevopsId: string | null;
   linked: boolean;
   metadata: Record<string, unknown> | null;
 };
@@ -29,6 +30,7 @@ export type PersonSyncHints = {
   microsoftUserId?: string;
   discordUserId?: string;
   mondayUserId?: string;
+  azureDevopsId?: string;
 };
 
 /** An account a sync names people by. */

@@ -32,7 +32,11 @@ import {
 import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session-meta-v115-sql.ts";
 import { SUPPLY_CHAIN_V122_DESCRIPTION, SUPPLY_CHAIN_V122_SQL } from "../supply-chain-v122-sql.ts";
 import { migrateIndexedV125ToV126 } from "./arrival-step.ts";
-import { migrateIndexedV117ToV118, migrateIndexedV124ToV125 } from "./column-steps.ts";
+import {
+  migrateIndexedV117ToV118,
+  migrateIndexedV124ToV125,
+  migrateIndexedV128ToV129,
+} from "./column-steps.ts";
 import { type IndexedSchemaStep, simpleStep } from "./step-helpers.ts";
 
 /** The declarative steps from V113 on. New steps are appended here. */
@@ -55,4 +59,6 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   { fromVersion: 125, toVersion: 126, apply: migrateIndexedV125ToV126 },
   simpleStep(126, 127, INCIDENT_ALERT_DECISION_V127_DESCRIPTION, INCIDENT_ALERT_DECISION_V127_SQL),
   simpleStep(127, 128, CLOUDWATCH_INTERVAL_V128_DESCRIPTION, CLOUDWATCH_INTERVAL_V128_SQL),
+  // An added column, probed.
+  { fromVersion: 128, toVersion: 129, apply: migrateIndexedV128ToV129 },
 ];
