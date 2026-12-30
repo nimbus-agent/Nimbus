@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:ec04152502afbd081b9970a0a96fb219bd14f00a3cd96594303847e5b2454dba
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:cd3bd379ec1f7905f3c30467364bab78b9fbb8a1f604dffbc519c9af3383c03c
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -6678,7 +6678,7 @@ import { createHash as createHash4 } from "node:crypto";
 import { closeSync as closeSync2, fstatSync as fstatSync2, mkdirSync, openSync as openSync2, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
-// ../../../node_modules/.bun/tar@8.2.1/node_modules/tar/dist/esm/index.min.js
+// ../../../node_modules/.bun/tar@8.2.2/node_modules/tar/dist/esm/index.min.js
 import * as t from "node:fs/promises";
 import { resolve as n } from "node:path";
 import { constants as r } from "node:buffer";
@@ -7895,8 +7895,8 @@ var nf = (e, t) => {
 var rf = (e, t) => {
   let n = nf(e, t), r2 = e?.O_EXCL;
   return (e) => {
-    let t = n(e);
-    return r2 && typeof t == `number` ? t | r2 : undefined;
+    let i = n(e);
+    return !t && r2 && typeof i == `number` ? i | r2 : undefined;
   };
 };
 var af = 32768;
