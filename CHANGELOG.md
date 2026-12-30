@@ -2,6 +2,34 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.29.0](https://github.com/nimbus-agent/Nimbus/compare/v12.28.0...v12.29.0) (2026-12-30)
+
+
+### Features
+
+* **ask:** answers know when things were opened, merged and resolved ([#2879](https://github.com/nimbus-agent/Nimbus/issues/2879)) ([d80ee67](https://github.com/nimbus-agent/Nimbus/commit/d80ee67ceb73ab38a85b20aced11ac9de33621f9))
+* **ask:** list the tickets of a person, and say who has one ([#2897](https://github.com/nimbus-agent/Nimbus/issues/2897)) ([ae21e39](https://github.com/nimbus-agent/Nimbus/commit/ae21e39f8b1ac45944cdb231eb890814665ec896))
+* **ask:** lists by the last change, and the day a week starts on ([#2901](https://github.com/nimbus-agent/Nimbus/issues/2901)) ([ec04004](https://github.com/nimbus-agent/Nimbus/commit/ec04004962fd0cfcaa4a6267b405723960ec30a9))
+* **gateway:** a severe Prometheus alert opens an incident record, one per outage ([#2880](https://github.com/nimbus-agent/Nimbus/issues/2880)) ([e8b82e1](https://github.com/nimbus-agent/Nimbus/commit/e8b82e13aa796ae4b5dc7111edf1a415a8d0e553))
+* **gateway:** CloudWatch's alarms are indexed, and a linked one opens an incident record ([#2885](https://github.com/nimbus-agent/Nimbus/issues/2885)) ([6de34e4](https://github.com/nimbus-agent/Nimbus/commit/6de34e4bf02afc8dc595a7d8d94df867fb59f5ce))
+* **gateway:** Datadog's alerts are indexed, and a severe one opens an incident record ([#2883](https://github.com/nimbus-agent/Nimbus/issues/2883)) ([ea75a28](https://github.com/nimbus-agent/Nimbus/commit/ea75a28463b14adc6ec065516dd8edabb92aabbb))
+* **gateway:** Grafana's alerts are indexed, and a severe one opens an incident record ([#2882](https://github.com/nimbus-agent/Nimbus/issues/2882)) ([db2d980](https://github.com/nimbus-agent/Nimbus/commit/db2d980a43557c31a57626c82dc78eea80c4d1e2))
+* **gateway:** index alerts from Prometheus and Alertmanager ([#2872](https://github.com/nimbus-agent/Nimbus/issues/2872)) ([8494298](https://github.com/nimbus-agent/Nimbus/commit/8494298ada79074312b2bb2783ae2e5bff9638ee))
+* **index:** store who a Jira or Linear ticket is assigned to ([#2893](https://github.com/nimbus-agent/Nimbus/issues/2893)) ([598acff](https://github.com/nimbus-agent/Nimbus/commit/598acffcca0a053b8d6fc1ea5d266021982a2079))
+* **security:** GitHub's own security alerts in `nimbus security` ([#2900](https://github.com/nimbus-agent/Nimbus/issues/2900)) ([9afaf6d](https://github.com/nimbus-agent/Nimbus/commit/9afaf6d6f68c6f2da2e1dbcefdff1a0c4c5b8d55))
+* **sync:** see whether a running sync works or is stuck ([#2876](https://github.com/nimbus-agent/Nimbus/issues/2876)) ([5e30d1b](https://github.com/nimbus-agent/Nimbus/commit/5e30d1b4a96d7eae195cf83b4158150024d6893b))
+
+
+### Bug Fixes
+
+* **ask:** repairs to answers about dates and to the live sync line ([#2890](https://github.com/nimbus-agent/Nimbus/issues/2890)) ([7e59cbe](https://github.com/nimbus-agent/Nimbus/commit/7e59cbe7d58e570b4773dcf9f3b3e96e5cf48ec9))
+* **audit:** check the entries after an old db repair too ([#2891](https://github.com/nimbus-agent/Nimbus/issues/2891)) ([088be3f](https://github.com/nimbus-agent/Nimbus/commit/088be3f92d740af81698accb88bee79dab30ac6d))
+* **deps:** tar 8.2.2 writes no file through a dangling link on Windows ([#2886](https://github.com/nimbus-agent/Nimbus/issues/2886)) ([9441d12](https://github.com/nimbus-agent/Nimbus/commit/9441d12845086941386993bd3bf415729164bf67))
+* **deps:** zbus 5.19.2 and zvariant 5.15.2, without the accepted vulnerability ([#2894](https://github.com/nimbus-agent/Nimbus/issues/2894)) ([ed4d6ad](https://github.com/nimbus-agent/Nimbus/commit/ed4d6ad9eafbfb12bb9b06f7ef09a4595342728b))
+* **team:** a team credential needs only the values its service needs ([#2904](https://github.com/nimbus-agent/Nimbus/issues/2904)) ([3bd2dd0](https://github.com/nimbus-agent/Nimbus/commit/3bd2dd0eb3b5ea19ba39cb60938d30c37c6d2a5f))
+* **team:** every request shows up in `nimbus team listen`, and only you can answer it ([#2888](https://github.com/nimbus-agent/Nimbus/issues/2888)) ([78baf48](https://github.com/nimbus-agent/Nimbus/commit/78baf48711fa225539beb6806464424ae2ab26e3))
+* **team:** vault put asks for its approval, and a colleague's check runs on Windows ([#2903](https://github.com/nimbus-agent/Nimbus/issues/2903)) ([04e8d59](https://github.com/nimbus-agent/Nimbus/commit/04e8d595bd8ca4ab230c884d9605e6943b076633))
+
 ## [12.28.0](https://github.com/nimbus-agent/Nimbus/compare/v12.27.0...v12.28.0) (2026-12-29)
 
 
