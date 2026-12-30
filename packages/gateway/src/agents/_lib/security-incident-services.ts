@@ -213,6 +213,8 @@ export function deployCheckOf(
   const read: string[] = [];
   const unread: string[] = [];
   for (const source of projectedSources()) {
+    // Security Hub names no repository, so it can say nothing about what a deployment brought.
+    if (source === "securityhub") continue;
     const { state } = connectorState(db, source);
     if (state === "not_connected") continue;
     // Of GitHub's own alerts it is known which repositories were read: a healthy sync alone does not say it.

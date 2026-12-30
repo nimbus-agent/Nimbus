@@ -37,6 +37,7 @@ const SOURCE_LABELS: Readonly<Record<FindingSource, string>> = {
   trivy: "Trivy",
   gitguardian: "GitGuardian",
   github_security: "GitHub",
+  securityhub: "Security Hub",
 };
 
 export function sourceLabel(s: FindingSource): string {

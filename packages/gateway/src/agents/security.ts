@@ -6,6 +6,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { ServiceView } from "../servicecatalog/service-view.ts";
+import type { AwsSecuritySetting } from "./_lib/aws-security-coverage.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import { buildSecurityBrief } from "./_lib/security-queries.ts";
 import type { SecurityBrief, SecurityInput } from "./_lib/security-types.ts";
@@ -16,6 +17,7 @@ export type SecurityContext = {
   readonly views: readonly ServiceView[];
   /** `[security.project_repos]`: `<source>:<id>` to `<forge>:<owner>/<repo>`. */
   readonly projectRepos: Readonly<Record<string, string>>;
+  readonly securityHub: AwsSecuritySetting;
   readonly notify: (method: string, params: unknown) => void;
   readonly sessionId: string;
   readonly runner?: SynthesisRunner;
@@ -28,6 +30,7 @@ export function runSecurity(input: SecurityInput, ctx: SecurityContext): Promise
   const brief = buildSecurityBrief(ctx.db, input, {
     views: ctx.views,
     projectRepos: ctx.projectRepos,
+    securityHub: ctx.securityHub,
     now,
   });
   return Promise.resolve({ ...brief, latencyMs: Math.round(performance.now() - start) });

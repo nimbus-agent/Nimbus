@@ -140,7 +140,7 @@ describe("renderSecurity review fixes", () => {
   test("the unattributed wording appears in the summary and its section", () => {
     const md = renderSecurity(
       buildSecurityFixture({
-        unattributed: { count: 2, top: [{ ...SECURITY_LINE, repoUrn: null }] },
+        unattributed: { count: 2, leftOut: 0, top: [{ ...SECURITY_LINE, repoUrn: null }] },
       }),
     );
     expect(

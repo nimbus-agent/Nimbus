@@ -13,14 +13,17 @@ import {
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { type AwsSecuritySetting, awsCoverage } from "./aws-security-coverage.ts";
 import { type GithubAlertCoverage, githubAlertCoverage } from "./github-alert-coverage.ts";
 import { githubAlertGaps } from "./github-alert-words.ts";
+import { metaOf, str } from "./posture-sources.ts";
 import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
   coverageGaps,
   invalidRepoGaps,
   projectedSources,
   reposWithoutFindings,
+  securityHubGap,
   sourceCoverage,
 } from "./security-coverage.ts";
 import type {
@@ -29,6 +32,7 @@ import type {
   SecurityInput,
   SecurityScope,
 } from "./security-types.ts";
+import { type HubCoverage, SECURITY_HUB } from "./securityhub-coverage.ts";
 
 export const DEFAULT_SECURITY_LIMIT = 20;
 const TITLE_MAX = 120;
@@ -168,6 +172,26 @@ function titlesFor(db: Database, itemIds: readonly string[]): Map<string, string
   return out;
 }
 
+/** Where each of Security Hub's findings is: it names a resource, never a repository. */
+// lane-census: scope=finding service=securityhub
+function hubPlaces(db: Database, shown: readonly RankedGroup[]): Map<string, string> {
+  const query = db.query<{ metadata: string | null }, [string]>(
+    "SELECT metadata FROM item WHERE id = ? AND service = 'securityhub'",
+  );
+  const out = new Map<string, string>();
+  for (const [first] of shown.map((r) => r.group.members)) {
+    if (first?.source !== "securityhub") continue;
+    const meta = metaOf(query.get(first.itemId)?.metadata ?? null);
+    const parts = [
+      str(meta["resource_name"]) ?? "resource not named",
+      str(meta["account_name"]) ?? str(meta["account_id"]),
+      str(meta["region"]),
+    ];
+    out.set(first.itemId, plain(parts.filter((p) => p !== null).join(", ")));
+  }
+  return out;
+}
+
 /** The top file owner from the ownership graph, through a local checkout of the repo; else null. */
 function fileOwnerOf(
   db: Database,
@@ -193,6 +217,7 @@ function fileOwnerOf(
 type LineContext = {
   db: Database;
   titles: ReadonlyMap<string, string>;
+  places: ReadonlyMap<string, string>;
   claimants: ReadonlyMap<string, readonly ServiceView[]>;
   rootsByRepo: Map<string, string[]>;
 };
@@ -216,6 +241,7 @@ function toLine(r: RankedGroup, ctx: LineContext): SecurityFindingLine {
     score: r.score,
     reason: reasonLine(r),
     repoUrn: repo === null ? null : plain(repo),
+    place: ctx.places.get(first?.itemId ?? "") ?? null,
     services: claim.map((v) => plain(v.id)),
     sharedRepo: claim.length > 1,
     owners,
@@ -258,6 +284,15 @@ function attributionOf(
     openRepos: repos.size,
     unclaimed: { findings: unclaimedFindings, repos: unclaimedRepos.size },
   };
+}
+
+const isHubOnly = (r: RankedGroup): boolean => r.group.sources.every((s) => s === "securityhub");
+
+/** Null when it is switched off and nothing of it is left in the index. */
+function hubCoverageOf(db: Database, setting: AwsSecuritySetting, now: number): HubCoverage | null {
+  const stored = db.query("SELECT 1 FROM security_finding WHERE source = 'securityhub' LIMIT 1");
+  if (setting.kind === "off" && stored.get() === null) return null;
+  return awsCoverage(db, SECURITY_HUB, setting, now);
 }
 
 function emptyCounts(): Record<FindingSeverity, number> {
@@ -306,6 +341,8 @@ export function buildSecurityBrief(
     views: readonly ServiceView[];
     projectRepos: Readonly<Record<string, string>>;
     now: number;
+    /** Absent: switched off. */
+    securityHub?: AwsSecuritySetting;
   },
 ): Omit<SecurityBrief, "latencyMs"> {
   const resolved = resolveSecurityScope(deps.views, input);
@@ -327,9 +364,12 @@ export function buildSecurityBrief(
     const repo = r.group.effectiveRepoUrn;
     return repo !== null && (wanted === null || wanted.has(repo));
   });
-  const unattributed = ranked.filter((r) => r.group.effectiveRepoUrn === null);
+  const homeless = ranked.filter((r) => r.group.effectiveRepoUrn === null);
+  // Security Hub never names a repository, so in a report about one its findings say nothing.
+  const unattributed = wanted === null ? homeless : homeless.filter((r) => !isHubOnly(r));
+  const leftOut = homeless.filter((r) => !unattributed.includes(r) && r.status === "open").length;
   const openScoped = scoped.filter((r) => r.status === "open");
-  const unattributedOpen = unattributed.filter((r) => r.status === "open");
+  const unattributedOpen = homeless.filter((r) => r.status === "open");
 
   const topRanked = scoped.slice(0, limit);
   const fixableAll = openScoped.filter((r) => r.fixedVersion !== null);
@@ -341,6 +381,7 @@ export function buildSecurityBrief(
     titles: titlesFor(db, [
       ...new Set(shown.flatMap((r) => (r.group.members[0] ? [r.group.members[0].itemId] : []))),
     ]),
+    places: hubPlaces(db, shown),
     claimants: claimantsByRepo(deps.views),
     rootsByRepo: new Map(),
   };
@@ -356,10 +397,14 @@ export function buildSecurityBrief(
     return teamIds === null || teamIds.has(v.id);
   };
 
-  const coverage = sourceCoverage(db);
   const scope = resolved.scope;
+  const setting = deps.securityHub ?? { kind: "off" };
+  const hub = scope.kind === "all" ? hubCoverageOf(db, setting, deps.now) : null;
+  const coverage = sourceCoverage(db, hub);
   const github = shownGithubCoverage(db, resolved, deps.now);
   const gaps: GapNote[] = [...coverageGaps(db, coverage), ...githubAlertGaps(github)];
+  const hubGap = scope.kind === "all" ? securityHubGap(db, hub, setting) : null;
+  if (hubGap !== null) gaps.push(hubGap);
   if (scope.kind === "all") gaps.push(...invalidRepoGaps(deps.views, plain, true));
   else if (scope.kind === "service") {
     gaps.push(
@@ -409,7 +454,7 @@ export function buildSecurityBrief(
     fixableNow: { count: fixableAll.length, top: fixableRanked.map(line) },
     // Same rule as the main list: `count` is open groups only (like `totalOpen`); `top` holds suppressed
     // groups only with `includeSuppressed`, because `listFindingGroups` returns none otherwise.
-    unattributed: { count: unattributedOpen.length, top: unattributedTop.map(line) },
+    unattributed: { count: unattributedOpen.length, top: unattributedTop.map(line), leftOut },
     coverage: {
       sources: coverage,
       reposWithoutFindings: reposWithoutFindings(
@@ -419,6 +464,7 @@ export function buildSecurityBrief(
         deps.now,
       ).map((r) => plain(r)),
       github,
+      securityHub: hub,
     },
   };
 }

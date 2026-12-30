@@ -15,7 +15,8 @@ import type { RecordRow } from "../../incident/incident-store.ts";
 import { getOwnerRecordOf } from "../../incident/owner-records.ts";
 import { isThreatService } from "../../incident/threat-sources.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
-import { type GuarddutySetting, guarddutyCoverage, guarddutyRemedy } from "./guardduty-coverage.ts";
+import { type AwsSecuritySetting, awsCoverage, awsRemedy } from "./aws-security-coverage.ts";
+import { GUARDDUTY } from "./guardduty-coverage.ts";
 import { connectorState } from "./posture-sources.ts";
 import { hardenedPlain } from "./render.ts";
 import {
@@ -61,7 +62,7 @@ export interface SecurityIncidentBuildContext {
   readonly projectRepos: Readonly<Record<string, string>>;
   /** Why `projectRepos` could not be read, when it could not. */
   readonly projectReposError?: string;
-  readonly guardduty: GuarddutySetting;
+  readonly guardduty: AwsSecuritySetting;
   /** The owner's runbooks that match a record. */
   readonly runbooksFor: (record: IncidentRecordV1) => {
     readonly names: readonly string[];
@@ -246,7 +247,7 @@ function coverageOf({
   guardduty: setting,
   now,
 }: SecurityIncidentBuildContext): IncidentCoverage {
-  const { notRead, ...guardduty } = guarddutyCoverage(db, setting, now);
+  const { notRead, ...guardduty } = awsCoverage(db, GUARDDUTY, setting, now);
   const needed: SecurityIncidentSource[] = [...new Set([subject.source, "okta", "wiz"] as const)];
   const sources = needed.map((source) => {
     if (source === "guardduty") return { source, ...guardduty, cut: false };
@@ -274,7 +275,7 @@ function gapsOf(
       detail: `\`${source}\` cannot be read for this incident.`,
       remediation:
         source === "guardduty"
-          ? guarddutyRemedy(ctx.db, ctx.guardduty)
+          ? awsRemedy(ctx.db, GUARDDUTY, ctx.guardduty)
           : `nimbus connector auth ${source}`,
     }));
   if (ctx.declared === null) {

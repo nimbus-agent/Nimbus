@@ -3,12 +3,13 @@ import type { GapNote } from "@nimbus-dev/sdk";
 import type { PostureCriticality } from "../../config/posture-toml.ts";
 import type { FindingSeverity } from "../../security/findings/normalize.ts";
 import type { RegionNotRead } from "./guardduty-coverage.ts";
+import type { HubRegionNotRead } from "./securityhub-coverage.ts";
 
 /** What `agents.posture` accepts. */
 export type PostureInput = { target?: string; minSeverity?: FindingSeverity; limit?: number };
 
 export type PostureLane = "cloud" | "runtime" | "iac";
-export type PostureSource = "wiz" | "guardduty" | "kubernetes" | "trivy";
+export type PostureSource = "wiz" | "guardduty" | "securityhub" | "kubernetes" | "trivy";
 
 /** What one run covers. Names are as indexed or configured (NOT hardened): the filters compare them. */
 export type PostureScope = {
@@ -48,6 +49,8 @@ export type PostureFinding = {
   /** Account and region, cluster, or repository. */
   readonly place: string;
   readonly wizType: string | null;
+  /** AWS says that there is an exploit for it. */
+  readonly knownExploit?: boolean;
   readonly businessImpact: string | null;
   /** A service tag or label; `null` when the resource has none. Not used by the `iac` lane. */
   readonly serviceTag: string | null;
@@ -79,14 +82,14 @@ export type PostureLine = {
 export type PostureSourceState =
   | "ok"
   | "off"
-  /** Its section of nimbus.toml is refused: only GuardDuty has one that says so here. */
+  /** Its section of nimbus.toml is refused: only AWS's security services have one that says so here. */
   | "misconfigured"
   | "not_connected"
   | "paused"
   | "unauthenticated"
   | "never_synced"
   | "failing"
-  /** In order, but not everywhere: only GuardDuty is read by Region. */
+  /** In order, but not everywhere: only AWS's security services are read by Region. */
   | "partly_read";
 
 export type PostureLaneSummary = {
@@ -131,8 +134,11 @@ export type PostureBrief = {
     guarddutyNotRead: readonly RegionNotRead[];
     /** Open threats of accounts that cannot be compared with those the scope names. */
     guarddutyUnplaced: number;
-    /** Why: the target goes by a Wiz project, or by a name, in its table or on the command line. */
-    guarddutyUnplacedBy: "project" | "name" | "asked_name";
+    /** The same of Security Hub. */
+    securityHubNotRead: readonly HubRegionNotRead[];
+    securityHubUnplaced: number;
+    /** Why these two are not placed: the target goes by a Wiz project, or by a name, in its table or on the command line. */
+    awsUnplacedBy: "project" | "name" | "asked_name";
     /** Workloads indexed before their checks were. */
     uncheckedWorkloads: number;
     /** Open Trivy misconfigurations of a repository that no forge address and no `[security.project_repos]` entry names. */

@@ -75,6 +75,7 @@ describe("AC2: one finding from Snyk and Trivy", () => {
       db,
       views: d.views,
       projectRepos: d.projectRepos,
+      securityHub: { kind: "off" as const },
       sessionId: "s",
       now: () => NOW,
     };

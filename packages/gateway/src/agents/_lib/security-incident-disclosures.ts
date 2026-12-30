@@ -1,7 +1,9 @@
 // What kept the security incident brief from being whole, said above `## Summary` (I31). The renderer and
 // `brief-contract.ts` both call `securityIncidentDisclosures`.
+
+import { awsRegionsLine } from "./aws-security-coverage.ts";
 import type { Disclosure } from "./brief-disclosures.ts";
-import { regionsNotReadLine } from "./guardduty-coverage.ts";
+import { GUARDDUTY } from "./guardduty-coverage.ts";
 import { SOURCE_STATE_TEXT } from "./posture-disclosures.ts";
 import type { SecurityIncidentBrief, SecurityIncidentSource } from "./security-incident-types.ts";
 
@@ -37,7 +39,7 @@ function sourceLines(s: SecurityIncidentBrief["coverage"]["sources"][number]): s
 
 export function securityIncidentDisclosures(b: SecurityIncidentBrief): readonly Disclosure[] {
   const lines = b.coverage.sources.flatMap(sourceLines);
-  const regions = regionsNotReadLine(b.coverage.guarddutyNotRead);
+  const regions = awsRegionsLine(GUARDDUTY, b.coverage.guarddutyNotRead);
   if (regions !== null) lines.push(regions);
   if (!b.incident.startKnown) {
     lines.push("The source gives no start time: the last change of the item stands in for it.");

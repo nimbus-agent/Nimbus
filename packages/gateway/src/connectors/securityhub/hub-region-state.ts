@@ -23,6 +23,8 @@ const STATES = [
 export type HubRegionState = (typeof STATES)[number];
 
 const READ_STATES: ReadonlySet<string> = new Set<HubRegionState>(["read", "cut", "unreadable"]);
+/** Whether a Region in this state was read, if not whole. */
+export const wasHubRead = (state: string): boolean => READ_STATES.has(state);
 
 export type HubRegionMemory = {
   /** Null: the Region of the stored credentials. */
@@ -75,7 +77,7 @@ function decodeRegion(raw: unknown, nowMs: number): HubRegionMemory | null {
     readMs === undefined ||
     attemptMs === undefined ||
     name === undefined ||
-    (READ_STATES.has(state) && readMs === null)
+    (wasHubRead(state) && readMs === null)
   ) {
     return unreadHubRegion(region);
   }
@@ -109,7 +111,7 @@ export function hubRegions(
   return carryRegions(decodeHubRegions(cursor, nowMs), regions, unreadHubRegion).map((r) => {
     const { name, state, readMs, lowestWhole, unreadable } = r;
     const answeredMs = state === "not_enabled" ? r.attemptMs : readMs;
-    const answered = READ_STATES.has(state) || state === "not_enabled";
+    const answered = wasHubRead(state) || state === "not_enabled";
     const old = answered && nowMs - (answeredMs ?? 0) > OLD_AFTER_MS;
     return { name, state: old ? "old" : state, readMs, lowestWhole, unreadable };
   });

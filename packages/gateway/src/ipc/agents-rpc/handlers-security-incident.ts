@@ -2,7 +2,7 @@
 // here so an unknown one is `-32602` before any work, and only a `cli` or `ui` caller is served: the method is in
 // `EXTERNAL_EXCLUDED_AGENT_METHODS` and `FORBIDDEN_OVER_LAN`, and its notifications are unicast (I73).
 
-import { guarddutySettingOf } from "../../agents/_lib/guardduty-coverage.ts";
+import { awsSecuritySettingOf } from "../../agents/_lib/aws-security-coverage.ts";
 import { DEFAULT_SINCE_MS } from "../../agents/_lib/security-incident-queries.ts";
 import { resolveSecurityIncident } from "../../agents/_lib/security-incident-ref.ts";
 import type { DeclaredService } from "../../agents/_lib/security-incident-services.ts";
@@ -65,7 +65,7 @@ export async function handleSecurityIncident(
     views: buildServiceViews(db),
     declared: declaredOf(configDir),
     ...projectReposOf(configDir),
-    guardduty: guarddutySettingOf(configDir),
+    guardduty: awsSecuritySettingOf(configDir, "guardduty"),
     runbooksFor: (record) => matchingRunbooks(configDir, record),
     now: Date.now(),
     notify: ctx.notify,

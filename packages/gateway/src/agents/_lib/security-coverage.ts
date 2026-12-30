@@ -3,9 +3,11 @@ import type { GapNote } from "@nimbus-dev/sdk";
 import { type FindingSource, parseForgeRepoUrn } from "../../security/findings/normalize.ts";
 import { PROJECTED_ITEM_TYPES } from "../../security/findings/projections.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
+import { type AwsSecuritySetting, awsOffGap, awsRemedy } from "./aws-security-coverage.ts";
 import { serviceFreshness } from "./briefing-sources.ts";
 import { detectMissingConnector } from "./gap-notes.ts";
 import { wholeReadRepos } from "./github-alert-coverage.ts";
+import { type HubCoverage, SECURITY_HUB } from "./securityhub-coverage.ts";
 
 const CHUNK = 500;
 
@@ -20,8 +22,9 @@ export function projectedSources(): FindingSource[] {
   return [...new Set(PROJECTED_ITEM_TYPES.map((p) => p.service))] as FindingSource[];
 }
 
-export function sourceCoverage(db: Database): SourceCoverage[] {
-  const sources = projectedSources();
+/** `hub` null: this report has nothing to do with Security Hub. */
+export function sourceCoverage(db: Database, hub: HubCoverage | null): SourceCoverage[] {
+  const sources = projectedSources().filter((s) => s !== "securityhub" || hub !== null);
   return serviceFreshness(db, sources).map((f, i) => ({
     source: sources[i] as FindingSource,
     connected: f.connected,
@@ -91,6 +94,21 @@ function missingScannerGap(db: Database, source: FindingSource): GapNote | null 
   };
 }
 
+/** Security Hub hangs on AWS's credentials and on its own setting. */
+export function securityHubGap(
+  db: Database,
+  hub: HubCoverage | null,
+  setting: AwsSecuritySetting,
+): GapNote | null {
+  if (hub === null) return awsOffGap(db, SECURITY_HUB, setting);
+  if (hub.state === "ok" || hub.state === "partly_read" || hub.state === "failing") return null;
+  return {
+    category: "missing_connector",
+    detail: "Security Hub cannot be read.",
+    remediation: awsRemedy(db, SECURITY_HUB, setting),
+  };
+}
+
 /**
  * Gaps the brief cannot close by itself: rows the backfill could not complete (index-wide), and every
  * scanner that is not connected.
@@ -98,6 +116,7 @@ function missingScannerGap(db: Database, source: FindingSource): GapNote | null 
 export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]): GapNote[] {
   const gaps: GapNote[] = [];
   for (const c of coverage) {
+    if (c.source === "securityhub") continue; // `securityHubGap`
     const g = c.connected ? null : missingScannerGap(db, c.source);
     if (g !== null) gaps.push(g);
   }

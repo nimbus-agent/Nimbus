@@ -14,8 +14,8 @@ import { runSecurityIncident } from "../security-incident.ts";
 import { guarddutySynced, ON, readAt, threat } from "./__fixtures__/guardduty-seed.ts";
 import { synced } from "./__fixtures__/posture-seed.ts";
 import { DAY, freshDb, NOW, UNESCAPED_LINK, view } from "./__fixtures__/security-seed.ts";
+import type { AwsSecuritySetting } from "./aws-security-coverage.ts";
 import { contractViolations } from "./brief-contract.ts";
-import type { GuarddutySetting } from "./guardduty-coverage.ts";
 import { renderSecurityIncident } from "./render.ts";
 import { resolveSecurityIncident } from "./security-incident-ref.ts";
 
@@ -50,7 +50,7 @@ function signIn(over: Partial<IdentityEvent>): void {
 
 function brief(
   id: string,
-  setting: GuarddutySetting = ON,
+  setting: AwsSecuritySetting = ON,
   now = NOW,
   runbooksFor = () => ({ names: [] as string[], refusedFiles: 0 }),
 ) {

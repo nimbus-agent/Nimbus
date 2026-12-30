@@ -11,11 +11,11 @@ import { DETECTOR, finding } from "../../../connectors/guardduty/testing/finding
 import { mapThreat } from "../../../connectors/guardduty/threat-mapping.ts";
 import { dbRun } from "../../../db/write.ts";
 import { upsertIndexedItem } from "../../../index/item-store.ts";
-import type { GuarddutySetting } from "../guardduty-coverage.ts";
+import type { AwsSecuritySetting } from "../aws-security-coverage.ts";
 import { synced } from "./posture-seed.ts";
 import { NOW } from "./security-seed.ts";
 
-export const ON: GuarddutySetting = { kind: "on", regions: ["eu-west-1"] };
+export const ON: AwsSecuritySetting = { kind: "on", regions: ["eu-west-1"] };
 
 /** Returns the item's id. */
 export function threat(db: Database, over: Parameters<typeof finding>[0] = {}): string {

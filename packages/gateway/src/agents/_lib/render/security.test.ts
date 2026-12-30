@@ -49,7 +49,9 @@ describe("renderSecurity", () => {
     );
     const orphan = { ...SECURITY_LINE, repoUrn: null, services: [] };
     expect(
-      renderSecurity(buildSecurityFixture({ unattributed: { count: 1, top: [orphan] } })),
+      renderSecurity(
+        buildSecurityFixture({ unattributed: { count: 1, leftOut: 0, top: [orphan] } }),
+      ),
     ).toContain("— no repo · no service ·");
   });
 
@@ -68,7 +70,7 @@ describe("renderSecurity", () => {
 
   test("the summary says the open count is attributed and names the unattributed count apart", () => {
     const md = renderSecurity(
-      buildSecurityFixture({ totalOpen: 12, unattributed: { count: 4, top: [] } }),
+      buildSecurityFixture({ totalOpen: 12, unattributed: { count: 4, leftOut: 0, top: [] } }),
     );
     expect(md).toContain(
       "12 open findings on 1 repo, across 1 service; 4 more are not attributed to any repo, index-wide (may include this target's).",
@@ -116,6 +118,7 @@ describe("renderSecurity", () => {
           sources: [{ source: "snyk", connected: true, lastSyncMs: null }],
           reposWithoutFindings: ["github:acme/quiet"],
           github: null,
+          securityHub: null,
         },
       }),
     );
@@ -219,6 +222,7 @@ describe("securityDisclosures", () => {
         sources: [{ source: "snyk", connected: true, lastSyncMs: 1 }],
         reposWithoutFindings: [],
         github: null,
+        securityHub: null,
       },
     });
     expect(securityDisclosures(connected)).toEqual([]);

@@ -6,7 +6,14 @@ export type FindingSeverity = "critical" | "high" | "medium" | "low" | "info";
 export type FindingStatus = "open" | "resolved" | "suppressed";
 export type FindingKind = "vuln" | "code" | "secret" | "misconfig" | "license";
 export type FindingSource =
-  "snyk" | "semgrep" | "sonarqube" | "wiz" | "trivy" | "gitguardian" | "github_security";
+  | "snyk"
+  | "semgrep"
+  | "sonarqube"
+  | "wiz"
+  | "trivy"
+  | "gitguardian"
+  | "github_security"
+  | "securityhub";
 
 const GENERIC_SEVERITY: Readonly<Record<string, FindingSeverity>> = {
   critical: "critical",
@@ -61,6 +68,8 @@ export function normalizeStatus(
     case "gitguardian":
       return resolvedOrSuppressed(status, "ignored");
     case "trivy":
+    // What is closed is not in the index.
+    case "securityhub":
       return "open";
     case "github_security":
       return githubStatus(status, lower(raw.resolution));
