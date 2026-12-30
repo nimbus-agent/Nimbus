@@ -103,7 +103,14 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
  * bundles host siblings).
  */
 const WAVE2_LISTING: Readonly<
-  Record<string, { readonly slot: string; readonly ensure: keyof MeshEnsureRunners }>
+  Record<
+    string,
+    {
+      readonly slot: string;
+      readonly ensure: keyof MeshEnsureRunners;
+      readonly recheck?: true;
+    }
+  >
 > = {
   gmail: { slot: LAZY_MESH.googleBundle, ensure: "ensureGoogleDriveRunning" },
   google_drive: { slot: LAZY_MESH.googleBundle, ensure: "ensureGoogleDriveRunning" },
@@ -124,7 +131,11 @@ const WAVE2_LISTING: Readonly<
   linear: { slot: LAZY_MESH.linear, ensure: "ensureLinearRunning" },
   jira: { slot: LAZY_MESH.jira, ensure: "ensureJiraRunning" },
   monday: { slot: LAZY_MESH.monday, ensure: "ensureMondayRunning" },
-  azure_devops: { slot: LAZY_MESH.azureDevops, ensure: "ensureAzureDevopsRunning" },
+  azure_devops: {
+    slot: LAZY_MESH.azureDevops,
+    ensure: "ensureAzureDevopsRunning",
+    recheck: true,
+  },
   notion: { slot: LAZY_MESH.notion, ensure: "ensureNotionRunning" },
   confluence: { slot: LAZY_MESH.confluence, ensure: "ensureConfluenceRunning" },
   discord: { slot: LAZY_MESH.discord, ensure: "ensureDiscordRunning" },
@@ -146,6 +157,8 @@ export interface FirstPartyListingEntry {
   configured(): Promise<boolean>;
   /** Ensures exactly {@link slot}; never another slot. */
   ensure(): Promise<void>;
+  /** Ensure again once the tools are listed: the child holds a setting that may have changed meanwhile. */
+  readonly recheck?: boolean;
 }
 
 /** The services outside the per-service table above whose server runs in a slot of its own or a suite's. */
@@ -207,6 +220,7 @@ export function buildFirstPartyListing(
       configured: () => isServiceCredentialConfigured(vault, service, spawnContext),
       // Looked up at call time (a test seam), not captured.
       ensure: () => (mesh[row.ensure] as () => Promise<void>)(),
+      recheck: row.recheck === true,
     };
   }
   return out;

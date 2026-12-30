@@ -72,13 +72,13 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     await expect(exec3.execute({ type: "search.run", payload: {} })).rejects.toThrow();
   });
 
-  /** A pinned write goes out only after two equal reads of the column; the reads are stubbed. */
+  /** A pinned write goes out only with what was read before the prompt; the read is stubbed. */
   const pinnedReads = (type: string) =>
     CONNECTOR_WRITE_ROWS.some((r) => r.actionType === type && r.before?.pin !== undefined)
       ? {
           beforeState: {
             rows: CONNECTOR_WRITE_ROWS,
-            read: async () => ({ status: "ok" as const, fields: [], pin: "unchanged" }),
+            read: async () => ({ status: "ok" as const, fields: [], pin: "7" }),
           },
         }
       : {};

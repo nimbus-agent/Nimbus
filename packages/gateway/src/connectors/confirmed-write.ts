@@ -15,9 +15,9 @@ export interface ConfirmedWrite {
   readonly mayHaveApplied: string;
 }
 
-/** Our own time limit, the client's, and a connection that broke while the connector worked. */
+/** Our own time limit, the client's, and a connection that broke while the connector worked (in the MCP library's words too). */
 const NO_ANSWER =
-  /exceeded \d+ms timeout|Request timed out|Connection closed|\bE(?:PIPE|CONNRESET)\b/;
+  /exceeded \d+ms timeout|Request timed out|Connection closed|may have run on the server|\bE(?:PIPE|CONNRESET)\b/;
 /** The connector has said itself what became of the change. */
 const SETTLED = /nothing was changed|may have been applied/;
 

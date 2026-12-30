@@ -180,7 +180,7 @@ describe("BeforeStateReader (spec § 5.4): the production census", () => {
     for (const r of CONNECTOR_WRITE_ROWS) expect(beforeReaderProblems(r)).toEqual([]);
   });
 
-  test("in production only the Jira transition, the two file moves (Drive, OneDrive) and three D3b rows (the Vercel promote, the Netlify build, the TestFlight distribute) take a second read, and the rows with a guard are exactly twenty-two (B2, B3, C2, C3, D1, D3b, five 0.19.0 rows, the 0.20.0 Google Calendar update and the 0.25.0 SonarQube issue transition)", () => {
+  test("in production only the Jira transition, the two file moves (Drive, OneDrive) and three D3b rows (the Vercel promote, the Netlify build, the TestFlight distribute) take a second read, and the rows with a guard are exactly twenty-four (B2, B3, C2, C3, D1, D3b, five 0.19.0 rows, the 0.20.0 Google Calendar update, the 0.41.0 Azure DevOps update and the 0.25.0 SonarQube issue transition)", () => {
     expect(
       CONNECTOR_WRITE_ROWS.filter((r) => r.before?.also !== undefined).map((r) => r.toolId),
     ).toEqual([
@@ -195,6 +195,7 @@ describe("BeforeStateReader (spec § 5.4): the production census", () => {
     expect(guarded.map((r) => r.toolId).sort((a, b) => a.localeCompare(b))).toEqual([
       "argocd_app_rollback",
       "aws_cost_allocation_tag_update",
+      "azure_devops_ticket_update",
       "circleci_pipeline_trigger",
       "confluence_page_append",
       "confluence_page_update",

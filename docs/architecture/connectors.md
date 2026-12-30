@@ -322,14 +322,16 @@ egress row.
 comment, title and description, state, assignee. Their readers (`azure-devops-readers.ts`) read the ticket for the
 prompt, or the project's types for a create. The three changes declare `pinAs` (`engine/pinned-state.ts`): the revision
 the prompt was made from goes into the call as `revision`, a field no caller may set (`engine/gateway-fields.ts`), and
-Azure DevOps refuses the change when the ticket is at another one. The gateway's second read finds that first.
+Azure DevOps refuses the change when the ticket is at another one; the connector reads the ticket once more and
+usually finds that first.
 `connectors/azure-devops-dispatch.ts` runs only these rows' tools and reports a change whose reply is not `confirmed`
 as a failure. A model or an outside agent may assign only an address of a person the index knows from Azure DevOps
-(`model-write-refusals/azure-assignee.ts`), and its texts are scanned for remote content as Markdown and as HTML.
+(`model-write-refusals/azure-assignee.ts`), and its texts are scanned for remote content as Markdown, and as HTML too when `format` names it.
 The connector runs on its own slot, `mesh:azure_devops` (`lazy-mesh/connector-spawns/azure-devops.ts`), and is given the
 projects of `[azure_devops]` at its start, which it holds every call to: another list or another sign-in replaces the child, a
-broken section lets none run and the log says why. Checked against a real organization on 2026-12-30: each write,
-the declared inverse of a state, a text and an assignment, and a ticket changed while the prompt was open.
+broken section lets none run and the log says why. The list is looked at again once the child's tools are listed, so a call
+never goes to a child with an older one. Checked against a real organization on 2026-12-30: each write,
+the inverse of a state, a text and an assignment, and a ticket changed while the prompt was open.
 
 **In the reports.** Tickets are `issue` rows of the shared tracker shape (`trackers/registry.ts`), and a person has
 an `azure_devops_id` (schema **V129**). `agents/_lib/azure-gaps.ts` turns what the cursor says into the gap

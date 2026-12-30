@@ -279,8 +279,8 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     const runtime = stripComments(await read(door));
     const helper = runtime.slice(runtime.indexOf("const approvedRefusal = ("));
     const helperBody = helper.slice(0, helper.indexOf("\n  };\n"));
-    expect(helperBody).toContain(
-      "return modelWriteRefusal(row.toolId, input, { chatops, kb: deps.tribalKbConfig() });",
+    expect(helperBody.replace(/\s+/g, " ")).toContain(
+      "return modelWriteRefusal(row.toolId, input, { chatops, kb: deps.tribalKbConfig(), index: deps.db, });",
     );
     const checks = "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts";
     for (const facade of [door, checks]) {

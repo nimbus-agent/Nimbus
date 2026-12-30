@@ -7,7 +7,7 @@ import {
   requiredStringAt,
   stringAt,
 } from "./before-select.ts";
-import type { BeforeStateField, BeforeStateReader } from "./types.ts";
+import type { BeforeStateField, BeforeStateGuard, BeforeStateReader } from "./types.ts";
 
 const SHOWN_CHARACTERS = 500;
 
@@ -41,6 +41,15 @@ function assignedNow(ticket: unknown): string {
   return `${name ?? "(no name)"} (${address ?? "no address"})`;
 }
 
+/** An edit the connector would refuse after the approval is refused before anyone is asked. */
+export const AZURE_EMPTY_UPDATE_GUARD: BeforeStateGuard = {
+  reason:
+    "azure_devops_ticket_update needs a new title, a new description or both; format goes with a description only",
+  appliesTo: ({ title, description, format }) =>
+    description === undefined && (title === undefined || format !== undefined),
+  allows: () => false,
+};
+
 type Picked = Readonly<Record<string, unknown>>;
 
 function ticketReader(
@@ -71,9 +80,12 @@ function changeReader(
 
 export const AZURE_COMMENT_READER = ticketReader([], () => []);
 
-export const AZURE_UPDATE_READER = changeReader(["description"], (ticket, picked) =>
-  picked["description"] === undefined ? [] : [textNow(ticket)],
-);
+export const AZURE_UPDATE_READER: BeforeStateReader = {
+  ...changeReader(["title", "description", "format"], (ticket, picked) =>
+    picked["description"] === undefined ? [] : [textNow(ticket)],
+  ),
+  guard: AZURE_EMPTY_UPDATE_GUARD,
+};
 
 export const AZURE_STATE_READER = changeReader([], (ticket) => [
   { label: "State now", value: requiredStringAt(ticket, ["state"]) },

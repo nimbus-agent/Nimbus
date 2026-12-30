@@ -31,7 +31,11 @@ interface Child {
   stopped: boolean;
 }
 
-async function build(section: string, secrets: Readonly<Record<string, string>> = SECRETS) {
+async function build(
+  section: string,
+  secrets: Readonly<Record<string, string>> = SECRETS,
+  whileListing: (write: (text: string) => void) => void = () => {},
+) {
   const paths = fixture.makePaths();
   mkdirSync(paths.configDir, { recursive: true });
   const write = (text: string) => writeFileSync(join(paths.configDir, "nimbus.toml"), text);
@@ -46,7 +50,10 @@ async function build(section: string, secrets: Readonly<Record<string, string>> 
       const child: Child = { env: servers["azure_devops"]?.env ?? {}, stopped: false };
       children.push(child);
       return {
-        listTools: async () => ({ [TOOL]: { execute: async () => "ok" } }),
+        listTools: async () => {
+          whileListing(write);
+          return { [TOOL]: { execute: async () => listOf(child) } };
+        },
         disconnect: async () => {
           child.stopped = true;
         },
@@ -134,6 +141,24 @@ describe("a changed [azure_devops] section", () => {
     };
     await Promise.all([mesh.ensureAzureDevopsRunning(), mesh.ensureAzureDevopsRunning()]);
     expect(children.map(listOf)).toEqual(['["Web"]']);
+  });
+
+  test("a list that changes while the tools are listed: the call goes to a child with the new one", async () => {
+    let changed = false;
+    const { mesh, children } = await build(projects("Payments", "Web"), SECRETS, (write) => {
+      if (!changed) write(projects("Web"));
+      changed = true;
+    });
+    const tools = await mesh.listFirstPartyToolsForDispatcher("azure_devops");
+    expect(await tools?.[TOOL]?.execute?.({})).toBe('["Web"]');
+    expect(children.map((c) => c.stopped)).toEqual([true, false]);
+  });
+
+  test("a section that breaks while the tools are listed leaves none to call", async () => {
+    const { mesh } = await build(projects("Payments"), SECRETS, (write) =>
+      write("[azure_devops]\nprojects = []\n"),
+    );
+    expect(await mesh.listFirstPartyToolsForDispatcher("azure_devops")).toEqual({});
   });
 
   test("a new sign-in replaces the child", async () => {

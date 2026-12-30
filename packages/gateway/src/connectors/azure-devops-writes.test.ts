@@ -13,6 +13,7 @@ import { classifyDoorRejection } from "../engine/door-rejection.ts";
 import { PINNED_FIELD_REFUSAL, PINNED_UNREAD_REFUSAL } from "../engine/pinned-state.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
 import { ineligibleReason } from "../standing/standing-rule-derive.ts";
+import { AZURE_EMPTY_UPDATE_GUARD } from "./connector-writes/azure-devops-readers.ts";
 import { AZURE_DEVOPS_ROWS } from "./connector-writes/azure-devops-rows.ts";
 import { AZURE_ENV, fakeTickets } from "./testing/azure-devops-writes.test-helpers.ts";
 import { installedTools, writeHarness } from "./testing/connector-write-harness.test-helpers.ts";
@@ -120,6 +121,17 @@ describe("ticket changes through the gate", () => {
     expect(await executor.execute(write(name))).toMatchObject({ reason: PINNED_UNREAD_REFUSAL });
     expect(seen.prompts).toEqual([]);
   });
+
+  test.each([{}, { format: "html" }, { title: "New", format: "html" }])(
+    "an edit of nothing (%j) is not asked about",
+    async (extra) => {
+      const { executor, seen } = writeHarness(connector);
+      const outcome = await executor.execute(write("update", { ticketId: 7, ...extra }));
+      expect(outcome).toMatchObject({ reason: AZURE_EMPTY_UPDATE_GUARD.reason });
+      expect(seen.prompts).toEqual([]);
+      expect(azure.state.changes).toEqual([]);
+    },
+  );
 
   test("a create and a comment are asked about without what could not be read", async () => {
     azure.state.unreadable = true;

@@ -7,10 +7,10 @@
   **Stated bounds:** a person is given by sign-in address, and the model or an agent may name only somebody Nimbus
   knows from Azure DevOps. A comment is added even when the ticket changed meanwhile. A mention in a text notifies
   that person. For a bug, the description means its repro steps. Links, parents, due dates, tags and attachments
-  cannot be changed, nothing is deleted, and a change cannot be approved from a chat. `nimbus incident undo` takes
-  back only a change that was run as an incident's proposal, with a description of up to about 500 characters. A mistake in the
-  `[azure_devops]` section stops the changes too, and only the log and the sync's error say why. Checked in one small
-  real organization: each change, the reverse of three of them, and a ticket changed while the question was open.
+  cannot be changed, nothing is deleted, and there is no undo: change the ticket again. A new text, state or person
+  cannot be requested from a chat. A mistake in the `[azure_devops]` section stops the changes too, and only the log
+  and the sync's error say why. Checked in one small real organization: each change, and a ticket changed while the
+  question was open.
   **Who must act:** to change tickets the token needs Work Items (Read & write) in place of Work Items (Read): make one
   and sign in again with `nimbus connector auth azure_devops`. Reading needs nothing new. A team whose policy lists the
   allowed connectors has `azure_devops` there already if it reads tickets.

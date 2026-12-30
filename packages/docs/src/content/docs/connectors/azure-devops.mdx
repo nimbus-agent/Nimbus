@@ -100,9 +100,9 @@ nimbus connector writes enable azure_devops --wave 2
 ```
 
 - A person is assigned by the address they sign in with. The model may name only somebody Nimbus knows from Azure DevOps.
-- There is no undo for a change made in a workflow or by the model: change the ticket again. Only a change that Nimbus proposed for an incident, and you ran with `nimbus incident remediate`, can be taken back with `nimbus incident undo`. Nimbus deletes nothing in Azure DevOps.
+- There is no undo: to take a change back, change the ticket again. Nimbus deletes nothing in Azure DevOps.
 - A mention in a text notifies that person, as if you had typed it there.
-- Links, parents, due dates, tags and attachments cannot be changed, and a change cannot be approved from a chat.
+- Links, parents, due dates, tags and attachments cannot be changed. A new text, state or person cannot be requested from a chat.
 - A comment does not depend on the version of the ticket: it is added even if the ticket changed meanwhile.
 - With a mistake in the `[azure_devops]` section, no ticket can be changed until it is corrected.
 

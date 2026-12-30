@@ -71,6 +71,7 @@ describe("an answer that never came", () => {
     "Tool ticket_update exceeded 60000ms timeout",
     "MCP error -32000: Connection closed",
     "MCP error -32001: Request timed out",
+    'The connection to MCP server "tickets" failed before tool "ticket_update" returned a result. The tool may have run on the server, so it was not called again.',
     "write EPIPE",
   ])("%s: the change may have been applied", async (message) => {
     for (const action of [UPDATE, COMMENT]) {

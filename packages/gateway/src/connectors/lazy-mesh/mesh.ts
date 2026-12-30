@@ -245,13 +245,14 @@ export class LazyConnectorMesh extends MeshExtensions {
     const entry = this.firstPartyListingEntry(service);
     if (entry === undefined || RUNNER_SERVICES.has(service)) return undefined;
     await this.dataDirRevokeGate;
-    // A sign-in replaces the slot at once: its new client is then listed instead, one time.
+    // A sign-in, or another project list, replaces the client: the new one is then listed instead, one time.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       await entry.ensure();
       const slot = this.lazySlots.get(entry.slot);
       const client = slot?.client;
       if (slot === undefined || client === undefined) return {};
       const listed = await listOwnServerTools(client, slot.drain, service);
+      if (entry.recheck === true) await entry.ensure();
       if (this.lazySlots.get(entry.slot) !== slot || slot.client !== client) continue;
       if ("failed" in listed) throw listed.failed;
       dropDisallowedConnectorTools(listed.tools, this.isConnectorAllowed);
