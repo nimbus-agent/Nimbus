@@ -171,3 +171,6 @@ function failureOf(err: unknown, options: AdoRequestOptions): unknown {
     (err instanceof Error && err.name === "SyncRequestFailedError");
   return ours ? err : unreachable(options.what);
 }
+
+/** One request with the sign-in, the rate limit and the clock already bound. */
+export type AdoAsk = (what: string, req: AdoRequest) => Promise<AdoAnswer>;

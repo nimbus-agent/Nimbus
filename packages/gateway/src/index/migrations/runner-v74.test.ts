@@ -99,7 +99,8 @@ describe("V74 migration — source catch-up cursors and decision scored_kind", (
       (m) => [m[1], m[2]],
     );
     // A type added later is not written into an old migration: it has no decision to backfill.
-    const atV74 = builtinSourceEntries().filter(([k]) => !JOINED_LATER_TYPES.has(k));
+    const later = new Set([...JOINED_LATER_TYPES, "azure_devops:issue"]);
+    const atV74 = builtinSourceEntries().filter(([k]) => !later.has(k));
     expect(pairs).toEqual(atV74.map(([k, v]) => [k, v]));
   });
 });

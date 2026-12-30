@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { type EpicAlias, JIRA_TRACKER, LINEAR_TRACKER, MONDAY_TRACKER } from "./epics.ts";
+import {
+  AZURE_DEVOPS_TRACKER,
+  type EpicAlias,
+  JIRA_TRACKER,
+  LINEAR_TRACKER,
+  MONDAY_TRACKER,
+} from "./epics.ts";
 import { EPIC_TRACKERS, epicTrackerFor } from "./registry.ts";
 
 describe("epic tracker descriptors", () => {
@@ -8,15 +14,22 @@ describe("epic tracker descriptors", () => {
     expect(epicTrackerFor("jira")).toBe(JIRA_TRACKER);
     expect(epicTrackerFor("linear")).toBe(LINEAR_TRACKER);
     expect(epicTrackerFor("monday")).toBe(MONDAY_TRACKER);
+    expect(epicTrackerFor("azure_devops")).toBe(AZURE_DEVOPS_TRACKER);
     expect(epicTrackerFor("asana")).toBeUndefined();
     expect(epicTrackerFor("")).toBeUndefined();
-    expect(EPIC_TRACKERS).toEqual([JIRA_TRACKER, LINEAR_TRACKER, MONDAY_TRACKER]);
+    expect(EPIC_TRACKERS).toEqual([
+      JIRA_TRACKER,
+      LINEAR_TRACKER,
+      MONDAY_TRACKER,
+      AZURE_DEVOPS_TRACKER,
+    ]);
   });
 
   test("every isEpicSql carries its own service test (the never-blend guarantee)", () => {
     expect(JIRA_TRACKER.isEpicSql("item")).toContain("item.service = 'jira'");
     expect(LINEAR_TRACKER.isEpicSql("item")).toContain("item.service = 'linear'");
     expect(MONDAY_TRACKER.isEpicSql("item")).toContain("item.service = 'monday'");
+    expect(AZURE_DEVOPS_TRACKER.isEpicSql("item")).toContain("item.service = 'azure_devops'");
   });
 
   test("Jira fragments", () => {

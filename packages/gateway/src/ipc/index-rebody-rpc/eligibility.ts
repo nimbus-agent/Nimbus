@@ -85,6 +85,7 @@ export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
  * AST check in `packages/gateway/src/ipc/index-rebody-rpc.eligibility.test.ts`.
  */
 export const REBODY_IMPROVABLE_TYPES: ReadonlySet<string> = new Set([
+  "azure_devops:issue",
   "bitbucket:pr",
   "bitbucket:review_comment",
   "bitbucket:reviewer_state",

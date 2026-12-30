@@ -39,6 +39,7 @@ const ALLOWED: Readonly<Record<string, { readonly lists: number; readonly why: s
     lists: 2,
     why: "opening one item by its address, per connector host",
   },
+  "sync/connector-configured.ts": { lists: 1, why: "which connector is set up" },
   "sync/fetch-host-boundary.ts": { lists: 5, why: "each connector's host and credential" },
   "sync/rate-limiter.ts": { lists: 2, why: "every provider's request budget" },
   "teamvault/connector-session.ts": { lists: 1, why: "every connector's credential" },

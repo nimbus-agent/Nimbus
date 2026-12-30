@@ -1,5 +1,5 @@
 /**
- * Shared depth helpers for the ticket connectors (Jira, Linear).
+ * Shared depth helpers for the ticket connectors (Jira, Linear, Azure DevOps).
  *
  * `status_category` is normalized HERE rather than passed through, because the
  * two platforms disagree on vocabulary and a raw value would force every
@@ -43,6 +43,15 @@ const LINEAR_PROJECT_STATUS_TYPE: Readonly<Record<string, TicketStatusCategory>>
   canceled: "canceled",
 };
 
+/** Azure DevOps' own category of a state. `Resolved` is fixed and not yet confirmed, so it is still open. */
+const AZURE_STATE_CATEGORY: Readonly<Record<string, TicketStatusCategory>> = {
+  Proposed: "todo",
+  InProgress: "in_progress",
+  Resolved: "in_progress",
+  Completed: "done",
+  Removed: "canceled",
+};
+
 function lookup(
   table: Readonly<Record<string, TicketStatusCategory>>,
   raw: string | undefined,
@@ -70,6 +79,10 @@ export function normalizeLinearStateType(raw: string | undefined): TicketStatusC
 /** Maps a Linear project's `status.type`; absent or unrecognised is `unknown` (never open, never closed). */
 export function normalizeLinearProjectState(raw: string | undefined): TicketStatusCategory {
   return lookup(LINEAR_PROJECT_STATUS_TYPE, raw);
+}
+
+export function normalizeAzureStateCategory(raw: string | undefined): TicketStatusCategory {
+  return lookup(AZURE_STATE_CATEGORY, raw);
 }
 
 /**
