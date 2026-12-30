@@ -22,6 +22,8 @@ export type LocalContextItem = {
    * (`item-kinds.ts` `contextAuthor`). Never on a point-in-time turn.
    */
   author?: string;
+  /** Who a ticket is assigned to, or `nobody`; under the rule of `author` (`assignees.ts`). Absent when unknown. */
+  assignee?: string;
   /** What the source says it is now (`open`, `In Review`); absent when unknown, and on a point-in-time turn. */
   state?: string;
   /** Present only on a point-in-time turn: the tracked state keys at that instant. */

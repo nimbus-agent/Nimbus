@@ -9,12 +9,14 @@ import {
   type runConversationalAgent,
   shouldUseLocalRouter,
 } from "../run-conversational-agent.ts";
+import { askedTicketsOf, assigneeAnswer } from "./assignee-list.ts";
 import { answeringLocally, isLocalOwnerTurn } from "./episodic.ts";
 import { eventAnswer } from "./event-list.ts";
 import { conversationalExplainRoute, type ExplainPartial } from "./explain.ts";
+import type { ListAnswer } from "./list-context.ts";
 import { buildScopedContext, type LocalIndexedContext } from "./local-context.ts";
 import type { RunAskParams } from "./param-types.ts";
-import { sourceScopeFor, sourceScopeLine } from "./source-scope.ts";
+import { type SourceScope, sourceScopeFor, sourceScopeLine } from "./source-scope.ts";
 
 /** What the retrieval phase of a conversational turn produced, for the agent's input. */
 export interface ConversationalTurnContext {
@@ -74,6 +76,20 @@ export function conversationalAgentParams(
   };
 }
 
+/** A question that a list answers: the tickets of a person, where people may be named, or things by their time. */
+function listAnswer(
+  localIndex: RunAskParams["localIndex"],
+  input: string,
+  scope: SourceScope | undefined,
+  namePeople: boolean,
+): ListAnswer | undefined {
+  const clock = { nowMs: Date.now(), zone: gatewayZone() };
+  const tickets = namePeople ? askedTicketsOf(localIndex, input) : undefined;
+  return tickets === undefined
+    ? eventAnswer(localIndex, scope?.rest ?? input, scope?.services, clock)
+    : assigneeAnswer(localIndex, tickets, clock);
+}
+
 /** The indexed context, the exact count and the note on the sources, all read inside the question's own limit. */
 export async function retrieveForTurn(
   p: RunAskParams,
@@ -101,26 +117,24 @@ export async function retrieveForTurn(
   if (!shouldBuildLocalContext(p)) {
     return { localContext: undefined, countLine, sourceScopeLine: undefined, countDb };
   }
-  const byTime =
+  const namePeople = atMs === undefined && (await mayNamePeople(p));
+  const list =
     countDb === undefined || atMs !== undefined
       ? undefined
-      : eventAnswer(p.localIndex, scope?.rest ?? p.input, scope?.services, {
-          nowMs: Date.now(),
-          zone: gatewayZone(),
-        });
-  if (byTime !== undefined) {
-    // Its line holds the number inside the span; the count line is of the whole index.
-    const outcome = byTime.context === undefined ? "nothing" : "items";
-    const lines = [scope && sourceScopeLine(scope, outcome), byTime.line];
+      : listAnswer(p.localIndex, p.input, scope, namePeople);
+  if (list !== undefined) {
+    // Its line holds the number in the list; the count line is of the whole index.
+    const outcome = list.context === undefined ? "nothing" : "items";
+    const lines = [scope && sourceScopeLine(scope, outcome), list.line];
     return {
-      localContext: byTime.context,
+      localContext: list.context,
       countLine: undefined,
       sourceScopeLine: lines.filter((line) => line !== undefined).join("\n"),
       countDb,
     };
   }
   const built = await buildScopedContext(p.localIndex, p.input, scope, atMs, searched, {
-    namePeople: atMs === undefined && (await mayNamePeople(p)),
+    namePeople,
   });
   return {
     localContext: built.context,

@@ -16,6 +16,7 @@ import { namedListTypes } from "../index-count-question.ts";
 import { cleanContextText, itemState } from "../item-state.ts";
 import { fallbackSearchTerms, questionSearchTerms } from "../question-search-terms.ts";
 import { wrapToolOutput } from "../tool-output-envelope.ts";
+import { withAssignees } from "./assignees.ts";
 import { type DiscardedTailEntry, summarizeDiscardedTail } from "./candidate-pool.ts";
 import {
   clipContextText,
@@ -426,7 +427,8 @@ export async function buildLocalIndexedContext(
     const { shown: chosen, pool } = chooseItems(g, kind, listed, primary, limit);
     const clock = { nowMs: Date.now(), zone: gatewayZone() };
     // Read from the current rows, so nothing on a point-in-time turn.
-    const shown = current ? withTimes(localIndex.getDatabase(), chosen, clock) : chosen;
+    const timed = current ? withTimes(localIndex.getDatabase(), chosen, clock) : chosen;
+    const shown = current && namePeople ? withAssignees(localIndex.getDatabase(), timed) : timed;
     return {
       // `rank` is stripped before serialising (F12c). It is internal relevance ordering, the
       // envelope carries no schema to say so, and models reported it as data — "PR #414691 is
