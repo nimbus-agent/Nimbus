@@ -24,6 +24,49 @@ export type Window = {
   readonly toMs: number;
 };
 
+type DeploymentRow = {
+  id: string;
+  service_id: string;
+  provider: string;
+  environment: string;
+  sha: string;
+  ref: string;
+  started_at_ms: number;
+  finished_at_ms: number | null;
+  conclusion: string;
+  workflow_url: string | null;
+  ci_run_external_id: string | null;
+  external_id: string | null;
+  title: string | null;
+  url: string | null;
+};
+
+const DEPLOYMENT_COLUMNS = `d.id, d.nimbus_service_id AS service_id, d.provider, d.environment, d.sha, d.ref,
+              d.started_at_ms, d.finished_at_ms, d.conclusion, d.workflow_url, d.ci_run_external_id,
+              i.external_id AS external_id, i.title AS title, i.url AS url`;
+
+function deploymentOf(row: DeploymentRow): OncallDeployment {
+  return {
+    id: row.id,
+    // `deployment_items` has a FK to `item`, but the join is LEFT and this falls back: an
+    // annotated deploy posted to `POST /v1/deployments` whose item row was later pruned would
+    // otherwise render a blank heading rather than the deploy it still has every other field for.
+    title: row.title ?? row.id,
+    url: row.url,
+    provider: row.provider,
+    environment: row.environment,
+    sha: row.sha,
+    ref: row.ref,
+    startedAtMs: row.started_at_ms,
+    finishedAtMs: row.finished_at_ms,
+    conclusion: row.conclusion,
+    workflowUrl: row.workflow_url,
+    ciRunExternalId: row.ci_run_external_id,
+  };
+}
+
+const marksFor = (values: readonly string[]): string => values.map(() => "?").join(",");
+
 /**
  * The deployment that most recently STARTED before `beforeMs`, on this service and environments.
  *
@@ -42,52 +85,68 @@ export function selectLastDeploymentBefore(
   beforeMs: number,
 ): OncallDeployment | null {
   if (environments.length === 0) return null;
-  const placeholders = environments.map(() => "?").join(",");
   const row = db
     .query(
-      `SELECT d.id, d.provider, d.environment, d.sha, d.ref, d.started_at_ms, d.finished_at_ms,
-              d.conclusion, d.workflow_url, d.ci_run_external_id,
-              i.title AS title, i.url AS url
+      `SELECT ${DEPLOYMENT_COLUMNS}
          FROM deployment_items d
          LEFT JOIN item i ON i.id = d.id
         WHERE d.nimbus_service_id = ?
-          AND d.environment IN (${placeholders})
+          AND d.environment IN (${marksFor(environments)})
           AND d.started_at_ms < ?
         ORDER BY d.started_at_ms DESC, d.id ASC
         LIMIT 1`,
     )
-    .get(nimbusServiceId, ...environments, beforeMs) as {
-    id: string;
-    provider: string;
-    environment: string;
-    sha: string;
-    ref: string;
-    started_at_ms: number;
-    finished_at_ms: number | null;
-    conclusion: string;
-    workflow_url: string | null;
-    ci_run_external_id: string | null;
-    title: string | null;
-    url: string | null;
-  } | null;
+    .get(nimbusServiceId, ...environments, beforeMs) as DeploymentRow | null;
+  return row === null ? null : deploymentOf(row);
+}
 
-  if (row === null) return null;
+export type DeploymentWindow = {
+  /** In the window. */
+  readonly fromMs: number;
+  /** Not in the window. */
+  readonly beforeMs: number;
+  readonly limit: number;
+};
+
+export type DeploymentOfService = OncallDeployment & {
+  readonly serviceId: string;
+  /** Null when its item is gone. */
+  readonly externalId: string | null;
+};
+
+/** The deployments that started in a window, newest first and then by id; `total` also counts what is not listed. */
+export function selectDeploymentsBetween(
+  db: Database,
+  serviceIds: readonly string[],
+  environments: readonly string[],
+  { fromMs, beforeMs, limit }: DeploymentWindow,
+): { readonly rows: readonly DeploymentOfService[]; readonly total: number } {
+  if (serviceIds.length === 0 || environments.length === 0) return { rows: [], total: 0 };
+  const where = `d.nimbus_service_id IN (${marksFor(serviceIds)})
+          AND d.environment IN (${marksFor(environments)})
+          AND d.started_at_ms >= ? AND d.started_at_ms < ?`;
+  const args = [...serviceIds, ...environments, fromMs, beforeMs];
+  const { total } = db
+    .query(`SELECT COUNT(*) AS total FROM deployment_items d WHERE ${where}`)
+    .get(...args) as { total: number };
+  if (total === 0) return { rows: [], total };
+  const rows = db
+    .query(
+      `SELECT ${DEPLOYMENT_COLUMNS}
+         FROM deployment_items d
+         LEFT JOIN item i ON i.id = d.id
+        WHERE ${where}
+        ORDER BY d.started_at_ms DESC, d.id ASC
+        LIMIT ?`,
+    )
+    .all(...args, limit) as DeploymentRow[];
   return {
-    id: row.id,
-    // `deployment_items` has a FK to `item`, but the join is LEFT and this falls back: an
-    // annotated deploy posted to `POST /v1/deployments` whose item row was later pruned would
-    // otherwise render a blank heading rather than the deploy it still has every other field for.
-    title: row.title ?? row.id,
-    url: row.url,
-    provider: row.provider,
-    environment: row.environment,
-    sha: row.sha,
-    ref: row.ref,
-    startedAtMs: row.started_at_ms,
-    finishedAtMs: row.finished_at_ms,
-    conclusion: row.conclusion,
-    workflowUrl: row.workflow_url,
-    ciRunExternalId: row.ci_run_external_id,
+    rows: rows.map((r) => ({
+      ...deploymentOf(r),
+      serviceId: r.service_id,
+      externalId: r.external_id,
+    })),
+    total,
   };
 }
 

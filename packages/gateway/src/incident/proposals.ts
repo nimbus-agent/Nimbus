@@ -5,6 +5,7 @@ import { canonicalJson } from "../util/canonical-json.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { OUTAGE_RECORDS } from "./outage-records.ts";
 import type { ProposalDraft, ProposalReversibility } from "./proposal-store.ts";
+import { sameRevision } from "./same-revision.ts";
 import { isThreatService } from "./threat-sources.ts";
 
 /**
@@ -206,15 +207,6 @@ function historyOf(metadata: string | null): HistoryEntry[] | undefined {
     }
   }
   return out;
-}
-
-/** A deployment's commit and an Argo revision name the same commit: equal, or one abbreviates the other (7+ characters). */
-export function sameRevision(a: string, b: string): boolean {
-  const x = a.toLowerCase();
-  const y = b.toLowerCase();
-  if (x === y) return true;
-  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-  return short.length >= 7 && long.startsWith(short);
 }
 
 function priorSuccess(

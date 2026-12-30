@@ -10,7 +10,6 @@ import {
   type DeriveInput,
   deriveProposals,
   RECENCY_WINDOW_MS,
-  sameRevision,
 } from "./proposals.ts";
 import {
   input,
@@ -181,13 +180,5 @@ describe("rollback of the correlated deploy (Argo CD)", () => {
     expect(
       out.drafts.filter((x) => x.kind === "rollback_deploy").map((x) => x.input["name"]),
     ).toEqual(["a1", "a2", "a3"]);
-  });
-
-  test("sameRevision: exact, abbreviated either way, and never a short or different one", () => {
-    expect(sameRevision(SHA, SHA.toUpperCase())).toBe(true);
-    expect(sameRevision(SHA, SHA.slice(0, 7))).toBe(true);
-    expect(sameRevision(SHA.slice(0, 7), SHA)).toBe(true);
-    expect(sameRevision(SHA, SHA.slice(0, 6))).toBe(false);
-    expect(sameRevision(SHA, "b".repeat(40))).toBe(false);
   });
 });
