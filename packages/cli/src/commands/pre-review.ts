@@ -1,10 +1,10 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { safeText } from "../lib/safe-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { scanFlags } from "./incident-flag-scan.ts";
-import { safeText } from "./incident-postmortem.ts";
 
 /**
  * `nimbus pre-review <pr-url> [--json]` (Phase 10 "Automated PR pre-review"): a read-only "lint-plus" brief for a
