@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798592572429,
+  "lastUpdate": 1798595313716,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3c5948103d7218ff89fefdc69e4b8d15b46aa551",
-          "message": "feat: OpenAI and Anthropic costs as cost lines (Phase 7, slice 6) (#2189)\n\n## Summary\n\nPhase 7 (the Cost Pack), slice 6 of 8: **OpenAI and Anthropic\norganization costs as cost lines.** Store an organization admin key and\nthe gateway reads that vendor's daily cost report, keeping it as cost\nlines per day, model and OpenAI project or Anthropic workspace, in US\ndollars:\n\n```bash\nnimbus vault set openai_billing.admin_key\nnimbus vault set anthropic_billing.admin_key\n```\n\nA `[[cost.rule]]` on `sub_account` puts the spend under a product in\n`nimbus cost products`, `why` and `report`.\n\n**Owner rulings (2026-11-27):**\n1. Dedicated, Vault-only organization admin keys, never the embeddings\nkey `openai.api_key`, used only for the cost request. The docs state\nwhat such a key can also do.\n2. Anthropic uses the stable legacy `cost_report`, not the beta\nAnalytics cost endpoint.\n3. The grain is model plus project or workspace. There are no\nper-API-key or per-user rows.\n\nThe plan was approved by Antigravity with fixes, all applied.\n\n- **One month loop and cursor for every cost sync.**\n`connectors/cost-month-sync.ts` and `finops/cost-source-gaps.ts` (one\ncursor prefix per service) hold the loop and cursor. GitHub billing now\nuses them unchanged: slice 5's tests pass as they were.\n- **Mappers** (pure, D48), sharing the `finops/cost-bucket-map.ts` loop:\n- `finops/openai-cost-lines.ts` handles `/v1/organization/costs`.\n`amount.value` becomes the cost, `line_item` gives the model (with the\n`fine-tuning, <model>, …` form), and `project_id` becomes the\nsub-account. A null `line_item` is kept under `unknown`.\n- `finops/anthropic-cost-lines.ts` handles\n`/v1/organizations/cost_report`. `centsToDollars` moves the decimal\npoint on the string, so `\"1.1\"` gives exactly `0.011`, where `1.1 / 100`\ngives `0.011000000000000001`. `workspace_id` becomes the sub-account\n(null is the default workspace) and `model` comes from the report.\n- **One syncable** (`connectors/ai-cost-sync.ts`) with two vendor\nconfigs:\n- The key is read through `getSecret`. It is sent only with\n`fetchSameOriginOnly` to `api.openai.com` / `api.anthropic.com`, and a\ncross-origin redirect is refused (tested).\n- Every page of a month is fetched (at most 20; `has_more` governs),\nmapped once, then written once through `replaceCostLinesForMonth`. D24\nnow grants the two new services; code and `SECURITY-INVARIANTS.md`\nchange in the same commit.\n  - 400/401/403/404 are stated gaps.\n- 429 or a rate-limited response penalises the vendor's limiter and is\nretried.\n- A 5xx, a non-page body, `has_more` without a cursor, the page cap, or\na non-empty report mapping to no line is retried.\n- **A month with any unreadable row is kept whole, with a gap** that\ncounts the rows (the whole-branch review's finding). The same rule now\napplies to GitHub billing.\n- **Wiring:** catalog (24 h), OAuth-unsupported text, secrets manifest\n(which drives \"configured\"), catalog meta, rate limiter, FinOps\nregistration. `connector remove` erases each source's lines.\n\n## Tests\n\n- `connectors/ai-cost.acceptance.test.ts`: fake vendors return\nyesterday's costs.\n- `cost.products` shows `checkout` 4.00 USD (OpenAI) and `search` 2.50\nUSD (Anthropic).\n  - A re-sync changes nothing.\n  - A refused OpenAI key's gap is in the freshness.\n- `connectors/ai-cost-sync.test.ts` covers:\n- no key, both months, every page and the request parameters (Bearer vs\n`x-api-key`, repeated `group_by` vs `group_by[]`, limits);\n- each status, a cross-origin redirect, never clearing a month on a bad\nanswer, a real zero, the unreadable-row gap;\n- `has_more`, Anthropic paging, and that each sync writes only its own\nsource.\n- `cost-month-sync.test.ts`, the two mapper tests,\n`cost-source-gaps.test.ts` (gaps across services), and slice 5's tests\nunchanged.\n- `bun run preflight:fast`: green except `audit:connector-version-skew`.\n`@nimbus-dev/connectors` 0.21.0 is published and #2188 bumps it, so this\nPR gets `main` merged in after #2188 lands. Every later fast gate and\n`jscpd` were run by hand and pass; the scoped Istanbul coverage of every\nnew file is above the floor.\n\n## Stated bounds\n\n- Documentation-verified only: no live response was checked.\n- One organization per key.\n- An admin key can do far more than read costs (the docs say so); Nimbus\nuses it only for the cost GET, same-origin only.\n- Anthropic's report excludes Priority Tier and is not available to\nindividual Console accounts, the claude.ai Team plan or Claude Platform\non AWS.\n- No per-key or per-user detail, by ruling.\n- The demo has no AI cost lines.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added daily organization cost reports for OpenAI and Anthropic, with\ncosts broken down by model and project or workspace.\n* Costs can be allocated to products using configured account-mapping\nrules. Sync status reports access issues and incomplete data.\n* Added billing connectors with securely configured organization admin\nkeys.\n* **Bug Fixes**\n* Incomplete or unreadable monthly reports leave previously stored cost\ndata unchanged and are reported as gaps.\n* **Documentation**\n* Updated connector guidance, security notes, and roadmap progress to\nreflect the new reporting options.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-27T19:24:58Z",
-          "tree_id": "a983ad2c8c31e3897f44be30931de6b38d889190",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3c5948103d7218ff89fefdc69e4b8d15b46aa551"
-        },
-        "date": 1795807959241,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 189.37877124999986,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 188.42996140000304,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 201.13111174999685,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e8b82e13aa796ae4b5dc7111edf1a415a8d0e553",
+          "message": "feat(gateway): a severe Prometheus alert opens an incident record, one per outage (#2880)\n\nA severe alert from Prometheus (`critical` or `page`) now opens an incident record, and one outage makes one record, whichever tool saw it first.\n\n**What changes for an owner**\n\n- If PagerDuty or Jira Service Management paged about the same service within 30 minutes, and that page has a record (by default a P1), the alert joins it. A page without a record is only listed. Later alerts of the same service join the record of the first one.\n- A service that is linked to one of these two tools waits for the page first: about 10 to 12 minutes with PagerDuty, up to about 16 with Jira, 30 at most when the pages cannot be read, longer only after the computer slept. Everything else opens its record at once.\n- A record lists what other tools said about the same outage under `## Also reported by`.\n- `nimbus incident show <alert>` answers the record the alert joined and says so; `--own` gives it a record of its own.\n- Muted alerts, warnings, alerts of another environment and those that were over or more than a day old when Nimbus first read Prometheus open none.\n\n**How**\n\n- `incident/alert-decision.ts` is the pure rule, `incident/alert-decider.ts` the step that reads the index and stores each answer in one transaction. The step runs after a sync of a tool that pages or monitors, and every 2 minutes.\n- Schema V127: `incident_alert_decision`, written only by its store (static rule D46(d)).\n- `IncidentRecordV1` gets the optional part `alsoReported`. It is left out when empty, so stored records keep their hash and get no new version.\n- IPC: `incident.assemble` accepts `own: true` (for `cli` and `ui`, as before); `incident.get` and the three investigation methods answer `joinedFrom`.\n\n**Stated bounds:** service and time decide, so two different problems of one service within 30 minutes share a record until the owner splits them. An alert that joins a page that is already closed leaves no open record, even while it still fires, until `--own`. A computer clock ten minutes or more behind Prometheus makes an alert wait the full 30 minutes. No on-call push from these alerts unless `[oncall.push] sources` names `prometheus`. Removing a connector erases the records that quote it, as before; a page's record that quotes Prometheus comes back only when the page is younger than `lookback_days`.\n\n**Who must act:** owners with their own `[incident] severities` add `critical` to it if they want records from Prometheus.\n\n**Tested:** the unit and engine tests drive the real mappers and a real SQLite database with a movable clock (both orders of page and alert, a night of sleep, a restart between decision and record, erasure, 500 alerts at once). The connector and the engine also ran against a real Prometheus 3.17.0 and Alertmanager 0.35.1 on Windows, with a page written by the test in place of a real PagerDuty: the alert waited, then joined the page's record; an alert without a service opened its own; a muted one and a warning opened none. A separate review of the whole branch found nine points, among them a query that read the whole index once SQLite had statistics (one sync with 20 new pages on 500,000 items: 14 s, now 0.05 s) and an alert that was left out for good although it fired again. Antigravity reviewed the branch twice and found thirteen more, for example that a record never named the deployment linked to a Prometheus alert, that an alert joining a record while it was being written was not shown there, that a clock set back by seconds ended a wait, and that an alert which was left out of the first read and fired again could miss its page. The last one also changes the connector: such an alert is now a new item when it fires again. All are repaired, each with a test where code changed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T03:39:47+02:00",
+          "tree_id": "031791de3acbf776e00cace452ed6e3df219acf6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e8b82e13aa796ae4b5dc7111edf1a415a8d0e553"
+        },
+        "date": 1798595307482,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 208.79557440000207,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 208.71712639999822,
             "unit": "ms"
           }
         ]
