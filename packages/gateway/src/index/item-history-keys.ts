@@ -78,6 +78,13 @@ const TICKET_KEYS: readonly HistoryKey[] = [
   { key: "due_at_ms" },
 ];
 
+const MONITORING_ALERT = spec({
+  keys: [{ key: "status", always: true }, { key: "muted" }],
+  born: { key: "opened_at_ms", kind: "ms" },
+  tracks: true,
+  sourceAt: MONITORING_ALERT_SOURCE_AT,
+});
+
 export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map([
   [
     "pagerduty:incident",
@@ -111,16 +118,9 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
       sourceAt: JSM_ALERT_SOURCE_AT,
     }),
   ],
-  [
-    // A monitoring alert's `modified_at` is when it began, or ended once it is closed.
-    "prometheus:alert",
-    spec({
-      keys: [{ key: "status", always: true }, { key: "muted" }],
-      born: { key: "opened_at_ms", kind: "ms" },
-      tracks: true,
-      sourceAt: MONITORING_ALERT_SOURCE_AT,
-    }),
-  ],
+  // A monitoring alert's `modified_at` is when it began, or ended once it is closed.
+  ["prometheus:alert", MONITORING_ALERT],
+  ["grafana:alert", MONITORING_ALERT],
   [
     "github:pr",
     spec({

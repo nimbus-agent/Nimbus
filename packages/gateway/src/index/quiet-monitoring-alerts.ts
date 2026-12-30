@@ -8,7 +8,7 @@ import { MONITORING_SERVICES } from "../connectors/monitoring/monitoring-service
 export function quietMonitoringAlertsSql(): { sql: string; vals: string[] } {
   const vals = [...MONITORING_SERVICES, ...SEVERE_ALERT_SEVERITIES];
   const numbers = vals.map((_, i) => `?${String(i + 1)}`);
-  // lane-census: scope=alert service=prometheus
+  // lane-census: scope=alert service=prometheus,grafana
   const sql = `SELECT a.id FROM item a
        WHERE a.type = 'alert' AND a.service IN (${numbers.slice(0, MONITORING_SERVICES.size).join(", ")})
          AND CASE WHEN json_valid(a.metadata) THEN

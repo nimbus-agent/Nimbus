@@ -55,10 +55,11 @@ describe("trigger sources", () => {
       "montecarlo:data_quality_test",
       "bigeye:data_quality_test",
       "prometheus:alert",
+      "grafana:alert",
     ]);
     for (const s of TRIGGER_SOURCES)
       expect(ITEM_HISTORY_SPECS.has(`${s.service}:${s.type}`)).toBe(true);
-    expect(TRIGGER_SERVICES).toHaveLength(6);
+    expect(TRIGGER_SERVICES).toHaveLength(7);
     expect(isTriggerService("jira")).toBe(true);
     expect(isTriggerService("github")).toBe(false);
     expect(isTriggerPair("jira", "alert")).toBe(true);
@@ -222,26 +223,29 @@ describe("triggerFacts over the real writers", () => {
     db.close();
   });
 
-  test("Prometheus: the severity label, status, and the server's own times", () => {
-    const db = createMemoryIndexDb();
-    const open = writePrometheusAlert(db, { id: "a", severity: "Critical", openedAtMs: T });
-    const over = writePrometheusAlert(db, { id: "b", openedAtMs: T, closedAtMs: T + HOUR });
-    expect(factsOf(db, open)).toMatchObject({
-      status: "open",
-      severity: "critical",
-      severityRaw: "Critical",
-      openedAtMs: T,
-      openedAtBasis: "provider",
-      closedAtMs: null,
-      closedAtBasis: "none",
-    });
-    expect(factsOf(db, over)).toMatchObject({
-      status: "closed",
-      closedAtMs: T + HOUR,
-      closedAtBasis: "provider",
-    });
-    db.close();
-  });
+  test.each(["prometheus", "grafana"] as const)(
+    "%s: the severity label, status, and the server's own times",
+    (tool) => {
+      const db = createMemoryIndexDb();
+      const open = writePrometheusAlert(db, { tool, id: "a", severity: "Critical", openedAtMs: T });
+      const over = writePrometheusAlert(db, { tool, id: "b", openedAtMs: T, closedAtMs: T + HOUR });
+      expect(factsOf(db, open)).toMatchObject({
+        status: "open",
+        severity: "critical",
+        severityRaw: "Critical",
+        openedAtMs: T,
+        openedAtBasis: "provider",
+        closedAtMs: null,
+        closedAtBasis: "none",
+      });
+      expect(factsOf(db, over)).toMatchObject({
+        status: "closed",
+        closedAtMs: T + HOUR,
+        closedAtBasis: "provider",
+      });
+      db.close();
+    },
+  );
 
   test("malformed or non-object metadata returns empty facts without throwing", () => {
     for (const metadata of [null, "", "{nope", "[1]", "3", '"x"']) {
@@ -293,11 +297,14 @@ describe("triggerFacts over the real writers", () => {
 });
 
 describe("qualifies", () => {
-  test("Prometheus: what calls somebody by default, and `severities` replaces it", () => {
-    expect(qualifyingLabels("prometheus", NONE)).toEqual([...SEVERE_ALERT_SEVERITIES]);
-    const labels = qualifyingLabels("prometheus", { ...NONE, severities: ["Warning"] });
-    expect(labels).toEqual(["warning"]);
-  });
+  test.each(["prometheus", "grafana"] as const)(
+    "%s: what calls somebody by default, and `severities` replaces it",
+    (tool) => {
+      expect(qualifyingLabels(tool, NONE)).toEqual([...SEVERE_ALERT_SEVERITIES]);
+      const labels = qualifyingLabels(tool, { ...NONE, severities: ["Warning"] });
+      expect(labels).toEqual(["warning"]);
+    },
+  );
 
   test("per-source defaults", () => {
     const db = createMemoryIndexDb();
@@ -394,6 +401,7 @@ describe("qualifiesSql parity with qualifies", () => {
       writePagerdutyIncident(db, { id: id(), openedAtMs: T, priority: p });
       writeJsmAlert(db, { id: id(), openedAtMs: T, priority: p });
       writePrometheusAlert(db, { id: id(), openedAtMs: T, severity: p });
+      writePrometheusAlert(db, { tool: "grafana", id: id(), openedAtMs: T, severity: p });
     }
     for (const s of ["Critical", "page", " PAGE", "warning", ""]) {
       writePrometheusAlert(db, { id: id(), openedAtMs: T, severity: s });

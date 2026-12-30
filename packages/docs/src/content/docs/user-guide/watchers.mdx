@@ -43,7 +43,7 @@ or changed, since the watcher last looked, whatever their own time:
 | Condition type | Fires on |
 |---|---|
 | `incident_opened` | A PagerDuty incident whose status is `triggered` |
-| `alert_fired` | An alert from Jira Service Management or [Prometheus](/connectors/prometheus/) that is not closed and not muted |
+| `alert_fired` | An alert from Jira Service Management, [Prometheus](/connectors/prometheus/) or [Grafana](/connectors/grafana/) that is not closed and not muted |
 | `deploy_failed` | A failed deployment recorded with `nimbus deploy annotate` or `POST /v1/deployments` |
 
 **Creating a watcher via IPC** (a CLI `nimbus watch add` subcommand is not yet

@@ -10,6 +10,7 @@ const ENSURE_MCP = { ensureGrafanaMcpRunning: async (): Promise<void> => {} };
 const CURSOR_PREFIX = "nimbus-grafana1:";
 
 const SEARCH_RE = /^https:\/\/grafana\.example\.com\/api\/search\?type=dash-db&limit=30$/;
+const ALERTS_RE = /^https:\/\/grafana\.example\.com\/api\/alertmanager\/grafana\/api\/v2\/alerts$/;
 
 function encodeCursor(payload: unknown): string {
   return CURSOR_PREFIX + Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -92,6 +93,7 @@ describe("grafana-sync — with shared fixture", () => {
   beforeEach(async () => {
     fixture = createConnectorSyncFixture();
     fixture.fetchMock.install();
+    fixture.fetchMock.respond("GET", ALERTS_RE, []);
     await fixture.vault.set("grafana.url", "https://grafana.example.com");
     await fixture.vault.set("grafana.api_token", "grafana-stub-token");
   });

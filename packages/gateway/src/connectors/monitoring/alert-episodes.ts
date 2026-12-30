@@ -24,6 +24,8 @@ export type AlertKey = {
 export type AlertSeries = {
   readonly key: AlertKey;
   readonly points: readonly (readonly [number, number])[];
+  /** The tool says since when it fires: the first and the last point are the ends of one time without a gap. */
+  readonly unbroken?: true;
 };
 
 export type MuteState = "yes" | "no" | "unknown";
@@ -78,7 +80,7 @@ export function alertKeyHash(key: AlertKey): string {
 }
 
 /**
- * Left out at the first read, and over: what fires after it is a new alert, however soon. Nobody was told about
+ * Left out at the first read, and over: what begins after it is a new alert, however soon. Nobody was told about
  * the first one, so continuing it would leave the new one out too.
  */
 const isOverAndLeftOut = (s: StoredEpisode, nowMs: number): boolean =>
@@ -86,26 +88,31 @@ const isOverAndLeftOut = (s: StoredEpisode, nowMs: number): boolean =>
 
 /** One series per alert: the counts of all its series added up, minute by minute. */
 export function mergeSeries(series: readonly AlertSeries[]): AlertSeries[] {
-  const byKey = new Map<string, { key: AlertKey; minutes: Map<number, number> }>();
-  for (const { key, points } of series) {
+  const byKey = new Map<
+    string,
+    { key: AlertKey; minutes: Map<number, number>; unbroken: boolean }
+  >();
+  for (const { key, points, unbroken } of series) {
     const hash = alertKeyHash(key);
-    const entry = byKey.get(hash) ?? { key, minutes: new Map<number, number>() };
+    const entry = byKey.get(hash) ?? { key, minutes: new Map<number, number>(), unbroken: true };
     byKey.set(hash, entry);
+    entry.unbroken &&= unbroken === true;
     for (const [at, count] of points) {
       entry.minutes.set(at, (entry.minutes.get(at) ?? 0) + count);
     }
   }
-  return [...byKey.values()].map(({ key, minutes }) => ({
+  return [...byKey.values()].map(({ key, minutes, unbroken }) => ({
     key,
     points: [...minutes].sort(([a], [b]) => a - b),
+    ...(unbroken ? { unbroken } : {}),
   }));
 }
 
-function stretchesOf(points: AlertSeries["points"]): Stretch[] {
+function stretchesOf(points: AlertSeries["points"], unbroken: boolean): Stretch[] {
   const out: Stretch[] = [];
   for (const [at, instances] of points) {
     const last = out.at(-1);
-    if (last !== undefined && at - last.lastMs < CONTINUE_MS) {
+    if (last !== undefined && (unbroken || at - last.lastMs < CONTINUE_MS)) {
       out[out.length - 1] = { firstMs: last.firstMs, lastMs: at, instances };
     } else {
       out.push({ firstMs: at, lastMs: at, instances });
@@ -131,18 +138,42 @@ function draftOf(stored: StoredEpisode, nowMs: number): Draft {
   };
 }
 
+const began = (stretch: Stretch, after: Draft): boolean => stretch.firstMs > after.lastSeenAtMs;
+
 /** The latest episode the stretch overlaps, or that ended shortly before it; none that ended after `nowMs`. */
 function continuedBy(drafts: readonly Draft[], stretch: Stretch, nowMs: number): Draft | null {
   let best: Draft | null = null;
   for (const d of drafts) {
     const continues =
       d.lastSeenAtMs <= nowMs &&
-      !(d.previous !== null && isOverAndLeftOut(d.previous, nowMs)) &&
+      !(d.previous !== null && isOverAndLeftOut(d.previous, nowMs) && began(stretch, d)) &&
       stretch.lastMs >= d.openedAtMs &&
       stretch.firstMs - d.lastSeenAtMs < CONTINUE_MS;
     if (continues && (best === null || d.lastSeenAtMs > best.lastSeenAtMs)) best = d;
   }
   return best;
+}
+
+function newDraft(key: AlertKey, keyHash: string, stretch: Stretch, openedExact: boolean): Draft {
+  return {
+    externalId: `${keyHash}:${stretch.firstMs}`,
+    keyHash,
+    key,
+    openedAtMs: stretch.firstMs,
+    openedExact,
+    lastSeenAtMs: stretch.lastMs,
+    instances: stretch.instances,
+    resumedAtMs: null,
+    previous: null,
+  };
+}
+
+function prolong(d: Draft, stretch: Stretch, points: AlertSeries["points"]): void {
+  if (stretch.lastMs <= d.lastSeenAtMs) return;
+  const after = points.find(([at]) => at > d.lastSeenAtMs);
+  d.resumedAtMs ??= after === undefined ? null : after[0];
+  d.lastSeenAtMs = stretch.lastMs;
+  d.instances = stretch.instances;
 }
 
 function finish(d: Draft, nowMs: number): Episode {
@@ -184,35 +215,29 @@ export function advanceEpisodes(input: {
 }): Episode[] {
   const drafts = new Map<string, Draft[]>();
   for (const s of input.stored) {
-    drafts.set(s.keyHash, [...(drafts.get(s.keyHash) ?? []), draftOf(s, input.nowMs)]);
+    const same = drafts.get(s.keyHash) ?? [];
+    drafts.set(s.keyHash, same);
+    same.push(draftOf(s, input.nowMs));
   }
-  for (const { key, points } of mergeSeries(input.seen)) {
+  for (const { key, points, unbroken = false } of mergeSeries(input.seen)) {
     const keyHash = alertKeyHash(key);
     const known = drafts.get(keyHash) ?? [];
     drafts.set(keyHash, known);
     const ended = known.flatMap((d) =>
       d.previous !== null && isOverAndLeftOut(d.previous, input.nowMs) ? [d.lastSeenAtMs] : [],
     );
-    const since = Math.max(...ended, Number.NEGATIVE_INFINITY);
-    for (const stretch of stretchesOf(points.filter(([at]) => at > since))) {
+    // Minutes up to the end of a left-out one say nothing new; an unbroken time says itself when it began.
+    const since = unbroken
+      ? Number.NEGATIVE_INFINITY
+      : Math.max(...ended, Number.NEGATIVE_INFINITY);
+    const counted = points.filter(([at]) => at > since);
+    for (const stretch of stretchesOf(counted, unbroken)) {
       const d = continuedBy(known, stretch, input.nowMs);
       if (d === null) {
-        known.push({
-          externalId: `${keyHash}:${stretch.firstMs}`,
-          keyHash,
-          key,
-          openedAtMs: stretch.firstMs,
-          openedExact: stretch.firstMs > input.fromMs,
-          lastSeenAtMs: stretch.lastMs,
-          instances: stretch.instances,
-          resumedAtMs: null,
-          previous: null,
-        });
-      } else if (stretch.lastMs > d.lastSeenAtMs) {
-        const after = points.find(([at]) => at > d.lastSeenAtMs);
-        d.resumedAtMs ??= after === undefined ? null : after[0];
-        d.lastSeenAtMs = stretch.lastMs;
-        d.instances = stretch.instances;
+        const openedExact = unbroken || stretch.firstMs > input.fromMs;
+        known.push(newDraft(key, keyHash, stretch, openedExact));
+      } else {
+        prolong(d, stretch, points);
       }
     }
   }

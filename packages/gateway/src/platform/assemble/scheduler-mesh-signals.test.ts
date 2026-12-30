@@ -6,6 +6,7 @@ import {
   buildSchedulerHarness,
   type SchedulerHarness,
 } from "../../../test/helpers/scheduler-mesh-harness.ts";
+import { MONITORING_SERVICES } from "../../connectors/monitoring/monitoring-services.ts";
 import {
   writePagerdutyIncident,
   writePrometheusAlert,
@@ -135,7 +136,7 @@ describe("createSchedulerWithMesh: the incident engine", () => {
     expect(push).not.toHaveBeenCalled();
     writePrometheusAlert(h.db, { id: "a", openedAtMs: Date.now() - 60_000 });
     await h.out.incidentEngine.decide();
-    expect(push.mock.calls).toEqual([["prometheus"]]);
+    expect(push.mock.calls).toEqual([...MONITORING_SERVICES].map((service) => [service]));
   });
 
   it("with [incident.scribe] on, queues one metadata draft and says so", async () => {

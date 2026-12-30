@@ -71,6 +71,7 @@ describe("readHandoffRecords", () => {
       "montecarlo",
       "bigeye",
       "prometheus",
+      "grafana",
     ]);
   });
 

@@ -40,6 +40,7 @@ export const SOURCES = [
   "montecarlo",
   "bigeye",
   "prometheus",
+  "grafana",
 ] as const;
 
 export type IncidentArgs =

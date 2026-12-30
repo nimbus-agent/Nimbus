@@ -1,13 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
 import { alertKeyHash } from "./monitoring/alert-episodes.ts";
-import {
-  firingQuery,
-  monitoringGet,
-  parseRange,
-  parseServerTime,
-  parseSummaries,
-} from "./prometheus-api.ts";
+import { monitoringGet } from "./monitoring/monitoring-request.ts";
+import { firingQuery, parseRange, parseServerTime, parseSummaries } from "./prometheus-api.ts";
 
 const matrix = (result: unknown): string =>
   JSON.stringify({ status: "success", data: { resultType: "matrix", result } });

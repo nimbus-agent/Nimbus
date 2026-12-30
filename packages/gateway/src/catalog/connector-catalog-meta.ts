@@ -206,7 +206,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   grafana: m(
     "Grafana",
     "observability",
-    "A dashboard and monitoring platform for metrics and logs",
+    "Dashboards, and the alerts Grafana evaluates itself (read-only)",
   ),
   sentry: m("Sentry", "observability", "An application error and performance monitoring service"),
   newrelic: m("New Relic", "observability", "An application performance monitoring platform"),

@@ -1,16 +1,26 @@
 ---
 title: Grafana
-description: Index Grafana dashboards and read alert rules. Read-only.
+description: Index Grafana's dashboards and the alerts Grafana evaluates itself. Read-only.
 ---
 
-The Grafana connector indexes dashboard metadata into the local SQLite index and exposes read tools for dashboards and alert rules. Read-only — there are no write tools.
+The Grafana connector keeps two things in the local index: the names of your dashboards, and the alerts that Grafana's own alerting reports as firing. So you can search the alerts, be told about them and see them next to the deployments of the same service, and a severe one opens an incident record. The connector also has read tools for dashboards and alert rules. It only reads: it never creates a silence and never changes a rule.
 
 ---
 
 ## What's indexed
 
 - **Service id:** `grafana`
-- **Item types:** `dashboard`
+- **Item types:** `dashboard`, `alert`
+
+One `alert` item stands for one time an alert goes off:
+
+- All firing instances of an alert count as one item, with their number. Alerts are told apart by name, service, environment and severity; other labels are not stored.
+- The item begins when Grafana says the alert began. An alert that Grafana no longer lists for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again.
+- An alert is muted while Grafana holds back all its instances, for example because of a silence.
+- When a data source fails, Grafana itself raises an alert called `DatasourceError` or `DatasourceNoData`, with the labels of your rule. It is treated like every other alert.
+- Pending alerts, and alerts with the severity `none`, are left out.
+
+Nimbus asks every 2 minutes. One run stores at most 500 new alerts, the severe and the latest first, and writes a warning to the log when it leaves some out.
 
 ## Authenticate
 
@@ -18,7 +28,39 @@ The Grafana connector indexes dashboard metadata into the local SQLite index and
 nimbus connector auth grafana --api-base https://grafana.example.com --token <api_token>
 ```
 
-Stored in the Vault as `grafana.url` and `grafana.api_token` and injected at spawn as `GRAFANA_URL` / `GRAFANA_API_TOKEN`. The MCP server uses Bearer auth against the Grafana API.
+A service account token with the role **Viewer** is enough. If the token may read dashboards but not alerts, the dashboards are still updated, and `nimbus connector status` shows the connection as failing with the reason `the token may not read alerts`. A Grafana without its own alerting is fine: only the dashboards are read. While one of the two reads fails, `alert_fired` watchers wait for the next complete run.
+
+Stored in the Vault as `grafana.url` and `grafana.api_token` and injected at spawn as `GRAFANA_URL` / `GRAFANA_API_TOKEN`. Both the gateway and the MCP server use Bearer auth against the Grafana API.
+
+## Tell Nimbus which service an alert is about
+
+It works as for [Prometheus](/connectors/prometheus/#tell-nimbus-which-service-an-alert-is-about): Nimbus reads the alert's `service` label, or the one you name in `[monitoring] service_label`, and compares it with the id and the `alert_services` of each service you declared. The labels `severity` and `environment` (or `env`) count too, so give your Grafana rules these labels.
+
+## Incident records
+
+An alert of the severity `critical` or `page` opens an incident record, or joins the one of a page about the same service. The [rules](/connectors/prometheus/#incident-records) are the same as for Prometheus. If Prometheus and Grafana both report an outage, there is one record, and it names both.
+
+```bash
+nimbus incident list --source grafana
+nimbus incident show <alert>          # its record, or the one it joined
+nimbus incident show <alert> --own    # give it a record of its own
+```
+
+If you set `[incident] severities` yourself, that list replaces the usual one for every tool. Add `critical` to it, or no Grafana alert opens a record.
+
+:::caution[Watchers you already have]
+An `alert_fired` [watcher](/user-guide/watchers/) that names no service also fires for Grafana's alerts, warnings included. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management.
+:::
+
+## Limits
+
+- An alert that begins and ends between two looks (2 minutes) is missed.
+- An alert that is over, or older than a day, when Nimbus first reads Grafana's alerts opens no record.
+- Grafana's list does not say when a mute timing of a notification policy holds an alert back, so such an alert looks unmuted.
+- Only alerts that Grafana's own Alertmanager handles are read. Rules of a connected Prometheus or Mimir with an Alertmanager of its own are not in that list, nor is anything when Grafana sends its alerts only to an external Alertmanager.
+- After a restart Grafana lists an alert again only once its rule was evaluated. A rule evaluated every 10 minutes or less often then closes and opens its item again.
+- Alerts are not part of the on-call push unless you list `grafana` in `[oncall.push] sources`: they open a record, but wake nobody.
+- Tested against Grafana 13.4.1 on 2026-12-29. Grafana Cloud answers the same requests but has not been tried.
 
 ## Read tools (no HITL)
 
@@ -34,4 +76,5 @@ _No write tools — this connector is read-only._
 ## See also
 
 - [Connectors overview](/connectors/overview/)
+- [Watchers](/user-guide/watchers/)
 - [HITL and safety](/user-guide/hitl-and-safety/)

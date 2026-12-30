@@ -110,6 +110,7 @@ const CLOSED_WORDS: Readonly<Record<TriggerService, readonly string[]>> = {
   montecarlo: ["resolved", "closed"],
   bigeye: [],
   prometheus: ["closed"],
+  grafana: ["closed"],
 };
 
 /** Whether a status VALUE (e.g. an `item_history` new value) reads closed for `service`. */
@@ -133,7 +134,7 @@ function timePair(
   return ms === null ? { ms: null, basis: "none" } : { ms, basis: basisWhenPresent };
 }
 
-/** Where an alert source keeps its status, severity and close time (PagerDuty, JSM and Prometheus differ only in these). */
+/** Where an alert source keeps its status, severity and close time (PagerDuty, JSM and the monitoring tools differ only in these). */
 type AlertShape = {
   readonly closedWords: readonly string[];
   readonly missingStatus: TriggerStatus;
@@ -182,7 +183,8 @@ function jsmFacts(meta: Meta): TriggerFacts {
   });
 }
 
-function prometheusFacts(meta: Meta): TriggerFacts {
+/** Every monitoring tool stores its alerts in one shape (`connectors/monitoring/alert-item.ts`). */
+function monitoringAlertFacts(meta: Meta): TriggerFacts {
   return alertFacts(meta, {
     closedWords: CLOSED_WORDS.prometheus,
     missingStatus: "unknown",
@@ -246,7 +248,8 @@ const FACTS_BY_SERVICE: Readonly<Record<TriggerService, (meta: Meta) => TriggerF
   sentry: sentryFacts,
   montecarlo: monteCarloFacts,
   bigeye: bigeyeFacts,
-  prometheus: prometheusFacts,
+  prometheus: monitoringAlertFacts,
+  grafana: monitoringAlertFacts,
 };
 
 /** What only an alert of a monitoring tool says. Everything a tool may leave out has a value here. */
@@ -260,7 +263,7 @@ export type MonitoringFacts = {
   readonly openedExact: boolean;
 };
 
-// lane-census: scope=alert service=prometheus
+// lane-census: scope=alert service=prometheus,grafana
 export function monitoringFacts(meta: Meta): MonitoringFacts {
   const muted = str(meta, "muted");
   return {
@@ -288,6 +291,7 @@ const DEFAULT_LABELS: Readonly<Record<TriggerService, readonly string[]>> = {
   montecarlo: ["sev1", "high"],
   bigeye: [],
   prometheus: ["critical", "page"],
+  grafana: ["critical", "page"],
 };
 
 /**
@@ -337,6 +341,7 @@ const LABEL_KEY: Readonly<Record<TriggerService, string>> = {
   montecarlo: "severity",
   bigeye: "slaStatus",
   prometheus: "severity",
+  grafana: "severity",
 };
 
 export type QualifiesSql = {

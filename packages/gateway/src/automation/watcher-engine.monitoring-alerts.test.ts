@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createStubVault } from "../connectors/connector-sync-test-helpers.ts";
+import { GrafanaWorld } from "../connectors/testing/grafana-world.ts";
 import { BASE, LABELS, t, World } from "../connectors/testing/prometheus-world.ts";
 import { insertAlertFiredWatcher } from "./testing/watcher-engine.test-helpers.ts";
 import { evaluateWatchersAfterSync } from "./watcher-engine.ts";
@@ -56,6 +57,24 @@ describe("alert_fired on monitoring alerts", () => {
     expect(await lifted.run(1)).toBe(0);
     lifted.w.prom.mutes = { [ALERTS]: listed("active"), [SILENCES]: [] };
     expect(await lifted.run(3)).toBe(1);
+  });
+
+  test("Grafana's alerts too: once, and not for a muted one", async () => {
+    const w = new GrafanaWorld();
+    insertAlertFiredWatcher(w.db, "any alert", JSON.stringify({ filter: {} }), t(-1));
+    const muted = { ...LABELS, alertname: "Muted" };
+    w.firing = [
+      { labels: LABELS, from: 0, to: 9 },
+      { labels: muted, from: 0, to: 9, silenced: true },
+    ];
+    const fired: string[] = [];
+    for (const minute of [1, 3, 5]) {
+      await w.run(minute);
+      evaluateWatchersAfterSync(w.db, "grafana", t(minute), () => {
+        fired.push(String(minute));
+      });
+    }
+    expect(fired).toEqual(["1"]);
   });
 
   test("not for one that was over before it was first seen", async () => {

@@ -204,6 +204,7 @@ const SOURCE_LABEL: Record<string, string> = {
   montecarlo: "Monte Carlo",
   bigeye: "Bigeye",
   prometheus: "Prometheus",
+  grafana: "Grafana",
 };
 const label = (s: string): string => SOURCE_LABEL[s] ?? clean(s);
 

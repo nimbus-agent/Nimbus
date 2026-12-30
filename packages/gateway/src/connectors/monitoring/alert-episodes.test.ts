@@ -283,6 +283,69 @@ describe("advanceEpisodes", () => {
   });
 });
 
+describe("one unbroken time", () => {
+  const DAY = 24 * 60;
+  const unbroken = (from: number, now: number): AlertSeries => ({
+    key: KEY,
+    points: [
+      [t(from), 2],
+      [t(now), 2],
+    ],
+    unbroken: true,
+  });
+  const run = (series: AlertSeries, known: readonly StoredEpisode[], now: number): Episode[] =>
+    advanceEpisodes({ stored: known, seen: [series], fromMs: t(now), nowMs: t(now) });
+
+  test("three weeks are one episode, and its beginning is exact", () => {
+    const [e, ...more] = run(unbroken(-21 * DAY, 0), [], 0);
+    expect(more).toEqual([]);
+    expect(e).toMatchObject({
+      externalId: `${HASH}:${t(-21 * DAY)}`,
+      status: "open",
+      openedAtMs: t(-21 * DAY),
+      openedExact: true,
+      lastSeenAtMs: t(0),
+      instances: 2,
+    });
+  });
+
+  test("without the mark the same two points are two episodes", () => {
+    const { key, points } = unbroken(-21 * DAY, 0);
+    expect(run({ key, points }, [], 0)).toHaveLength(2);
+  });
+
+  test("one that begins now is exact too", () => {
+    const only: AlertSeries = { key: KEY, points: [[t(0), 1]], unbroken: true };
+    expect(run(only, [], 0)[0]?.openedExact).toBe(true);
+  });
+
+  const leftOut = stored({
+    status: "closed",
+    lastSeenAtMs: t(20),
+    closedAtMs: t(20),
+    baseline: true,
+  });
+
+  test("left out, gone for 45 minutes and back with the same beginning: the same episode", () => {
+    const [e, ...more] = run(unbroken(0, 65), [leftOut], 65);
+    expect(more).toEqual([]);
+    expect(e).toMatchObject({ externalId: leftOut.externalId, status: "open", openedAtMs: t(0) });
+    expect(e?.previous?.baseline).toBe(true);
+  });
+
+  test("left out, and back with a later beginning: a new episode", () => {
+    const [e, ...more] = run(unbroken(25, 30), [leftOut], 30);
+    expect(more).toEqual([]);
+    expect(e).toMatchObject({ externalId: `${HASH}:${t(25)}`, previous: null });
+  });
+
+  test("mergeSeries keeps the mark only when every series has it", () => {
+    const { key, points } = unbroken(0, 5);
+    expect(mergeSeries([unbroken(0, 5), unbroken(1, 5)])[0]?.unbroken).toBe(true);
+    expect(mergeSeries([unbroken(0, 5), { key, points }])[0]?.unbroken).toBeUndefined();
+  });
+});
+
 describe("alertKeyHash", () => {
   test("does not mix up neighbouring labels", () => {
     const key = (name: string, service: string): AlertKey => ({ ...KEY, name, service });

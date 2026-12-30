@@ -289,6 +289,16 @@ describe("investigateRecord", () => {
     expect(inv?.gaps.map((g) => g.code)).not.toContain("sentry_scan_capped");
   });
 
+  test("the alerts of Prometheus and Grafana are indexed, so neither is a gap", async () => {
+    const { d, recordId } = await seed();
+    const inv = run(d, recordId);
+    const codes = inv?.gaps.map((g) => g.code) ?? [];
+    expect(codes).not.toContain("live_grafana");
+    expect(codes).not.toContain("live_prometheus");
+    const fresh = inv?.freshness.map((f) => f.service);
+    expect(fresh).toEqual(expect.arrayContaining(["prometheus", "grafana"]));
+  });
+
   test("the unindexed backends are gaps that say whether the connector is connected", async () => {
     const { d, recordId } = await seed();
     markSynced(d, "datadog", T0);
@@ -296,10 +306,8 @@ describe("investigateRecord", () => {
     const dd = gaps.find((g) => g.code === "live_datadog");
     expect(dd?.detail).toContain("Datadog monitors are not read");
     expect(dd?.detail).toContain("the connector is connected");
-    expect(gaps.find((g) => g.code === "live_grafana")?.detail).toContain("not connected");
-    expect(gaps.map((g) => g.code)).toEqual(
-      expect.arrayContaining(["live_newrelic", "live_cloudwatch"]),
-    );
+    expect(gaps.find((g) => g.code === "live_newrelic")?.detail).toContain("not connected");
+    expect(gaps.map((g) => g.code)).toContain("live_cloudwatch");
   });
 
   test("a read appends no egress row, makes no network call and writes nothing", async () => {

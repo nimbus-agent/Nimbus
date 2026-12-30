@@ -19,7 +19,7 @@ import type { ServiceIdentityResolver } from "../../metrics/service-identity.ts"
  */
 
 export type FixtureService =
-  "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "slack";
+  "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "grafana" | "slack";
 
 export function fixtureCtx(
   db: Database,
@@ -195,6 +195,8 @@ export function writeBigeyeIssue(
 }
 
 export type PrometheusFixture = {
+  /** Another monitoring tool: its alerts have the same shape. */
+  readonly tool?: "prometheus" | "grafana";
   readonly id: string;
   readonly name?: string;
   readonly alertService?: string;
@@ -210,16 +212,17 @@ export type PrometheusFixture = {
   readonly openedExact?: boolean;
 };
 
-/** Item id `prometheus:<id>`. */
+/** Item id `prometheus:<id>`, or `<tool>:<id>`. */
 export function writePrometheusAlert(
   db: Database,
   f: PrometheusFixture,
   resolver?: ServiceIdentityResolver,
 ): string {
   const closedAtMs = f.closedAtMs ?? null;
-  fixtureCtx(db, "prometheus", resolver).upsertItem(
+  const service = f.tool ?? "prometheus";
+  fixtureCtx(db, service, resolver).upsertItem(
     alertItem({
-      service: "prometheus",
+      service,
       episode: {
         externalId: f.id,
         keyHash: "h",
@@ -244,5 +247,5 @@ export function writePrometheusAlert(
       syncedAtMs: f.openedAtMs,
     }),
   );
-  return `prometheus:${f.id}`;
+  return `${service}:${f.id}`;
 }

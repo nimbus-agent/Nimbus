@@ -82,6 +82,31 @@ test("open episodes always, closed ones only when seen after the given time", ()
   expect([reopened?.closedAtMs, reopened?.reopenedAtMs]).toEqual([5000, 3000]);
 });
 
+test("a listed alert's own past goes further back than that of the others", () => {
+  const db = createMemoryIndexDb();
+  const closed = { ...META, status: "closed", closed_at_ms: 2000, last_seen_ms: 2000 };
+  put(db, "abc:1", closed);
+  put(db, "abc:0", { ...closed, last_seen_ms: 1000 });
+  put(db, "xyz:1", { ...closed, key_hash: "xyz" });
+  const ids = selectAlertEpisodes(db, "prometheus", 5000, new Map([["abc", 1999]]));
+  expect(ids.map((e) => e.externalId)).toEqual(["abc:1"]);
+});
+
+test("20,000 old alerts cost next to nothing beside 500 listed ones", () => {
+  const db = createMemoryIndexDb();
+  db.run(
+    `INSERT INTO item (id, service, type, external_id, title, body_preview, modified_at, metadata, synced_at)
+     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+     SELECT 'grafana:k' || i, 'grafana', 'alert', 'k' || i, 'a', '', 1,
+            json_set(?, '$.key_hash', 'k' || (i % 1000), '$.last_seen_ms', i), 1 FROM n`,
+    [JSON.stringify({ ...META, status: "closed", closed_at_ms: 1 })],
+  );
+  const listed = new Map(Array.from({ length: 500 }, (_, i) => [`k${String(i)}`, 19_000]));
+  const startedAt = performance.now();
+  expect(selectAlertEpisodes(db, "grafana", 30_000, listed)).toHaveLength(500);
+  expect(performance.now() - startedAt).toBeLessThan(1_500);
+});
+
 test("another service's alerts and other item types are not returned", () => {
   const db = createMemoryIndexDb();
   put(db, "abc:1", META, { service: "jira" });
