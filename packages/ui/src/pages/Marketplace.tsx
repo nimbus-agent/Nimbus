@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { safeText } from "../components/incidents/safe";
 import { PendingUpdates } from "../components/PendingUpdates";
 import { RegistryBrowse } from "../components/registry/RegistryBrowse";
+import { useConfirm } from "../hooks/useConfirm";
 import { useIpcQuery } from "../hooks/useIpcQuery";
 import { createIpcClient } from "../ipc/client";
 import type { ExtensionListResult, ExtensionSummary } from "../ipc/types";
@@ -71,12 +73,24 @@ export function Marketplace() {
 
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [orphanNotice, setOrphanNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const confirm = useConfirm();
+
+  /** Messages describe the last action; the next one makes them stale. */
+  function begin(id: string) {
+    setOrphanNotice(null);
+    setFailure(null);
+    setActionInFlight(id);
+  }
+
+  function reportFailure(action: "Enable" | "Disable" | "Remove", id: string, reason: unknown) {
+    const text = reason instanceof Error ? reason.message : String(reason);
+    setFailure(`${action} of ${id} failed: ${safeText(text, 300)}`);
+  }
 
   async function handleToggle(ext: ExtensionSummary) {
     if (actionInFlight) return;
-    // The notice describes the last removal; the next action makes it stale.
-    setOrphanNotice(null);
-    setActionInFlight(ext.id);
+    begin(ext.id);
     try {
       if (ext.enabled === 1) {
         await createIpcClient().extensionDisable(ext.id);
@@ -84,15 +98,21 @@ export function Marketplace() {
         await createIpcClient().extensionEnable(ext.id);
       }
       refetch();
+    } catch (err) {
+      reportFailure(ext.enabled === 1 ? "Disable" : "Enable", ext.id, err);
     } finally {
       setActionInFlight(null);
     }
   }
 
   async function handleRemove(ext: ExtensionSummary) {
-    if (!globalThis.confirm(`Remove extension "${ext.id}"?`)) return;
-    setOrphanNotice(null);
-    setActionInFlight(ext.id);
+    const ok = await confirm({
+      title: `Remove extension "${ext.id}"?`,
+      description: "The extension is uninstalled. To have it again, install it again.",
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
+    begin(ext.id);
     try {
       const res = await createIpcClient().extensionRemove(ext.id);
       const orphans = Array.isArray(res?.orphanedDependencies)
@@ -104,6 +124,8 @@ export function Marketplace() {
           : `Also installed only for ${ext.id}: ${orphans.join(", ")}. Remove them from the CLI with nimbus extension remove <id>.`,
       );
       refetch();
+    } catch (err) {
+      reportFailure("Remove", ext.id, err);
     } finally {
       setActionInFlight(null);
     }
@@ -140,6 +162,12 @@ export function Marketplace() {
       {isLoading && <p className="text-[var(--color-fg-muted)] text-sm">Loading…</p>}
       {error && <p className="text-[var(--color-danger-text)] text-sm">{error}</p>}
 
+      {failure !== null && (
+        <p role="alert" className="text-[var(--color-danger-text)] text-sm">
+          {failure}
+        </p>
+      )}
+
       <PendingUpdates offline={offline} />
 
       {data && (
@@ -168,6 +196,7 @@ export function Marketplace() {
       )}
 
       <RegistryBrowse offline={offline} />
+      {confirm.modal}
     </div>
   );
 }

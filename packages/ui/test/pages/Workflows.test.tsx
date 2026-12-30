@@ -14,6 +14,7 @@ import {
 } from "../../src/ipc/__mocks__/client";
 import { Workflows } from "../../src/pages/Workflows";
 import { useNimbusStore } from "../../src/store";
+import { answerDialog } from "../helpers/confirm-dialog";
 
 const WORKFLOW_1 = {
   id: "wf-1",
@@ -100,10 +101,11 @@ describe("Workflows page — list", () => {
     callMock
       .mockResolvedValueOnce({ workflows: [WORKFLOW_1] })
       .mockResolvedValue({ workflows: [] });
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     renderPage();
     expect(await screen.findByText("Deploy")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /delete workflow Deploy/i }));
+    expect(workflowDeleteMock).not.toHaveBeenCalled();
+    await answerDialog('Delete workflow "Deploy"?', "Delete");
     expect(workflowDeleteMock).toHaveBeenCalledWith("Deploy");
   });
 

@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { ListTable } from "../components/chrome/ListTable";
 import { SaveWorkflowDialog } from "../components/workflows/SaveWorkflowDialog";
 import { WorkflowRunHistoryDrawer } from "../components/workflows/WorkflowRunHistoryDrawer";
+import { useConfirm } from "../hooks/useConfirm";
 import { useIpcQuery } from "../hooks/useIpcQuery";
 import { createIpcClient } from "../ipc/client";
 import type { WorkflowListResult, WorkflowRunResult, WorkflowSummary } from "../ipc/types";
@@ -94,6 +95,7 @@ export function Workflows() {
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [openHistoryForName, setOpenHistoryForName] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   function reportFailure(action: "Run" | "Delete", name: string, reason: unknown) {
     const text = reason instanceof Error ? reason.message : String(reason);
@@ -115,7 +117,12 @@ export function Workflows() {
   }
 
   async function handleDelete(w: WorkflowSummary) {
-    if (!globalThis.confirm(`Delete workflow "${w.name}"?`)) return;
+    const ok = await confirm({
+      title: `Delete workflow "${w.name}"?`,
+      description: "The workflow is deleted. This cannot be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
     setFailure(null);
     setActionInFlight(w.name);
     try {
@@ -195,6 +202,7 @@ export function Workflows() {
         ))}
       />
 
+      {confirm.modal}
       {showSave !== null && (
         <SaveWorkflowDialog
           {...(showSave === "new" ? {} : { initial: showSave })}

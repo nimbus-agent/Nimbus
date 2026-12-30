@@ -16,6 +16,7 @@ import {
 } from "../../src/ipc/__mocks__/client";
 import { Watchers } from "../../src/pages/Watchers";
 import { useNimbusStore } from "../../src/store";
+import { answerDialog } from "../helpers/confirm-dialog";
 import {
   CANDIDATES,
   enableGraph,
@@ -294,7 +295,6 @@ describe("Watchers — list and row actions in flight", () => {
   });
 
   it("disables the row controls while a delete is in flight, then refetches", async () => {
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     let finish: (v: unknown) => void = () => {};
     watcherDeleteMock.mockReturnValueOnce(
       new Promise((r) => {
@@ -304,6 +304,7 @@ describe("Watchers — list and row actions in flight", () => {
     await renderPage([WATCHER]);
     const before = listCalls();
     fireEvent.click(screen.getByRole("button", { name: "Delete watcher PR opened" }));
+    await answerDialog('Delete watcher "PR opened"?', "Delete");
     expect(watcherDeleteMock).toHaveBeenCalledWith("w1");
     expect(screen.getByLabelText("PR opened enabled")).toBeDisabled();
 
@@ -326,11 +327,40 @@ describe("Watchers — list and row actions in flight", () => {
 
 describe("Watchers — row actions", () => {
   it("leaves the watcher alone when the delete confirmation is declined", async () => {
-    const confirmSpy = vi.spyOn(globalThis, "confirm").mockReturnValue(false);
     await renderPage([WATCHER]);
     fireEvent.click(screen.getByRole("button", { name: "Delete watcher PR opened" }));
-    expect(confirmSpy).toHaveBeenCalledWith('Delete watcher "PR opened"?');
+    await answerDialog('Delete watcher "PR opened"?', "Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(watcherDeleteMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("PR opened enabled")).not.toBeDisabled();
+  });
+
+  it.each([
+    ["Pause", { ...WATCHER, enabled: 1 }, watcherPauseMock],
+    ["Resume", { ...WATCHER, enabled: 0 }, watcherResumeMock],
+  ])("says why a %s failed, until the next action", async (action, row, mock) => {
+    mock.mockRejectedValueOnce(new Error("database is locked"));
+    mock.mockResolvedValue({ ok: true });
+    await renderPage([row]);
+    fireEvent.click(screen.getByLabelText("PR opened enabled"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `${action} of PR opened failed: database is locked`,
+    );
+    expect(screen.getByLabelText("PR opened enabled")).not.toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("PR opened enabled"));
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why a delete failed", async () => {
+    watcherDeleteMock.mockRejectedValue("no such watcher");
+    await renderPage([WATCHER]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete watcher PR opened" }));
+    await answerDialog('Delete watcher "PR opened"?', "Delete");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Delete of PR opened failed: no such watcher",
+    );
     expect(screen.getByLabelText("PR opened enabled")).not.toBeDisabled();
   });
 

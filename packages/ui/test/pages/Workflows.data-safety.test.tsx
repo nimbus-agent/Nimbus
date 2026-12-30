@@ -12,6 +12,7 @@ import {
 } from "../../src/ipc/__mocks__/client";
 import { Workflows } from "../../src/pages/Workflows";
 import { useNimbusStore } from "../../src/store";
+import { answerDialog } from "../helpers/confirm-dialog";
 
 const QUERY_STEP = {
   kind: "query",
@@ -193,10 +194,10 @@ describe("Workflows — a failure is shown", () => {
   });
 
   it("shows why a delete failed, and clears it with the next action", async () => {
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     workflowDeleteMock.mockRejectedValue("database is locked");
     await renderWith([workflow()]);
     await click("Delete workflow Deploy");
+    await answerDialog('Delete workflow "Deploy"?', "Delete");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Delete of Deploy failed: database is locked",
     );

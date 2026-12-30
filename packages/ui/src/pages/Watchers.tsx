@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ListTable } from "../components/chrome/ListTable";
 import { CreateWatcherDialog } from "../components/watchers/CreateWatcherDialog";
 import { WatcherRow } from "../components/watchers/WatcherRow";
+import { useConfirm } from "../hooks/useConfirm";
 import { useIpcQuery } from "../hooks/useIpcQuery";
 import { createIpcClient } from "../ipc/client";
 import type { WatcherListResult, WatcherSummary } from "../ipc/types";
@@ -19,6 +20,13 @@ export function Watchers() {
   const [showCreate, setShowCreate] = useState(false);
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [openHistoryForId, setOpenHistoryForId] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const confirm = useConfirm();
+
+  function reportFailure(action: "Pause" | "Resume" | "Delete", name: string, reason: unknown) {
+    const text = reason instanceof Error ? reason.message : String(reason);
+    setFailure(`${action} of ${name} failed: ${text}`);
+  }
 
   function handleToggleHistory(id: string) {
     setOpenHistoryForId((prev) => (prev === id ? null : id));
@@ -26,6 +34,7 @@ export function Watchers() {
 
   async function handleToggle(w: WatcherSummary) {
     if (actionInFlight) return;
+    setFailure(null);
     setActionInFlight(w.id);
     try {
       if (w.enabled === 1) {
@@ -34,17 +43,27 @@ export function Watchers() {
         await createIpcClient().watcherResume(w.id);
       }
       refetch();
+    } catch (err) {
+      reportFailure(w.enabled === 1 ? "Pause" : "Resume", w.name, err);
     } finally {
       setActionInFlight(null);
     }
   }
 
   async function handleDelete(w: WatcherSummary) {
-    if (!globalThis.confirm(`Delete watcher "${w.name}"?`)) return;
+    const ok = await confirm({
+      title: `Delete watcher "${w.name}"?`,
+      description: "The watcher and its history are deleted. This cannot be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
+    setFailure(null);
     setActionInFlight(w.id);
     try {
       await createIpcClient().watcherDelete(w.id);
       refetch();
+    } catch (err) {
+      reportFailure("Delete", w.name, err);
     } finally {
       setActionInFlight(null);
     }
@@ -64,6 +83,12 @@ export function Watchers() {
         </button>
       </div>
 
+      {failure !== null && (
+        <p role="alert" className="text-[var(--color-danger-text)] text-sm">
+          {failure}
+        </p>
+      )}
+
       <ListTable
         isLoading={isLoading}
         error={error}
@@ -81,6 +106,7 @@ export function Watchers() {
         ))}
       />
 
+      {confirm.modal}
       {showCreate && (
         <CreateWatcherDialog
           onClose={() => setShowCreate(false)}
