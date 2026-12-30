@@ -87,6 +87,14 @@ describe("what a person typed", () => {
       candidates: [itemId, `jira:${findingId(1)}`],
     });
     expect(resolveOwnerRef(db, itemId).kind).toBe("threat");
+    dbRun(db, insert, [`pagerduty:${findingId(1)}`, "pagerduty", "incident", findingId(1)]);
+    const all = resolveOwnerRef(db, findingId(1));
+    if (all.kind !== "ambiguous") throw new Error(all.kind);
+    expect(all.candidates.toSorted()).toEqual([
+      itemId,
+      `jira:${findingId(1)}`,
+      `pagerduty:${findingId(1)}`,
+    ]);
   });
 });
 
