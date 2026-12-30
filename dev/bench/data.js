@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798606312585,
+  "lastUpdate": 1798608580589,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0b6c1b776f2c7959fbf82ebe01ada9d74dccc06c",
-          "message": "feat(gateway): nimbus incident undo reaches the Unleash and Split writes (#2195)\n\n## Summary\n\nPuts the three flag writes added in connectors 0.22.0 (Nimbus#2193),\n`unleash_feature_toggle`, `split_kill` and `split_restore`, in the\nincident remediation catalog, beside the shipped\n`launchdarkly_flag_toggle` and `flagsmith_feature_state_set`. `nimbus\nincident undo` can then reverse them once an incident proposal has run\nthem.\n\n**Read this first: not reachable in production yet.** Like the\nLaunchDarkly, Flagsmith and EC2 entries already in the catalog, these\nare proposed only as a repeat of an earlier executed proposal for the\nsame tool and service (`proposals.ts` `repeats`). No production lane\ndrafts a flag write first. So today undo reaches these writes only\nthrough such a repeat, and the end-to-end tests seed that first run. The\ndocs now say so precisely. A real proposal source, such as a flag-change\nlane, would be its own feature.\n\n**An Unleash undo is judged on a fresh read.**\n- `undo()` re-reads the environment before any prompt, because the\ntoggle is reversible only while the environment has an active strategy.\n- If the strategy has been removed since the original call, or the read\nfails, the undo is refused with `ERR_UNDO_REFUSED` and the Unleash\nreason. Nothing is sent, and the action stays undoable for later.\n- Implemented as `engine/before-state-vet.ts`, a wrapper around the\nexecutor's before-state runner, with an optional `vetCapture` set only\nby `undo()` (through `buildRemediationExecutor`).\n- It can only add a refusal: a throw or any non-`undefined` result\nrefuses, a guard refusal passes through, and no vet means the same\nrunner as before.\n- The ask, workflow, unattended, IaC and federation executors have no\nsuch parameter. Split and every other row are unchanged.\n- **Remaining window:** the owner's prompt sits between the fresh read\nand the write. The prompt shows the current strategies and the\ndefault-strategy warning.\n\n**The Unleash condition shows everywhere a proposal is shown:** the\nremediate listing and the dry-run and running lines, the pushed brief\n(`oncall pushed --remediate`), `audit replay`, the desktop Incidents\npage and the consent prompt.\n- This is a new optional `reversibleIf` field on the proposal view.\n- The pushed brief and audit replay derive the condition from the tool\nid, never from stored data.\n- A stored brief with a malformed condition carries no proposal.\n\n**Other changes:**\n- `blastForPrompt` moved to `incident/proposal-blast.ts` and is\nre-exported, to keep `remediation.ts` under its size baseline.\n- Three doc comments in `run-ask.ts` are rewrapped; besides them the\nfile changes only by the `vetCapture` wiring.\n\n**Not changed:** `dry-run-predict.ts`, so `--dry-run` shows these tools'\ncurrent state but predicts nothing.\n\n## Related Issue\n\nPhase 9.7 follow-up to Nimbus#2193.\n\n## Type of Change\n\n- [x] New feature\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors (`bun run\npreflight:fast` PASSED, including `typecheck:tests` with 0 new errors,\n`audit:file-size` and `audit:invariants`)\n- [x] `bun run lint` passes\n- [x] All existing tests pass. The incident, runbook, investigation,\nengine, connector-writes, ipc, oncall-push and audit suites and\n`test/integration/connectors` pass, as do the touched CLI and UI tests.\nsecurity-invariants has 1 failure, the known I15 user-MCP write-grant\ntest, in a worktree under `.claude/`.\n- [x] New behaviour is covered by tests\n(`remediation-flag-writes.test.ts` end to end: propose, execute,\ncapture, undo; the stale-strategy and unreadable cases; Split not\nre-judged. Also `before-state-vet.test.ts`, the label and pushed-brief\ntests.)\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear\n- [x] Platform-specific code is behind `PlatformServices` (n/a)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable (the vet can only add a refusal, and only `undo()` sets it)\n- [x] Does not touch `docs/README.md`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Incident remediation can now repeat earlier Unleash toggle and Split\nkill/restore actions. Undo is available for recorded actions when their\nreversal conditions are met.\n* Proposal and audit views now show when an action is only conditionally\nreversible.\n* **Bug Fixes**\n* Unleash undo now checks the environment’s current state and refuses\nsafely if it cannot confirm the required active strategy.\n* **Documentation**\n* Updated connector and CLI guidance with the new repeat and undo\nbehavior, including its limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T07:51:55+02:00",
-          "tree_id": "1fa484d8239054a1f4be30c2f56eea54113b6dcf",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0b6c1b776f2c7959fbf82ebe01ada9d74dccc06c"
-        },
-        "date": 1795845582798,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.35884450000012,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.8754229000042,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 201.4083251999986,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6de34e4bf02afc8dc595a7d8d94df867fb59f5ce",
+          "message": "feat(gateway): CloudWatch's alarms are indexed, and a linked one opens an incident record (#2885)\n\nThe CloudWatch connector now also stores the alarms of your AWS account, and an alarm that you linked to a service opens an incident record or joins the one of the same outage, by the same rules as the alerts of Prometheus, Grafana and Datadog.\n\n**What changes for an owner**\n\n- An alarm that goes off is in the index as `cloudwatch:alert`, one item for each time, with its start, its end and whether it is muted: searchable, usable in `alert_fired` watchers, visible with `--at`.\n- An alarm carries neither a service nor a severity. The new setting `cloudwatch_alarms = [\"checkout-*\"]` under `[ci.service.<id>]` or `[metrics.dora.<id>]` links alarms by their names. A linked one counts as critical; one that no service names opens no record (`nimbus incident show <alarm> --own` gives it one).\n- Short alarms, and those of a weekend with the computer asleep, are not missed: they come from CloudWatch's own history, up to 7 days back.\n- CloudWatch is asked every 2 minutes instead of every 10. The log groups come a page of 50 per run, a round every 10 minutes.\n\n**How**\n\n- `connectors/cloudwatch-sync.ts` runs the `aws` program with the AWS credentials that are already stored. Names from the account are passed only inside `--cli-input-json`, never as an argument of their own.\n- `connectors/monitoring/cloudwatch-alarms.ts` turns alarms and state changes into the series the other tools feed to the shared episode rules. `cloudwatch-mutes.ts` reads the active alarm mute rules, at most 20.\n- The alarms and the log groups keep their progress separately, so one that fails does not set the other back. A history that cannot be read, or is cut, closes nothing that still fires.\n- V128 changes no table: it moves a stored interval of exactly 10 minutes, the old default, to 2.\n- On Windows the `aws` program printed in the system's own encoding, so one letter outside it made the whole request fail. Every AWS sync and the AWS tools now ask it for UTF-8.\n- The MCP server and its tools are unchanged.\n\n**Stated bounds:** written from AWS's service description and tried with the real `aws` program (2.34.0) against a stand-in server, not yet against a real AWS account. One region. At most 1,000 state changes per look; the log says when there were more. Nimbus does not see whether an alarm has any action. About 43,000 requests a month; AWS's free tier covers 1 million.\n\n**Who must act:** name the alarms that matter in `cloudwatch_alarms`. An access key limited to certain rights needs `cloudwatch:DescribeAlarms`, or the connector is shown as failing, and `DescribeAlarmHistory`, `ListAlarmMuteRules` and `GetAlarmMuteRule`. Whoever chose 10 minutes on purpose sets it again: `nimbus connector set-interval cloudwatch 10m`. An `alert_fired` watcher without a `service` filter now fires for CloudWatch too. Owners with their own `[incident] severities` need `critical` in it.\n\n**Tested:** the sync tests run the whole connector against a stand-in AWS account and a real SQLite database (short alarms, a weekend asleep, a cut or refused history, mute rules, 501 alarms, hostile names). Each of 45 rules was broken once to see that a test notices. Antigravity reviewed the plan twice. An independent Claude review of the branch found that a muted alarm lost its mute when it ended and then opened a record, and the encoding failure on Windows, which the real program confirmed; both are repaired, as are its seven smaller points.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T07:18:21+02:00",
+          "tree_id": "c205b06f3e3c3c8601c0cdeeed97c562bc7a384e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6de34e4bf02afc8dc595a7d8d94df867fb59f5ce"
+        },
+        "date": 1798608572871,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 320.3809216000009,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 316.97990549999815,
             "unit": "ms"
           }
         ]
