@@ -39,6 +39,7 @@ describe("how often each answer was right", () => {
     expect(report).toEqual({
       known: 10,
       unlisted: 0,
+      outdated: 0,
       severalUndone: 0,
       comparable: 10,
       was: { last: 5, earlier: 3, dependency: 1, none: 1 },
@@ -118,6 +119,20 @@ describe("what counts as undone", () => {
     expect(truth({ a: [people(1_500)] }, null).undone_by_people).toBeNull();
   });
 
+  test("the earlier commit that Nimbus's own rollback brought back is not people's doing", () => {
+    expect(truth({ a: [nimbus(1_100), people(1_200)] }, CLOSED)).toMatchObject({
+      undone_by_people: null,
+      undone_by_nimbus: { deploymentIds: ["a"] },
+    });
+    // Neither a revert after it, nor what people deployed before it.
+    for (const all of [
+      [nimbus(1_100), revert(1_200)],
+      [people(1_050), nimbus(1_100)],
+    ]) {
+      expect(truth({ a: all }, CLOSED).undone_by_people).not.toBeNull();
+    }
+  });
+
   test("a deployment undone in two ways is one; Nimbus's own rollback is another kind", () => {
     const got = truth({ a: [people(1_100), revert(1_200), nimbus(1_300)], b: [] }, CLOSED);
     expect(got).toEqual({
@@ -132,6 +147,10 @@ describe("what counts as undone", () => {
     const read = { openedAtMs: OPEN, undone: {} };
     const none = { ...at, verdict: "none" } as const;
     expect(truthOf({ ...read, mark: none }, null).marked).toEqual(NONE);
+    // "None of these" was said of a list that may be another one by now.
+    const older = truthOf({ ...read, mark: { ...none, olderVersion: true } }, null).marked;
+    expect(older).toEqual({ ...NONE, outdated: true });
+    expect(of([marked(older)])).toMatchObject({ known: 1, outdated: 1, comparable: 0 });
     const one = { ...at, verdict: "deployment", deploymentId: "a" } as const;
     expect(truthOf({ ...read, mark: one }, null).marked).toEqual({
       deploymentIds: ["a"],

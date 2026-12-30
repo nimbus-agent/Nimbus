@@ -2,6 +2,8 @@ import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
+import { eraseServiceRows } from "../index/service-erasure.ts";
+import { resolverFor, serviceConfig, writeDeployment } from "./__fixtures__/index-writers.ts";
 import { buildRecord } from "./__fixtures__/record-builder.ts";
 import { type CauseMark, causeOf, clearCause, setCause } from "./cause-store.ts";
 import {
@@ -86,13 +88,17 @@ describe("the mark goes with its record, also with foreign keys off", () => {
     expect(causeOf(d, id)).toBeNull();
   });
 
-  test("erasing the deployment's service removes the mark of a record that does not cite it", () => {
+  test("erasing what the deployment was reported by removes the mark of a record that does not cite it", () => {
     const d = db();
-    const id = record(d);
-    const other = record(d, "h1", "pagerduty:PD2");
-    setCause(d, id, DEPLOYMENT);
-    setCause(d, other, { ...DEPLOYMENT, deploymentId: "argocd-two:dep-9" });
-    expect(eraseIncidentRecordsForService(d, "argocd").recordIds).toEqual([]);
+    const [id, other] = [record(d), record(d, "h1", "pagerduty:PD2")];
+    const resolver = resolverFor(serviceConfig());
+    const [gone, stays] = (["github-actions", "gitlab"] as const).map((provider) =>
+      writeDeployment(d, resolver, { startedAtMs: 1_000, runId: provider, provider }),
+    );
+    setCause(d, id, { ...DEPLOYMENT, deploymentId: gone ?? "" });
+    setCause(d, other, { ...DEPLOYMENT, deploymentId: stays ?? "" });
+    eraseServiceRows(d, "github-actions");
+    expect(d.query("SELECT id FROM incident_record").all()).toHaveLength(2);
     expect(causeOf(d, id)).toBeNull();
     expect(causeOf(d, other)).not.toBeNull();
   });

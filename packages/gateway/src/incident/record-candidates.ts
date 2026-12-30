@@ -5,7 +5,7 @@
 
 import type { Database } from "bun:sqlite";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
-import { type Undone, undoneOf } from "./candidate-undone.ts";
+import { type FindReverts, type Undone, undoneOf } from "./candidate-undone.ts";
 import { type CauseMark, causeOf } from "./cause-store.ts";
 import { incidentIdFor } from "./incident-id.ts";
 import type {
@@ -81,6 +81,8 @@ export function recordCandidates(
   db: Database,
   record: IncidentRecordV1,
   configs: ReadonlyMap<string, ServiceConfig> | null,
+  /** For a caller that reads many records. */
+  reverts?: FindReverts,
 ): RecordCandidates | CandidatesUnavailable | null {
   const openedAtMs = record.trigger.opened.ms;
   const { service } = record.binding;
@@ -96,7 +98,7 @@ export function recordCandidates(
     status,
     openedAtMs,
     list,
-    undone: Object.fromEntries(list.items.map((c) => [c.deployment.id, undoneOf(db, c)])),
+    undone: Object.fromEntries(list.items.map((c) => [c.deployment.id, undoneOf(db, c, reverts)])),
     gaps,
     mark,
   });

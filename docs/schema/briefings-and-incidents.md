@@ -236,7 +236,7 @@ CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_due
 Authoritative source: `packages/gateway/src/index/incident-cause-v130-sql.ts`. One row per incident the owner answered for: one listed deployment, or `none` of them. "Not sure" has no row. Written only by `incident/cause-store.ts` (static D46(d)).
 
 - `record_version` is the version the owner looked at. A new version keeps the mark, and the text then names the marked version.
-- `deployment_id` has no foreign key: a deployment that leaves the index does not take the mark with it. Removing the connector it came from does.
+- `deployment_id` has no foreign key: a deployment that leaves the index does not take the mark with it. Erasing the service that reported it does, as long as the deployment is still in the index then.
 - The row goes with its record. The store deletes it itself, because foreign keys may be off and a record made again for the same alert has the same id.
 
 ```sql

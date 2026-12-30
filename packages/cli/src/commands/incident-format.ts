@@ -29,7 +29,7 @@ export const INCIDENT_USAGE =
   `${DEBT_USAGE_LINE}\n` +
   `${FINDINGS_USAGE_LINE}\n` +
   `${INCIDENT_SECURITY_USAGE}\n` +
-  "       nimbus incident postmortem <id> [--cause <number>|none] [--out <file>] [--template <file>] [--synthesize] | --push notion|confluence ...\n" +
+  "       nimbus incident postmortem <id> [--cause <number>|none|unsure] [--out <file>] [--template <file>] [--synthesize] | --push notion|confluence ...\n" +
   `${CAUSES_USAGE_LINE}\n` +
   "       nimbus incident update <id> [--audience stakeholders|engineers] [--version <n>] [--out <file>] [--force] [--synthesize] [--json] | --send slack:<c>|teams:<t>/<c> [--from <file>] | --queued\n" +
   `${RUNBOOK_USAGE_LINE}\n` +

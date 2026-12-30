@@ -20,6 +20,7 @@ import { requireProfilePaths } from "../paths.ts";
 import {
   type AskCause,
   askCauseWith,
+  type CauseFlag,
   howToMark,
   type Marking,
   markCause,
@@ -31,7 +32,7 @@ import { scanFlags } from "./incident-flag-scan.ts";
  * `nimbus incident postmortem <id> ...` (Phase 10 IC7a): a post-mortem draft from an incident record, and the
  * owner's push of the (edited) draft to a Notion or Confluence page.
  *
- *   nimbus incident postmortem <id> [--cause <number>|none] [--out <file>] [--force] [--template <file>] [--synthesize] [--json]
+ *   nimbus incident postmortem <id> [--cause <number>|none|unsure] [--out <file>] [--force] [--template <file>] [--synthesize] [--json]
  *   nimbus incident postmortem <id> --push notion --parent <page-id> [--file <file>] [--title <t>]
  *   nimbus incident postmortem <id> --push confluence --space <key> [--parent <id>] [--file <file>] [--title <t>]
  *
@@ -42,7 +43,7 @@ import { scanFlags } from "./incident-flag-scan.ts";
  */
 
 export const POSTMORTEM_USAGE =
-  "Usage: nimbus incident postmortem <id> [--cause <number>|none] [--out <file>] [--force] [--template <file>] [--synthesize] [--json]\n" +
+  "Usage: nimbus incident postmortem <id> [--cause <number>|none|unsure] [--out <file>] [--force] [--template <file>] [--synthesize] [--json]\n" +
   "       nimbus incident postmortem <id> --push notion --parent <page-id> [--file <file>] [--title <t>]\n" +
   "       nimbus incident postmortem <id> --push confluence --space <key> [--parent <id>] [--file <file>] [--title <t>]";
 
@@ -55,8 +56,8 @@ export type PostmortemArgs =
       readonly force: boolean;
       readonly template?: string;
       readonly synthesize: boolean;
-      /** Which listed deployment was the cause: its number in the list, or none of them. */
-      readonly cause?: number | "none";
+      /** Which listed deployment was the cause: its number in the list, none of them, or that the mark goes. */
+      readonly cause?: CauseFlag;
     }
   | {
       readonly mode: "push";
@@ -228,42 +229,32 @@ function sayExists(path: string, r: Marking, sink: PostmortemSink): number {
   return 1;
 }
 
-/** `--cause` with a draft that is there already: the mark, and the file stays as the owner edited it. */
+/** With a draft that is there already: the mark is stored, and the file stays as the owner edited it. */
 function sayLeft(path: string, marked: string | undefined, sink: PostmortemSink): number {
-  sink.out(`${marked ?? "Nothing to change: it is marked so already."}\n`);
+  sink.out(`${marked ?? "Nothing to change."}\n`);
   sink.out(`${safeText(path)} is left as it is; pass --force to write it again.\n`);
   return 0;
 }
 
+type AskForDraft = (id: string, synthesize: boolean) => Promise<DraftReply>;
+
 /**
- * The draft to write, or the exit code when there is none to write. When a cause may be marked, the first draft
- * is one without a model: it brings the list, and a model is asked once, after the answer.
+ * The first draft is one without a model: it brings the list. A model is asked once, after the answer. The result
+ * is the draft to write, or the exit code when there is none to write.
  */
-async function draftOf(
+async function markedDraft(
   c: Pick<IPCClient, "call">,
   a: DraftArgs,
   sink: PostmortemSink,
   env: PostmortemEnv,
+  draft: AskForDraft,
 ): Promise<DraftReply | number> {
-  const template = a.template === undefined ? undefined : env.fs.readText(a.template, TEMPLATE_MAX);
-  await declareCliClientKind(c);
-  const draft = (id: string, synthesize: boolean): Promise<DraftReply> =>
-    c.call<DraftReply>("incident.postmortem", {
-      id,
-      ...(template === undefined ? {} : { template }),
-      ...(synthesize ? { synthesize: true } : {}),
-    });
-  const ask = a.json ? undefined : env.askCause;
-  if (a.cause === undefined && ask === undefined) return draft(a.id, a.synthesize);
-
   const first = await draft(a.id, false);
   const path = a.out ?? defaultPath(env, first.recordId);
   const keepsFile = !a.json && !a.force && env.fs.exists(path);
-  if (keepsFile && a.cause === undefined) return sayExists(path, first, sink);
-  const marked = await markCause(c, first, {
-    ...(a.cause === undefined ? {} : { flag: a.cause }),
-    ...(ask === undefined ? {} : { ask }),
-  });
+  const marks = a.cause !== undefined || (first.candidates ?? []).length > 0;
+  if (keepsFile && !marks) return sayExists(path, first, sink);
+  const marked = await markCause(c, first, { flag: a.cause, ask: env.askCause });
   if (marked.kind === "wrong") {
     sink.err(`${marked.text}\n`);
     return 1;
@@ -272,6 +263,24 @@ async function draftOf(
   if (keepsFile) return sayLeft(path, text, sink);
   if (text !== undefined && !a.json) sink.out(`${text}\n`);
   return text !== undefined || a.synthesize ? draft(first.recordId, a.synthesize) : first;
+}
+
+async function draftOf(
+  c: Pick<IPCClient, "call">,
+  a: DraftArgs,
+  sink: PostmortemSink,
+  env: PostmortemEnv,
+): Promise<DraftReply | number> {
+  const template = a.template === undefined ? undefined : env.fs.readText(a.template, TEMPLATE_MAX);
+  await declareCliClientKind(c);
+  const draft: AskForDraft = (id, synthesize) =>
+    c.call<DraftReply>("incident.postmortem", {
+      id,
+      ...(template === undefined ? {} : { template }),
+      ...(synthesize ? { synthesize: true } : {}),
+    });
+  const mayMark = a.cause !== undefined || (!a.json && env.askCause !== undefined);
+  return mayMark ? markedDraft(c, a, sink, env, draft) : draft(a.id, a.synthesize);
 }
 
 async function runDraft(

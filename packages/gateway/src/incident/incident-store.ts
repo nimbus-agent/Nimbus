@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { dbRun, dbTransaction } from "../db/write.ts";
-import { deleteCausesNamingService, deleteCausesOfRecords } from "./cause-store.ts";
+import { deleteCausesOfRecords } from "./cause-store.ts";
 import { incidentIdFor } from "./incident-id.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { OUTAGE_RECORDS } from "./outage-records.ts";
@@ -337,7 +337,6 @@ export function eraseIncidentRecordsForService(db: Database, service: string): E
     const rows = citingRecords(db, service);
     const ids = rows.map((r) => r.id);
     deleteRecordsByIds(db, ids);
-    deleteCausesNamingService(db, service);
     return { recordIds: ids, triggerItemIds: rows.map((r) => r.trigger_item_id) };
   });
 }

@@ -7,7 +7,7 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 898,
+    "reads": 901,
     "writes": 171,
     "unmatchedItemReads": 109,
     "totalAbsence": 51,
@@ -2012,21 +2012,42 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/incident/candidate-undone.ts",
-      "line": 108
+      "line": 112
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/incident/candidate-undone.ts",
-      "line": 105
+      "line": 109
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/incident/candidate-undone.ts",
-      "line": 106
+      "line": 110
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/incident/candidate-undone.ts",
+      "line": 133
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/incident/candidate-undone.ts",
+      "line": 130
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/incident/candidate-undone.ts",
+      "line": 131
     },
     {
       "table": "item",

@@ -2,6 +2,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { isMethodNotFound } from "../lib/rpc-errors.ts";
+import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { safeText } from "../lib/safe-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
@@ -21,6 +22,7 @@ const ENOUGH = 10;
 export type TruthCount = {
   readonly known: number;
   readonly unlisted: number;
+  readonly outdated: number;
   readonly severalUndone: number;
   readonly comparable: number;
   readonly was: {
@@ -93,6 +95,11 @@ function truthLines(title: string, t: TruthCount): string[] {
       ? []
       : [
           `  ${String(t.unlisted)} ${t.unlisted === 1 ? "names" : "name"} a deployment that is no longer listed.`,
+        ]),
+    ...(t.outdated === 0
+      ? []
+      : [
+          `  ${String(t.outdated)} ${t.outdated === 1 ? "says" : "say"} none of an earlier version of the list.`,
         ]),
     ...(t.severalUndone === 0
       ? []
@@ -189,6 +196,8 @@ export async function runCausesCommand(args: readonly string[]): Promise<void> {
         err: (s) => process.stderr.write(s),
       }),
     getCliBasePaths(),
+    // Older records get their lists worked out now, which takes time on a large index.
+    { requestTimeoutMs: BATCH_RPC_TIMEOUT_MS },
   );
   if (code !== 0) throw new CliExit(code);
 }

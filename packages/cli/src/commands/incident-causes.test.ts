@@ -10,6 +10,7 @@ import {
 const NOTHING: TruthCount = {
   known: 0,
   unlisted: 0,
+  outdated: 0,
   severalUndone: 0,
   comparable: 0,
   was: { last: 0, earlier: 0, dependency: 0, none: 0 },
@@ -79,6 +80,7 @@ describe("nimbus incident causes", () => {
         marked: {
           known: 15,
           unlisted: 1,
+          outdated: 2,
           severalUndone: 0,
           comparable: 12,
           was: { last: 7, earlier: 3, dependency: 1, none: 1 },
@@ -104,6 +106,7 @@ describe("nimbus incident causes", () => {
         "",
         "Marked by you: 15",
         "  1 names a deployment that is no longer listed.",
+        "  2 say none of an earlier version of the list.",
         "  12 with one answer and two or more deployments to choose from:",
         "  The last deployment was right in 7 of 12, an earlier one in 3, one of a service it depends on in 1, none of them in 1.",
         "  Tried on the same 12 incidents:",

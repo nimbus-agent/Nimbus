@@ -3,7 +3,8 @@ import { safeText } from "../lib/safe-text.ts";
 
 /**
  * The one question of `nimbus incident postmortem`: which of the listed deployments was the cause. The numbers
- * are those of the gateway's list, which no mark and no later undoing moves, so `--cause 2` keeps its meaning.
+ * are those of the gateway's list, which no mark and no later undoing moves. A new version of the record may
+ * change the list, so what was marked is always printed by its title.
  */
 
 export type CauseCandidate = {
@@ -25,8 +26,9 @@ export type CauseMark =
   | (MarkedAt & { readonly verdict: "deployment"; readonly deploymentId: string })
   | (MarkedAt & { readonly verdict: "none" });
 
-/** `unsure` removes a mark, `keep` changes nothing. */
-export type CauseAnswer = { readonly deploymentId: string } | "none" | "unsure" | "keep";
+/** `unsure` removes a mark, `keep` changes nothing, `stop` ends the command. */
+export type CauseAnswer = { readonly deploymentId: string } | "none" | "unsure" | "keep" | "stop";
+export type CauseFlag = number | "none" | "unsure";
 
 export type AskCause = (
   list: readonly CauseCandidate[],
@@ -50,22 +52,22 @@ const listLines = (list: readonly CauseCandidate[]): string[] =>
 export function howToMark(list: readonly CauseCandidate[] | null | undefined): string {
   if (list === null || list === undefined || list.length === 0) return "";
   const how =
-    "To mark the cause and leave the file as it is, pass --cause <number> or --cause none:";
+    "To mark the cause and leave the file as it is, pass --cause <number>, none or unsure:";
   return `${[how, ...listLines(list)].join("\n")}\n`;
 }
 
 /** The value of `--cause`; `undefined` is a usage error. */
-export function parseCauseFlag(v: string): number | "none" | undefined {
-  if (v === "none") return v;
+export function parseCauseFlag(v: string): CauseFlag | undefined {
+  if (v === "none" || v === "unsure") return v;
   return /^[1-9]\d{0,3}$/.test(v) ? Number(v) : undefined;
 }
 
 /** A text says what is wrong with the number. */
 export function causeFromFlag(
-  v: number | "none",
+  v: CauseFlag,
   list: readonly CauseCandidate[],
-): Exclude<CauseAnswer, "unsure" | "keep"> | { readonly wrong: string } {
-  if (v === "none") return v;
+): Exclude<CauseAnswer, "keep" | "stop"> | { readonly wrong: string } {
+  if (typeof v === "string") return v;
   const chosen = list[v - 1];
   if (chosen !== undefined) return { deploymentId: chosen.deploymentId };
   return { wrong: [`There is no number ${String(v)} in the list:`, ...listLines(list)].join("\n") };
@@ -112,7 +114,8 @@ export function askCauseWith(
         },
       ],
     });
-    if (isCancel(picked)) return "keep";
+    // Ctrl+C gives the same, and must neither ask a model nor write over an edited draft.
+    if (isCancel(picked)) return "stop";
     if (picked === "none" || picked === "unsure") return picked;
     const chosen = list[Number(picked)];
     return chosen === undefined ? "keep" : { deploymentId: chosen.deploymentId };
@@ -127,7 +130,7 @@ export type Marking = {
   readonly mark?: CauseMark | null;
 };
 
-function changesNothing(answer: CauseAnswer, mark: CauseMark | null): boolean {
+function changesNothing(answer: Exclude<CauseAnswer, "stop">, mark: CauseMark | null): boolean {
   if (answer === "keep") return true;
   if (answer === "unsure") return mark === null;
   if (mark === null || mark.olderVersion) return false;
@@ -144,6 +147,9 @@ function storedText(answer: CauseAnswer, list: readonly CauseCandidate[]): strin
   return `Marked: ${chosen === undefined ? safeText(answer.deploymentId) : titleOf(chosen)}.`;
 }
 
+/** The flag, where there is one, answers instead of the question. */
+type HowToAnswer = { readonly flag: CauseFlag | undefined; readonly ask: AskCause | undefined };
+
 export type MarkResult =
   | { readonly kind: "unchanged" }
   | { readonly kind: "stored"; readonly text: string }
@@ -152,7 +158,7 @@ export type MarkResult =
 async function answerFor(
   list: readonly CauseCandidate[],
   mark: CauseMark | null,
-  how: { readonly flag?: number | "none"; readonly ask?: AskCause },
+  how: HowToAnswer,
 ): Promise<CauseAnswer | { readonly wrong: string }> {
   if (how.flag !== undefined) return causeFromFlag(how.flag, list);
   return how.ask === undefined ? "keep" : how.ask(list, mark);
@@ -162,10 +168,12 @@ async function answerFor(
 export async function markCause(
   c: Pick<IPCClient, "call">,
   r: Marking,
-  how: { readonly flag?: number | "none"; readonly ask?: AskCause },
+  how: HowToAnswer,
 ): Promise<MarkResult> {
   const list = r.candidates ?? [];
-  if (list.length === 0) {
+  // A mark can always be removed, also when nothing is listed any more.
+  const removes = how.flag === "unsure" && r.candidates !== undefined;
+  if (list.length === 0 && !removes) {
     if (how.flag === undefined) return { kind: "unchanged" };
     const text =
       r.candidates === undefined
@@ -176,6 +184,9 @@ export async function markCause(
   const mark = r.mark ?? null;
   const answer = await answerFor(list, mark, how);
   if (typeof answer === "object" && "wrong" in answer) return { kind: "wrong", text: answer.wrong };
+  if (answer === "stop") {
+    return { kind: "wrong", text: "Stopped: nothing was marked and nothing was written." };
+  }
   if (changesNothing(answer, mark)) return { kind: "unchanged" };
   await c.call("incident.causeSet", { id: r.recordId, version: r.version, cause: answer });
   return { kind: "stored", text: storedText(answer, list) };

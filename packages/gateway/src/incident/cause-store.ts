@@ -68,11 +68,11 @@ export function deleteCausesOfRecords(db: Database, recordIds: readonly string[]
   ]);
 }
 
-/** Marks that name an item of this service, also on a record that does not cite it. */
+/** Marks that name an item of this service, also on a record that does not cite it. Before the items go. */
 export function deleteCausesNamingService(db: Database, service: string): void {
   dbRun(
     db,
-    "DELETE FROM incident_cause WHERE substr(deployment_id, 1, length(?1) + 1) = ?1 || ':'",
+    "DELETE FROM incident_cause WHERE deployment_id IN (SELECT id FROM item WHERE service = ?)",
     [service],
   );
 }

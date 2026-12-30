@@ -93,14 +93,18 @@ function fullTitleOf(db: Database, prId: string): { title: string; repo: string 
   return { title: row.title, repo: row.repo };
 }
 
+type RevertOf = { readonly service: string; readonly repo: string; readonly head: string };
+
+/** The merged pull requests of one repository whose title begins with `head` (`Revert "<title>"`), oldest first. */
+export type FindReverts = (of: RevertOf, afterMs: number) => readonly PrRow[];
+
 // lane-census: scope=pr service=github
-function revertsOf(db: Database, pr: PrView | null, startedAtMs: number): Undone[] {
-  const reverted = pr === null ? null : fullTitleOf(db, pr.id);
-  if (pr === null || reverted === null) return [];
-  const head = `Revert "${reverted.title}"`;
-  const rows = db
-    .query(
-      `SELECT id, title, url, merged_at FROM (
+const revertsSearched =
+  (db: Database): FindReverts =>
+  ({ service, repo, head }, afterMs) =>
+    db
+      .query(
+        `SELECT id, title, url, merged_at FROM (
          SELECT id, title, url,
                 CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.merged_at') END AS merged_at,
                 CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.repo') END AS repo
@@ -108,10 +112,50 @@ function revertsOf(db: Database, pr: PrView | null, startedAtMs: number): Undone
           WHERE service = ? AND type = 'pr' AND modified_at > ? AND substr(title, 1, length(?)) = ?)
         WHERE repo = ? AND merged_at > ?
         ORDER BY merged_at ASC, id ASC LIMIT ?`,
+      )
+      .all(service, afterMs, head, head, repo, afterMs, ROWS_READ) as PrRow[];
+
+type RevertRow = PrRow & { service: string; repo: string; modified_at: number };
+
+const revertKey = ({ service, repo, head }: RevertOf): string =>
+  JSON.stringify([service, repo, head]);
+
+/** The same answers out of one reading of all reverts since then, for a caller that asks about many deployments. */
+// lane-census: scope=pr service=github
+export function revertsRead(db: Database, sinceMs: number): FindReverts {
+  const rows = db
+    .query(
+      `SELECT id, service, title, url, modified_at, merged_at, repo FROM (
+         SELECT id, service, title, url, modified_at,
+                CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.merged_at') END AS merged_at,
+                CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.repo') END AS repo
+           FROM item
+          WHERE type = 'pr' AND modified_at > ? AND substr(title, 1, 8) = 'Revert "')
+        WHERE typeof(repo) = 'text' AND merged_at > ?
+        ORDER BY merged_at ASC, id ASC`,
     )
-    .all(pr.service, startedAtMs, head, head, reverted.repo, startedAtMs, ROWS_READ) as PrRow[];
-  return rows
-    .filter((r) => isRevertTitle(r.title, reverted.title))
+    .all(sinceMs, sinceMs) as RevertRow[];
+  // What follows the last quotation mark is at most the number of the pull request.
+  const byHead = Map.groupBy(rows, ({ service, repo, title }) =>
+    revertKey({ service, repo, head: title.slice(0, title.lastIndexOf('"') + 1) }),
+  );
+  return (of, afterMs) =>
+    (byHead.get(revertKey(of)) ?? [])
+      .filter((r) => r.modified_at > afterMs && r.merged_at > afterMs)
+      .slice(0, ROWS_READ);
+}
+
+function revertsOf(
+  db: Database,
+  pr: PrView | null,
+  startedAtMs: number,
+  find: FindReverts,
+): Undone[] {
+  const reverted = pr === null ? null : fullTitleOf(db, pr.id);
+  if (pr === null || reverted === null) return [];
+  const { title, repo } = reverted;
+  return find({ service: pr.service, repo, head: `Revert "${title}"` }, startedAtMs)
+    .filter((r) => isRevertTitle(r.title, title))
     .map((r) => ({
       by: "revert",
       atMs: r.merged_at,
@@ -122,10 +166,14 @@ function revertsOf(db: Database, pr: PrView | null, startedAtMs: number): Undone
 }
 
 /** Oldest first. */
-export function undoneOf(db: Database, c: ChangeCandidate): readonly Undone[] {
+export function undoneOf(
+  db: Database,
+  c: ChangeCandidate,
+  find: FindReverts = revertsSearched(db),
+): readonly Undone[] {
   return [
     ...rollbacksOf(db, c.deployment),
     ...redeploymentOf(db, c.service, c.deployment),
-    ...revertsOf(db, c.pr, c.deployment.startedAtMs),
+    ...revertsOf(db, c.pr, c.deployment.startedAtMs, find),
   ].sort((a, b) => a.atMs - b.atMs);
 }

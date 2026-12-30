@@ -8,6 +8,7 @@
 import type { Database } from "bun:sqlite";
 import { dbRun, dbTransaction } from "../db/write.ts";
 import { eraseGraphNodesOfService } from "../graph/service-nodes.ts";
+import { deleteCausesNamingService } from "../incident/cause-store.ts";
 import { eraseIncidentDataForService } from "../incident/incident-erasure.ts";
 import { eraseOwnershipGraph } from "../ownership/ownership-erasure.ts";
 import { prunePeopleAfterServiceRemoval } from "../people/prune.ts";
@@ -45,6 +46,7 @@ export function countSyncStateOfService(db: Database, service: string): number {
  */
 export function eraseServiceRows(db: Database, service: string): void {
   dbTransaction(db, () => {
+    deleteCausesNamingService(db, service);
     deleteAllItemsForService(db, service);
     deleteChatReadMarkersForService(db, service);
     eraseIncidentDataForService(db, service);

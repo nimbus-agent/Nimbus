@@ -36,9 +36,9 @@ const marked = (deploymentId: string, olderVersion = false): CauseMark => ({
 const NONE: CauseMark = { verdict: "none", recordVersion: 1, decidedAtMs: 1, olderVersion: false };
 
 describe("--cause", () => {
-  test("takes a number from 1 on, or none", () => {
-    expect(["1", "12", "none"].map(parseCauseFlag)).toEqual([1, 12, "none"]);
-    for (const bad of ["0", "-1", "2x", "1.5", "", "None", "unsure", "1e3", "12345"]) {
+  test("takes a number from 1 on, none or unsure", () => {
+    expect(["1", "12", "none", "unsure"].map(parseCauseFlag)).toEqual([1, 12, "none", "unsure"]);
+    for (const bad of ["0", "-1", "2x", "1.5", "", "None", "1e3", "12345"]) {
       expect(parseCauseFlag(bad), bad).toBeUndefined();
     }
   });
@@ -94,8 +94,8 @@ describe("the question", () => {
     expect((await ask(labelled("Not sure"))).answer).toBe("unsure");
   });
 
-  test("Esc keeps what was", async () => {
-    expect((await ask(() => "ESC")).answer).toBe("keep");
+  test("Esc and Ctrl+C stop the command", async () => {
+    expect((await ask(() => "ESC")).answer).toBe("stop");
     expect((await ask(() => undefined)).answer).toBe("keep");
   });
 
@@ -263,36 +263,58 @@ describe("nimbus incident postmortem", () => {
     }
   });
 
-  test("an existing draft stops before the question, and says how to mark without it", async () => {
-    const files = [PATH];
-    const how =
-      "To mark the cause and leave the file as it is, pass --cause <number> or --cause none:";
-    for (const r of [
-      await run(["P123"], { answer: "none", files }),
-      await run(["P123"], { files }),
-    ]) {
-      expect(r).toMatchObject({ code: 1, asked: 0, methods: ["postmortem"], written: [] });
-      expect(r.err).toContain("already exists; pass --force");
-      expect(r.err).toContain(`${how}\n  1. Deploy 1, pay`);
-    }
-    const none = await run(["P123"], { files, draft: { candidates: [] } });
+  test("Esc writes nothing over an edited draft and asks no model", async () => {
+    const r = await run(["P123", "--force", "--synthesize"], { answer: "stop", files: [PATH] });
+    expect(r).toMatchObject({ code: 1, methods: ["postmortem"], written: [], out: "" });
+    expect(r.calls[0]?.params).toEqual({ id: "P123" });
+    expect(r.err).toBe("Stopped: nothing was marked and nothing was written.\n");
+  });
+
+  test("without a terminal, or a list, an existing draft is an error that says how to mark", async () => {
+    const r = await run(["P123"], { files: [PATH] });
+    expect(r).toMatchObject({ code: 1, methods: ["postmortem"], written: [] });
+    expect(r.err).toContain("already exists; pass --force");
+    expect(r.err).toContain(
+      "To mark the cause and leave the file as it is, pass --cause <number>, none or unsure:\n  1. Deploy 1, pay",
+    );
+    const none = await run(["P123"], { files: [PATH], answer: "none", draft: { candidates: [] } });
+    expect(none).toMatchObject({ code: 1, asked: 0 });
     expect(none.err).not.toContain("--cause");
   });
 
-  test("--cause leaves an existing draft as it is", async () => {
+  test("marking leaves an existing draft as it is, asked or by --cause", async () => {
     const files = [PATH];
-    const r = await run(["P123", "--cause", "2", "--synthesize"], { files });
-    expect(r).toMatchObject({ code: 0, methods: ["postmortem", "causeSet"], written: [], err: "" });
-    expect(r.out).toBe(
-      `Marked: Deploy 2.\n${PATH} is left as it is; pass --force to write it again.\n`,
-    );
+    const left = `${PATH} is left as it is; pass --force to write it again.\n`;
+    const answer = { deploymentId: "argocd:dep-2" };
+    for (const r of [
+      await run(["P123", "--cause", "2", "--synthesize"], { files }),
+      await run(["P123", "--synthesize"], { files, answer }),
+    ]) {
+      expect(r).toMatchObject({
+        code: 0,
+        methods: ["postmortem", "causeSet"],
+        written: [],
+        err: "",
+      });
+      expect(r.out).toBe(`Marked: Deploy 2.\n${left}`);
+    }
     const same = await run(["P123", "--cause", "none"], { files, draft: { mark: NONE } });
     expect(same).toMatchObject({ code: 0, methods: ["postmortem"], written: [] });
-    expect(same.out).toStartWith("Nothing to change: it is marked so already.\n");
+    expect(same.out).toBe(`Nothing to change.\n${left}`);
     const wrong = await run(["P123", "--cause", "9"], { files });
     expect(wrong).toMatchObject({ code: 1, methods: ["postmortem"], written: [], out: "" });
     const forced = await run(["P123", "--cause", "2", "--force"], { files });
     expect(forced.written).toEqual([`${PATH}: second`]);
+  });
+
+  test("--cause unsure removes a mark, also when nothing is listed any more", async () => {
+    for (const candidates of [LIST, [], null]) {
+      const r = await run(["P123", "--cause", "unsure"], { draft: { mark: NONE, candidates } });
+      expect(r.calls[1]?.params["cause"]).toBe("unsure");
+      expect(r).toMatchObject({ code: 0, written: [`${PATH}: second`] });
+    }
+    const unmarked = await run(["P123", "--cause", "unsure"], { draft: { candidates: [] } });
+    expect(unmarked).toMatchObject({ code: 0, methods: ["postmortem"] });
   });
 
   test("a model is asked once, after the answer", async () => {
