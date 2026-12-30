@@ -10,7 +10,9 @@
   reads the last 30 days and the open tickets assigned to you, at most 200 in each project. A due day set by somebody
   more than 12 hours ahead of UTC can be shown a day early. Neither commits nor a ticket's address link tickets. As
   with the other trackers, with `[embedding] provider = "hybrid"` and an OpenAI key the text of tickets is embedded at
-  OpenAI. Tested against a stand-in server built from Microsoft's API reference; not yet run against a real
-  organization with a token.
+  OpenAI. Azure DevOps does not report a change of nothing but a ticket's parent: a ticket assigned to you gets its
+  new parent within a day, any other one with its next change. Finish dates are not read as due dates. Checked with a
+  real token in a small organization made for it, which showed that the change stream leaves out a ticket's parent;
+  Nimbus now asks for it. Not checked: large organizations, and tickets that move between projects.
   **Who must act:** nobody. Links that were made wrongly from `AB#123` go away with `nimbus index regraph`. A team
   whose policy lists the allowed connectors adds `azure_devops` to use it.

@@ -53,7 +53,7 @@ export type EpicTracker = {
 function themeCeiling(tracker: "Jira" | "Linear" | "Azure DevOps"): string {
   return (
     `Theme confidence tops out at 0.86, not 1.0: ${tracker} ticket comments are not indexed, so ` +
-    `a blocker argued out entirely in a ${tracker} comment ` +
+    `a blocker argued out entirely in ${tracker === "Azure DevOps" ? "an" : "a"} ${tracker} comment ` +
     "thread is invisible to theme extraction."
   );
 }

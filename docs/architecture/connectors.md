@@ -276,6 +276,8 @@ tickets of a project that is gone from a complete list are removed (`replaceItem
 `mine.ts` asks each project what is assigned to the token's owner; when one cannot answer, the old answer stays and
 all are asked again an hour later. Ticket types and their state categories differ
 per project and are kept in memory for a day (`run.ts`).
+The stream leaves out a ticket's parent, however it is asked, so each page is followed by one `workitemsbatch`
+request for `System.Parent` (`changes.ts` `withParents`); a page whose parents cannot be read is read again.
 
 **Signing in.** `connector.auth` takes `org` and the token and asks three questions behind one egress row:
 `connectionData`, which must name a user other than the anonymous one, the list of relation types, which needs

@@ -60,7 +60,8 @@ The next sync uses the new list. Tickets of a project that is no longer on it le
 
 - At most 200 open tickets assigned to you are asked for in each project, the last changed first. The sync still finds older ones when they change.
 - A ticket's due date is a day. For somebody more than 12 hours ahead of UTC it can be shown one day early.
-- Not yet run against a real organization with a token. It was written from Microsoft's API reference and checked against a stand-in server; only the reading of ticket types was checked against Microsoft's public organization.
+- Azure DevOps does not report it when only a ticket's parent changes. A ticket assigned to you gets its new parent within a day, any other one with its next change.
+- In the "Agile" process a user story has a finish date and no due date. Nimbus reads due dates and target dates, not finish dates.
 
 ## Troubleshooting
 
