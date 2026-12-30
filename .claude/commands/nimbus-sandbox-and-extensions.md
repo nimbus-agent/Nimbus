@@ -34,7 +34,7 @@ Three kinds of code run in a Nimbus child process: the bundled first-party conne
 | Per-call consent | `I42` | every `mcp_*` / `ext_*` action is owner-approved at the executor gate; a delegate never approves |
 | Registry provenance | `I44` | registry-sourced code is installed/updated only through the verified chain, from its own source registry; ambiguity refused |
 
-Full rationale: `docs/SECURITY-INVARIANTS.md` (I1, I15, I16, I42, I43, I44). Operator view: `docs/sandbox.md`. Design record: `docs/architecture.md` (Subsystem 4, "Extension run grants", "Extension runtime").
+Full rationale: `docs/SECURITY-INVARIANTS.md` (I1, I15, I16, I42, I43, I44). Operator view: `docs/sandbox.md`. Design record: `docs/architecture/extensions.md`, `docs/architecture/extension-runtime.md`.
 
 ## 1. The Sandbox Runner (I15 / D10)
 
@@ -218,5 +218,5 @@ Flow: `nimbus scaffold extension <name> [--publisher <id>]` (a publishable templ
 5. **New IPC method:** `checkLanMethodAllowed` is a denylist — add RCE-class / owner-approval methods to `ipc/lan-rpc.ts`; keep them off `ALLOWED_METHODS` in `packages/ui/src-tauri/src/gateway_bridge.rs` and add a Rust assertion (see `nimbus-ipc`, `nimbus-tauri-allowlist`); wire the outer routing match, not just the handler.
 6. **New run-grant field or check:** extend `readVerifiedExtensionForSpawn` AND `approveExtensionRun` through the one env builder `buildExtensionRunGrantEnv` — two copies drift into `ERR_EXTENSION_RUN_CHANGED` on every spawn.
 7. **Schema change:** see `nimbus-db-migrations`; keep `extension_run_grant` confined (D33(b)).
-8. **Docs:** `docs/sandbox.md` (operator behaviour, platform asymmetry, stated bounds), `docs/SECURITY-INVARIANTS.md`, `docs/cli/extensions.md` (refusal codes per command), `docs/architecture.md`, `docs/CHANGELOG.md`.
+8. **Docs:** `docs/sandbox.md` (operator behaviour, platform asymmetry, stated bounds), `docs/SECURITY-INVARIANTS.md`, `docs/cli/extensions.md` (refusal codes per command), the page in `docs/architecture/`, `docs/CHANGELOG.md`.
 9. **Before pushing:** build the sandbox helper, run the sandbox tests alone (no concurrent preflight), then `bun run preflight:fast` and `bun run audit:doc-refs`.

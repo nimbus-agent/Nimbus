@@ -373,7 +373,7 @@ Write-class companions to the read-only `agents.glossary` / `agents.decisions` b
 
 ### `index.rebody` — Connector body re-index (S1)
 
-Registered in `packages/gateway/src/ipc/index-rebody-rpc.ts`, catalogued in `docs/architecture.md`. Listed separately from `index.*` because its LAN posture is stricter.
+Registered in `packages/gateway/src/ipc/index-rebody-rpc.ts`, catalogued in `docs/architecture/ipc.md`. Listed separately from `index.*` because its LAN posture is stricter.
 
 | Method | Type | Description |
 |---|---|---|
@@ -591,7 +591,7 @@ Handlers: `packages/gateway/src/ipc/{tour-rpc,locality-rpc}.ts`. CLI: `nimbus wo
 ### Namespaces added since Spine S2 — LAN-forbidden (oncall's three reads and fleet's `briefs`/`show` are on the Tauri allowlist)
 
 Every namespace below is in `FORBIDDEN_OVER_LAN` (`ipc/lan-rpc.ts`) as a whole, and none is on
-`ALLOWED_METHODS` except where its row says so. Design detail lives in `docs/architecture.md` § Spine S2 Subsystems; each handler
+`ALLOWED_METHODS` except where its row says so. Design detail lives in `docs/architecture/local-compute.md`; each handler
 file is the authority for its method set.
 
 | Namespace | Methods | Handler | Notes |

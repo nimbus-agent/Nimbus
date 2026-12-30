@@ -199,7 +199,7 @@ Full command catalogue: `nimbus-commands` skill. File locations: `nimbus-file-ma
 
 ## See Also
 
-- [`docs/architecture.md`](./docs/architecture.md) — subsystem design, IPC catalogue, schema reference, and the design record ([§ Spine S2 Subsystems](./docs/architecture.md#spine-s2-subsystems)). Read before modifying a subsystem.
+- [`docs/architecture.md`](./docs/architecture.md) — the index of the subsystem design, IPC catalogue and design record, one page per subsystem in `docs/architecture/` ([§ Spine S2 Subsystems](./docs/architecture/local-compute.md#spine-s2-subsystems)). Read the subsystem's page before modifying it.
 - [`docs/roadmap.md`](./docs/roadmap.md) — the build order and status of the phases; one page per phase in `docs/roadmap/` with its acceptance criteria, owner rulings and stated bounds.
 - [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) — the dated log of every shipped slice.
 - [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) — I1–I74 rationale + anti-patterns.

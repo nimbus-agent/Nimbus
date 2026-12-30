@@ -1,4 +1,4 @@
-/** Caps and bounds for research briefs. See `docs/architecture.md` § Phase 6+ Subsystems. */
+/** Caps and bounds for research briefs. See `docs/architecture/team.md`. */
 
 /**
  * Live runs held in memory at once, counting only `collecting`/`running`.

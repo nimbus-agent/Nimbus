@@ -16,7 +16,7 @@ is JSON; the schema fits the restricted input-schema subset; the body parses as 
 the body contains no construct the sandbox would refuse — with exactly ONE bounded redraft on
 failure, and only then prompts the owner to approve the verbatim body, the drafted parameters, and
 the grounding provenance. `ERR_TOOLGEN_DRAFT_NOT_IMPLEMENTED` is gone. Design:
-[`architecture.md` § Runtime tool generation](../architecture.md#runtime-tool-generation-toolgen-nimbus-tool).
+[`architecture.md` § Runtime tool generation](../architecture/local-compute.md#runtime-tool-generation-toolgen-nimbus-tool).
 
 **Persistence shipped as PR 3 of 3 (invariant I40, schema V61).** `nimbus tool save <tool-id>`
 promotes a live, session-only generated tool to a DURABLE one: the artifact is signed with a
@@ -27,7 +27,7 @@ a separate broker: approving a save consents to "run this in every future sessio
 which the create-time approval never covered. `nimbus tool revoke` is its withdrawal path and drops
 the row, the `saved/` directory, the registry entry, the ephemeral script and the Vault credential
 together. Design:
-[`architecture.md` § Runtime tool generation](../architecture.md#runtime-tool-generation-toolgen-nimbus-tool).
+[`architecture.md` § Runtime tool generation](../architecture/local-compute.md#runtime-tool-generation-toolgen-nimbus-tool).
 
 **Invocation shipped in a follow-up.** `nimbus tool run <tool-id> [--input <json>] [--json]` calls
 a SAVED tool through the new `toolgen.invoke` IPC method — CLI-only and LAN-forbidden like every
