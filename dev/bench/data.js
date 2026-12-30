@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798657915889,
+  "lastUpdate": 1798662196986,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2e22bfa1f5db46f4d0137590ac2bcd08e5f4591d",
-          "message": "fix(install): stop a running gateway and replace files all-or-nothing on Windows upgrade (#2225)\n\nPass-2 manual-test findings P2-23 (High) and P2-02.\n\n## P2-23: upgrading while the gateway runs left a mixed-version install\nReproduced live: running `install.ps1 -FromRelease 11.23.0 -Yes` with\nthe gateway up copied the new `nimbus.exe`. It then failed on the locked\n`nimbus-gateway.exe` with a raw `Copy-Item` error, and never copied the\nhelper or `vec0.dll`. In a real upgrade that leaves a new CLI next to an\nold gateway, with no message.\n\n- **Stop first.** `Stop-NimbusForInstall` runs before any file is\ntouched. It finds processes whose executable is in the install dir and\nruns `nimbus stop` through the installed CLI. It waits up to 20 s, then\nwarns and stops what is left forcibly. If anything still runs, it aborts\nwith `Run 'nimbus stop' … Nothing was changed.`\n- **All-or-nothing copy.** `Install-NimbusFilesAtomic` stages every file\nas `<name>.new`, then swaps each through a `<name>.old` rename. If any\nstep fails, it restores the previous files and throws. `.old` files are\nremoved only after every swap succeeds.\n- **No auto-restart.** If the gateway was running, the installer says so\nand tells you to run `nimbus start`. It never launches long-lived\nprocesses, matching `install.sh`.\n- **`install.sh` unchanged.** It already refuses while a gateway runs\nfrom the target dir.\n\n## P2-02\nThe \"About to install\" summary lists `vec0.dll` when it ships.\n\n## Test plan\n- New `scripts/install/windows/running-upgrade.test.ts` (7 tests):\n- Static ordering: the stop runs before the swap, and no binary\n`Copy-Item` runs before the stop.\n- The abort and restart messages are present, and `vec0.dll` is listed.\n- Atomic copy in a temp dir, including a missing source and a locked\ntarget that rolls back.\n- The stop step against a fake `nimbus-gateway.exe`. Cleanup is by pid,\nnever by image name.\n- `install.ps1` parses with 0 errors under `pwsh` and Windows\nPowerShell, and is still ASCII-only.\n- `bun test scripts/install`: 52 pass, 23 skip. 1 fail: the PS 5.1\ngpg-stderr test in `install-remote-windows.test.ts`, which fails the\nsame way on `main` on this machine.\n- `bun run preflight:fast`: passed.\n\nDocs: the install page's \"Re-running the installer\" paragraph. Part of\nthe pass-2 fix batch; the CHANGELOG entry lands in the batch's docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* The Windows installer now stops Nimbus processes running from the\ninstallation directory before replacing files. If they cannot be\nstopped, installation aborts without changing files.\n* If file replacement fails, the installer restores the previous files.\nStaging failures also leave the installation unchanged.\n* **Documentation**\n* Clarified that the Windows installer does not restart the gateway; run\n`nimbus start` afterward if needed. The `install.sh` installer also\nleaves files unchanged when a gateway is running from its installation\ndirectory.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T16:58:27Z",
-          "tree_id": "4b9893358cfd0ed10e1a2741d067c51244cbb0bb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2e22bfa1f5db46f4d0137590ac2bcd08e5f4591d"
-        },
-        "date": 1795972184972,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 266.5115789999978,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 267.6996870500021,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 213.5280732999985,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1c45780e1d8b5b00f00f2711b59b6b9c41eafd0d",
+          "message": "feat(security): Amazon GuardDuty's threats in both security reports (#2916)\n\nWith `[aws_security] guardduty = true`, Nimbus reads the threats Amazon GuardDuty found. `nimbus posture` ranks the open ones, and `nimbus incident security guardduty:<finding id>` starts from one. Off by default. Second of five parts of \"Security findings\" in the roadmap.\n\n**What changed**\n\n- A new service `guardduty` rides on the AWS sign-in. Every five minutes it asks each Region of the settings (at most ten) what changed, and once a day for everything open. It uses three read commands of the installed `aws` program and changes nothing in AWS.\n- The two reports name each Region that was not read whole, with the reason (not allowed, failed, GuardDuty is not switched on there, not read yet, last read more than two days ago, more open threats than one read takes, findings Nimbus could not read). A sentence above the summary, which a model may not drop, says so.\n- A threat is closed only by an answer about that very threat, or because nobody watches its Region any more.\n- Stored of a threat: title, type, severity, times, account, Region, resource with its `service` tag, up to 20 public addresses, the user or role name, the session name (often a colleague's e-mail address, needed to match Okta sign-ins) and the last four characters of the access key. Sample findings are left out.\n- Shared code: `stoppableSync` for syncs that shutdown can end, and one way to call `aws` with a fixed credential, now also used by the access review.\n\n**Stated bounds**\n\n- The 1,000 most severe open threats of a Region.\n- An archived threat is noticed at the next run with up to 100 open threats in a Region, later with more.\n- A threat taken out of the archive again without any new activity is open here again within a day.\n- In `nimbus posture` an account that Wiz does not name is known by its number only. A target that goes by a name or a Wiz project says how many threats may belong to it.\n- Where AWS is connected and GuardDuty is not switched on, `nimbus posture` says so under its gaps.\n- A threat opens no incident record; that is the next part.\n\n**Who must act:** nobody. Who wants it sets `[aws_security]`, allows the credentials `guardduty:ListDetectors`, `guardduty:ListFindings` and `guardduty:GetFindings`, and restarts the gateway. A team policy with a connector allowlist must also name `guardduty`.\n\n**Tested:** the sync against real SQLite and a stand-in for GuardDuty; the installed `aws` program (2.34.0) against a local server with made-up keys: a first read of 1,000 threats took 15 seconds, a quiet run 2 seconds, and a refused Region, a damaged answer, a deleted finding and a lost connection were each reported as what they are. Not run against a real AWS account.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T22:06:44+02:00",
+          "tree_id": "8625c56d9a12a0cb277c60b8e866c8769faa42a8",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1c45780e1d8b5b00f00f2711b59b6b9c41eafd0d"
+        },
+        "date": 1798662188879,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 294.8829066499995,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 291.4394571499979,
             "unit": "ms"
           }
         ]
