@@ -67,3 +67,12 @@ test("a failed row waits an hour, on its own instance only", () => {
   expect(retry.waiting("https://ghe.example.com", 1000)).toEqual([]);
   expect(retry.waiting("https://github.com", 1000 + RECORD_RETRY_MS)).toEqual([]);
 });
+
+test("a body over the size limit gives no record, and a 403 with one is a plain refusal", async () => {
+  const huge = `{"a":"${"x".repeat(17 * 1024 * 1024)}"}`;
+  expect(await read(answering(() => new Response(huge)))).toEqual({ rec: undefined, status: 200 });
+  expect(await read(answering(() => new Response(huge, { status: 403 })))).toEqual({
+    rec: undefined,
+    status: 403,
+  });
+});
