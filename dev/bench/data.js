@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798666273617,
+  "lastUpdate": 1798667044377,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6136506743aeeeec718158873546875bdb190c58",
-          "message": "fix: person-only approvals refuse with no terminal, an unanswered prompt is audited as no answer, readable consent details (#2230)\n\nPass-2 manual-test findings P2-05 and P2-16 (both High), plus P2-17,\nP2-19, P2-10 and P2-18. Owner ruling OR-P2-NOTTY (2026-11-29): every\nperson-only approval checks for an interactive terminal before it sends\nanything. A prompt that is shown and never answered times out after one\nfixed bound and is audited as \"no answer\", never as \"denied by owner\".\n\n## What was wrong (reproduced live on 11.23.0)\n- **P2-05:** `$null | nimbus egress prune …` drew `> Yes / No` with no\nterminal behind it. It waited 653 s until the gateway was killed, with\nno timeout and no audit row.\n- **P2-16:** `nimbus exec` and `nimbus computer terminal` with no\nterminal timed out after ~35 s. They printed \"denied by owner\", and the\naudit row could not be told apart from a real No.\n- **P2-17:** approval commands handled \"no terminal\" four different\nways.\n- **P2-19:** the consent `Details:` line was a ~900-char JSON blob, and\n`egress.prune` showed an epoch instead of a date.\n- **P2-10 / P2-18:** refusals exited 126/127, the shell's \"not\nexecutable\" / \"not found\" codes, and 110.\n\n## Fix\n- **One terminal check, before anything is sent**\n(`cli/src/lib/owner-terminal.ts`). With no stdin+stdout TTY, these\ncommands print `<command> needs an interactive terminal for owner\napproval`, exit 2 and send nothing:\n- person-only: `exec`, `computer`, `tool create|save`, `approvals\napprove`, `registry add`;\n- and when no scripted consent (`--yes`, `--script-consent-source`,\n`NIMBUS_SCRIPT_CONSENT_SOURCE`) is in effect: `egress prune`, `extension\ninstall|update|downgrade|approve`. Scripted consent keeps working with\nno terminal.\n- **Backstop:** the CLI's consent prompt handler declines at once a\nrequest that still arrives with no terminal, as the CLI's own `auto`\nanswer. It never draws a menu nobody can answer and is never recorded as\na person's answer.\n- **One bound for every owner prompt**\n(`gateway/src/util/owner-prompt-timeout.ts`, 120 s). It covers the\ngeneric `consent.request` channel (which had no timeout at all), the\nexec and computer-use brokers, and toolgen. Federation consent keeps its\nown configurable `[federation_automation] consent_timeout_seconds`.\n- **Honest audit (I4):** a timed-out generic prompt rejects with the\nno-answer reason. The executor audits `rejected` with `hitlRejectReason:\n\"no answer (the prompt timed out)\"` and no `answerSource`. The exec and\ncomputer-use gates audit `outcome: \"no_answer\"` beside\n`denied_by_owner`, and the CLI prints `no answer (the prompt timed\nout)`. Nothing runs on either, and no path turns silence into\n`approved`.\n- **Readable consent details (P2-19):** one labelled line per fact,\nnested, with epoch-ms timestamp fields shown as ISO dates\n(`consent-details.ts`). No value is dropped. Control, bidi and newline\ncharacters are JSON-quoted as before, and list strings are always\nquoted, so `[\"a, b\"]` cannot read like `[\"a\",\"b\"]`. User-MCP calls (I42)\nand `connector.addMcp` (the exact command and args to be spawned) keep\nthe verbatim JSON line.\n- **Exit codes (P2-10/P2-18):** these commands now use 2 for a usage\nerror, a refusal or no terminal (nothing sent), and 1 for the owner's No\nor no answer. `nimbus exec` keeps 124/125 for its run limits. Owner\ndecision: shipped as a fix, not a breaking change, because `nimbus exec`\nis off by default and the old codes collided with the shell's own\nmeanings. `docs/cli-reference.md` states the new codes and the old ones.\n\n| Command | Was | Now |\n|---|---|---|\n| `exec`, denied | 126 | 1 |\n| `exec`, refused / usage | 127 | 2 |\n| `tool create`, no terminal | 127 | 2 |\n| `computer terminal`, denied | 110 | 1 |\n\n## Also in this PR (from review and CI)\n- **Tool generation and computer use:**\n- `tool create` and `tool save` record an unanswered prompt as\n`no_answer` too, and the CLI says so (exit 1). Create still revokes its\ncredentials.\n- The computer-use broker resolves a dropped connection as `no_answer`,\nnot a denial.\n- **Unambiguous details:**\n- a string that could read as another type (`\"false\"`, `\"null\"`, `\"12\"`,\n`\"[1]\"`, a date) is quoted;\n  - lists keep their brackets.\n- **Abandoned requests:** a consent request whose caller stopped waiting\nstill times out, but its rejection is marked handled, so it is never an\nunhandled rejection.\n- **Guards and tests:**\n  - the I4 guard asserts the audit CALLS;\n- the scripted-consent extension test asserts the gateway call it makes;\n- two unused computer-use stub options are gone, which keeps the moved\nhelper over the coverage floor;\n  - the `exec` consent step is its own phase function (Sonar S3776);\n  - test bidi characters are written as `‮` escapes.\n\n## Test plan\n- New tests:\n  - `owner-terminal` refusal and no-send for each command;\n- `consent-timeout.test.ts` (the generic channel times out, rejects as\nno-answer, and clears its timer on answer or disconnect);\n- an `i04-hitl-status` case: no answer is never `approved` and never\ncarries `answerSource: human`;\n- `consent-details.test.ts`, including the list-comma ambiguity and the\n`connector.addMcp` verbatim line;\n- the prompt-handler backstop\n(`interactive-ipc-handlers-no-tty.test.ts`);\n  - the exec and computer-use `no_answer` outcomes.\n- `bun run preflight:fast`: passed.\n- `bun test packages/gateway packages/cli --parallel` on Windows: the\nremaining failures are 5 s load timeouts or pass alone. A few fail the\nsame way on `main` on this machine (the I15 marker-folder test and\n`user-mcp-write-deps` see a `.git` above the temp dir).\n\nSecurity invariants: I4 gains its \"unanswered prompt\" paragraph in\n`docs/SECURITY-INVARIANTS.md`. No new invariant, migration, IPC method,\nTauri allowlist entry or HITL type. Part of the pass-2 fix batch; the\nCHANGELOG entry lands in the batch's docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a `nimbus tool list` view showing saved and temporary tools,\napproved and credential hosts, and tool status without exposing\ncredential values.\n* Consent prompts now display structured details in a clearer, labeled\nformat, including readable dates for timestamp fields.\n* **Bug Fixes**\n* Owner approval prompts now share a two-minute timeout. Unanswered\nprompts are distinguished from explicit denials, with updated audit\noutcomes and CLI exit codes.\n* Commands requiring owner approval now refuse to proceed without an\ninteractive terminal, unless scripted consent is provided.\n* **Documentation**\n* Updated CLI reference and security guidance to describe terminal\nrequirements, timeout behavior, and approval exit codes.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T20:51:18Z",
-          "tree_id": "8faeca2cf674cb7b9698b0ad449effadcdb0c00f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6136506743aeeeec718158873546875bdb190c58"
-        },
-        "date": 1795985852566,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.38068059999787,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.46865044999757,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 223.74619805000182,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4059df7ccde64be08e959536de4e198789c7d66d",
+          "message": "fix(ask): the ticket list no longer answers a question it did not understand (#2920)\n\nFour findings of the later review of #2897 and #2911, each reproduced first.\n\n**What changed**\n\n- \"Which Jira tickets about payments are assigned to Dana?\" listed all of Dana's open tickets, and \"assigned to Dana about payments\" looked for a person of that name. A topic, a priority or another word the list cannot filter by now goes to the word search.\n- \"Assigned to me and in progress\" was refused as a question about two people. It is about one, and the state counts.\n- \"Use only Jira: which Linear tickets ...\" listed Linear tickets under a line that said only Jira was used. The limit now holds. A source that the question leaves out (\"not in Linear\") is not listed either.\n- `[posture.target.'a#b']` in `nimbus.toml` was cut at the `#`, and a double quote inside the single quotes swallowed the comment after it.\n\n**Checked:** each new test fails with its rule taken out. Engine 2504 tests; config, IPC and security invariants 9095 with one failure, a settings test that ran past its time limit under load and passes alone; scripts 4539; `preflight:fast`.\n\n**Bound:** the list still cannot filter by topic, priority or sprint.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T23:03:57+02:00",
+          "tree_id": "782235001025f7a72733f4338836da585fcf4304",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/4059df7ccde64be08e959536de4e198789c7d66d"
+        },
+        "date": 1798667038569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 209.34273635000318,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.83909874999662,
             "unit": "ms"
           }
         ]
