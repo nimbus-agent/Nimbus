@@ -11,7 +11,7 @@
 export type TicketStatusCategory = "todo" | "in_progress" | "done" | "canceled" | "unknown";
 
 /** Bump when a mapper starts writing a key consumers may rely on. Drives `rebody` eligibility. */
-export const TICKET_META_VERSION = 1;
+export const TICKET_META_VERSION = 2;
 
 const JIRA_STATUS_CATEGORY: Readonly<Record<string, TicketStatusCategory>> = {
   new: "todo",

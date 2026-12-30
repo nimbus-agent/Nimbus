@@ -130,7 +130,7 @@ describeWithFetchRestore("linear my-open-work snapshot", () => {
     expect(JSON.parse(row.metadata)).toMatchObject({
       due_at_ms: Date.parse("2026-11-20"),
       status_category: "in_progress",
-      meta_v: 1,
+      meta_v: 2,
     });
   });
 

@@ -4,6 +4,7 @@ import type { SyncContext } from "../../sync/types.ts";
 import { type WorkItemMeta, workItemMetadata } from "../../trackers/work-item.ts";
 import { asRecord, stringField } from "../atlassian-api-sync-helpers.ts";
 import { msFromIso, normalizeJiraStatusCategory } from "../ticket-depth.ts";
+import { resolveTicketPerson, type TicketUserShape, ticketAssigneeIds } from "../ticket-people.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "jira";
@@ -34,26 +35,21 @@ function descriptionText(fields: Record<string, unknown>): string {
   }
 }
 
-function resolveJiraIssueAuthorId(
+const JIRA_USER: TicketUserShape = {
+  account: "jiraAccountId",
+  id: "accountId",
+  email: "emailAddress",
+  name: "displayName",
+};
+
+/** The creator's person row; without an account id there is none, whatever else Jira sent. */
+function jiraAuthorId(
   ctx: SyncContext,
-  accountId: string | undefined,
-  creatorEmail: string | undefined,
-  creatorName: string | undefined,
+  fields: Record<string, unknown> | undefined,
 ): string | null {
-  if (accountId === undefined || accountId === "") {
-    return null;
-  }
-  if (creatorEmail !== undefined && creatorEmail !== "") {
-    return ctx.resolvePerson({
-      jiraAccountId: accountId,
-      canonicalEmail: creatorEmail,
-      displayName: creatorName ?? creatorEmail,
-    });
-  }
-  return ctx.resolvePerson({
-    jiraAccountId: accountId,
-    displayName: creatorName ?? accountId,
-  });
+  const creator = asRecord(fields?.["creator"]);
+  if ((stringField(creator ?? {}, "accountId") ?? "") === "") return null;
+  return resolveTicketPerson(ctx, creator, JIRA_USER);
 }
 
 function jiraIssueDerivedFromFields(
@@ -65,9 +61,6 @@ function jiraIssueDerivedFromFields(
   summary: string;
   modified: number;
   bodyPrev: string;
-  accountId: string | undefined;
-  creatorEmail: string | undefined;
-  creatorName: string | undefined;
 } {
   let summary = key;
   if (fields !== undefined) {
@@ -81,14 +74,10 @@ function jiraIssueDerivedFromFields(
       maxUpdatedIso.value === "" ? updatedRaw : maxIso(maxUpdatedIso.value, updatedRaw);
   }
   const bodyPrev = fields === undefined ? "" : descriptionText(fields);
-  const creator = fields === undefined ? undefined : asRecord(fields["creator"]);
   return {
     summary,
     modified,
     bodyPrev,
-    accountId: creator === undefined ? undefined : stringField(creator, "accountId"),
-    creatorEmail: creator === undefined ? undefined : stringField(creator, "emailAddress"),
-    creatorName: creator === undefined ? undefined : stringField(creator, "displayName"),
   };
 }
 
@@ -106,7 +95,10 @@ function nestedStringField(
 }
 
 /** What Jira's `fields` say, for the shared ticket keys (`trackers/work-item.ts`). */
-function jiraDepthMetadata(fields: Record<string, unknown> | undefined): WorkItemMeta {
+function jiraDepthMetadata(
+  ctx: SyncContext,
+  fields: Record<string, unknown> | undefined,
+): WorkItemMeta {
   if (fields === undefined) {
     return workItemMetadata({ statusCategory: normalizeJiraStatusCategory(undefined) });
   }
@@ -126,6 +118,7 @@ function jiraDepthMetadata(fields: Record<string, unknown> | undefined): WorkIte
     // this connector deliberately does not chase — `parent_key` is simply absent
     // there, and epics stay identifiable via `issue_type`.
     parentKey: nestedStringField(fields, "parent", "key"),
+    assigneeIds: ticketAssigneeIds(ctx, fields["assignee"], JIRA_USER),
   });
 }
 
@@ -156,7 +149,7 @@ export function jiraIndexIssueKey(p: {
   const fields = asRecord(row["fields"]);
   const d = jiraIssueDerivedFromFields(fields, key, syncTime, maxUpdatedIso);
   const browseUrl = `${baseUrl}/browse/${key}`;
-  const authorId = resolveJiraIssueAuthorId(ctx, d.accountId, d.creatorEmail, d.creatorName);
+  const authorId = jiraAuthorId(ctx, fields);
   ctx.upsertItem({
     service: SERVICE_ID,
     type: "issue",
@@ -167,7 +160,7 @@ export function jiraIndexIssueKey(p: {
     canonicalUrl: browseUrl,
     modifiedAt: Number.isFinite(d.modified) ? d.modified : syncTime,
     authorId,
-    metadata: { jiraId: id ?? key, key, ...jiraDepthMetadata(fields) },
+    metadata: { jiraId: id ?? key, key, ...jiraDepthMetadata(ctx, fields) },
     pinned: false,
     syncedAt: syncTime,
   });

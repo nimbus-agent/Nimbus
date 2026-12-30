@@ -87,6 +87,24 @@ describe("the accounts of someone who stays when a service goes", () => {
     eraseServiceRows(d, "confluence");
     expect(getPersonById(d, ada)).toMatchObject({ jiraAccountId: null, displayName: "Ada" });
   });
+
+  test("an assignee of a Jira ticket who wrote nothing stays when Confluence goes, and goes with Jira", () => {
+    const d = db();
+    const dana = resolvePersonForSync(d, { jiraAccountId: "dana", displayName: "Dana" }) ?? "";
+    const other = resolvePersonForSync(d, { jiraAccountId: "sam", displayName: "Sam" }) ?? "";
+    const row = { service: "jira", type: "issue", title: "T", modifiedAt: 1, syncedAt: 1 };
+    const put = (externalId: string, metadata: Record<string, unknown>) =>
+      upsertIndexedItemForSync({ db: d, depth: "full" }, { ...row, externalId, metadata });
+    put("S-1", { assignee_ids: ["dana"] });
+    put("S-2", { assignee_ids: [] });
+    put("S-3", {});
+    expect(countPeopleOfServiceOnly(d, "confluence")).toBe(1);
+    eraseServiceRows(d, "confluence");
+    expect(getPersonById(d, dana)).toMatchObject({ jiraAccountId: "dana", displayName: "Dana" });
+    expect(getPersonById(d, other)).toBeNull();
+    eraseServiceRows(d, "jira");
+    expect(getPersonById(d, dana)).toBeNull();
+  });
 });
 
 describe("the people who go with a service", () => {

@@ -1,4 +1,5 @@
 import type { Socket, TCPSocketListener } from "bun";
+import { withoutAssigneeIds } from "../guard/assignee-ids.ts";
 import { redactHoneytokensIn } from "../honeytoken/match.ts";
 import { caughtHoneytoken } from "../honeytoken/report.ts";
 import { isLoopbackHost } from "../llm/base-url-locality.ts";
@@ -447,7 +448,8 @@ export class LanServer {
   }
 
   private writeV2Reply(socket: Socket<SessionState>, session: Session, reply: object): void {
-    const response = redactHoneytokensIn(reply); // I69: the id and an error can quote the request
+    // I69: the id and an error can quote the request. Who a ticket is assigned to stays on this computer.
+    const response = withoutAssigneeIds(redactHoneytokensIn(reply));
     let bytes = new TextEncoder().encode(JSON.stringify(response));
     if (bytes.length > MAX_LOGICAL_MESSAGE) {
       const { id } = response as { id?: string | number };

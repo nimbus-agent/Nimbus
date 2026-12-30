@@ -52,8 +52,8 @@ test("msFromIso returns epoch ms, or undefined for anything unusable", () => {
   expect(msFromIso("not-a-date")).toBeUndefined();
 });
 
-test("the metadata version is 1", () => {
-  expect(TICKET_META_VERSION).toBe(1);
+test("the metadata version is 2 (the assignees)", () => {
+  expect(TICKET_META_VERSION).toBe(2);
 });
 
 test("linear project status types normalize; planned and paused are open", () => {

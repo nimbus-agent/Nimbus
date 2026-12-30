@@ -194,7 +194,9 @@ describe("monday sync: what is indexed", () => {
     ]);
     const h = mondayHarness(fake);
     const result = await h.run(null);
-    expect(h.meta("10")).toMatchObject({ status_category: "unknown", assignee_ids: [] });
+    expect(h.meta("10")).toMatchObject({ status_category: "unknown" });
+    // Nothing says who has the item, which is not the same as nobody.
+    expect(h.meta("10")).not.toHaveProperty("assignee_ids");
     expect(h.meta("10")?.["due_at_ms"]).toBeUndefined();
     const detail = mondayStatusDetail(result.cursor, h.context().callBudget().read("2026-12-01"));
     expect(detail["boardsWithoutColumns"]).toEqual([
