@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798617507402,
+  "lastUpdate": 1798619255930,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "12bf66fad30e2518ec328d841ec99a5aefe1da2c",
-          "message": "feat: Bitbucket Pipelines minutes as cost lines, and the connector on API tokens (Phase 7, slice 9) (#2205)\n\n## What changed\n\nPhase 7 (the Cost Pack), slice 9: Bitbucket Pipelines minutes become\ncost lines, and the Bitbucket connector moves to Atlassian API tokens.\n\n- **API tokens (owner ruling D5).** The secrets manifest gains\n`bitbucket.email` and `bitbucket.api_token`. Every site that needs the\ncredential reads it through the new `connectors/bitbucket-credential.ts`\n(token pair first, `username` + `app_password` as a fallback): the\nspawn, the credential probe, the vault-configured checks, the sync, the\nhost boundary, the auth RPC. `nimbus connector auth bitbucket --username\n<atlassian_email> --token <api_token>` stores the new pair, and\n`connector status bitbucket` shows `credential: api_token |\napp_password` with a deprecation note for the old pair. The gate in Task\n9.1 step 1 passed: `@nimbus-dev/connectors` 0.23.0 builds Basic auth\nfrom `BITBUCKET_USERNAME` / `BITBUCKET_APP_PASSWORD`, so the new pair\nmaps onto those variables and no connectors-repo change is needed.\n- **Keyed rates.** `CostRates` generalises GitLab's runner-only rates to\nkeyed rates (`runner:`, `size:`, `agent:`, `label:`) with `rateForKey` /\n`rateKeyFor`. GitLab behaves the same; its rate-fingerprint input\nchanges, so its first run after the upgrade re-prices its stored lines\nonce, locally.\n- **`[cost.bitbucket]`** (`workspaces`, `rate_per_minute`, `currency`,\n`size_rates`), validated like `[cost.gitlab]`.\n- **`bitbucket_billing`** companion service (24 h, prefix\n`nimbus-bbb1:`, shared grant `bitbucket`). Per workspace it lists\nrepositories, then each repository's pipelines newest first, and sums\n`build_seconds_used` per UTC day of `completed_on` and repository. One\n`replaceCostLinesForMonth` per (workspace, month).\n- Wiring: catalog, meta, oauth-unsupported, manifest, configured check,\nboot companion, removal, `finops-syncables`, `COST_SYNC_SERVICES`, the\nD24 paragraph of `SECURITY-INVARIANTS.md`. The finops option getters\nmove to `platform/assemble/finops-options.ts` (keeps `scheduler-mesh.ts`\nunder the file-size limit).\n\n## Owner rulings applied\n\nD1 (CI money comes from a configured rate; with none, lines are unpriced\nand every view names them), D5 (Bitbucket on API tokens in the same\nslice), C6 (size multiplier and self-hosted runners are unverified and\nstated), and the Antigravity review fixes for slices 9 to 15 (repository\ncap is a `month_gap` for every month with no write; finding 1 not\napplied because the files exist on main).\n\n## Stated bounds\n\n- Documentation-verified only (Atlassian's OpenAPI description); no live\nresponse was checked.\n- There is no workspace-total endpoint, so each repository is listed.\nCaps: 20 pages of repositories (2,000) and 50 pages of pipelines per\nrepository and run (5,000); past either, the workspace's months are kept\nas stored with a gap.\n- The documented pipeline object has no step size and no runner field:\nevery line is priced at `rate_per_minute`, `size_rates` applies only if\na listing carries a `size`, the `self_hosted` counter stays 0, and\nwhether `build_seconds_used` includes the size multiplier is unverified.\nA pipeline created more than 7 days before the month and completed\ninside it is not counted.\n- `chatops-tool-runner.ts` and `chatops-bot-spawn.ts` (listed in the\nplan) read Teams `bot_app_password`, not Bitbucket, so they are\nunchanged.\n\n## Rules held (slices 5 to 8)\n\nA malformed, capped, partial or empty read never clears a stored month;\na repository missing from the listing (or whose pipelines are not found)\nkeeps its stored lines; rows are deduplicated by uuid across pages; a\n`next` link must advance and stay on the configured origin; keys are\nstable ids (repository uuid), names are `subAccountName` / `repo`; https\nonly (http to loopback); an unreadable cost config returns null and the\nsync keeps its cursor whole; the credential never follows a redirect.\n\n## Verification\n\n- `bun run preflight:fast` passes. `bunx tsc --noEmit -p\npackages/gateway` and `bun run typecheck:tests` pass.\n- New tests: credential resolution, keyed rates, `[cost.bitbucket]`, the\npipeline mapper, the sync (20 tests, including cap, retry, redirect,\nforeign `next`, http base, old credential pair, re-price, removal), and\nan acceptance test (unpriced minutes, then a rate prices them, a re-sync\nchanges nothing, a hidden workspace shows its gap).\n- Not verified here: the Linux and macOS legs, coverage floor\n(CI-authoritative), a live Bitbucket call. Known machine-local failures\nthat also fail on clean main were ignored (I15 \"grants a clean one\",\n`mesh-user-mcp-write-grant`).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T11:27:28Z",
-          "tree_id": "b17f6612a3ecc11d54af3bb0b03bb1d9195d1ceb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/12bf66fad30e2518ec328d841ec99a5aefe1da2c"
-        },
-        "date": 1795865698241,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 180.34274030000105,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.1726715000015,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 241.23404270000063,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8db5565a9f38eba02ea79ad8a30c3c5f9f4eb91e",
+          "message": "docs: the security invariants are an index with one page per invariant (#2895)\n\n`docs/SECURITY-INVARIANTS.md` is now an index: one table of the invariants, one of the static rules, and a page for each in `docs/security-invariants/`. The text moved word for word: 2,069 lines unchanged, 67 replaced or dropped by the written plan (headings, separators, links), none lost.\n\nThe checks follow the text: the status check reads the pages together with the index, the page of I13 must name every write route, each page must be named like its test file and carry the right number, and the comment inventory (`scripts/cleanup/protected-comments.ts`) reads the pages too. The skills and the settings of the review bot say where a new invariant goes.\n\n**Stated bounds:** an old link from outside into one invariant opens the index at its top. Two pages stay over 100 KB, I53 and I29.\n\n## Tests\n\nSeven new tests failed before the change. The documents were broken on purpose in eight places (stale range, a route gone from I13, a wrong allowlist size, a wrong LAN set, a missing row, a wrong title number, a missing page) and each was noticed.\n\n`preflight:fast`, the type check of the tests, and every test that reads documents or source files pass locally. Not covered: how the pages look on a phone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T10:19:40+02:00",
+          "tree_id": "76aa9a08ecfdfd2cd3978a77775b2ff67d84f846",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8db5565a9f38eba02ea79ad8a30c3c5f9f4eb91e"
+        },
+        "date": 1798619250543,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 203.6957365500004,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 203.02490110000545,
             "unit": "ms"
           }
         ]
