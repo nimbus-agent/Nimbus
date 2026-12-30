@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798619255930,
+  "lastUpdate": 1798620355246,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "242abdafd562837ad05f5e24a720d5e83dca1143",
-          "message": "feat: GCP cost from the BigQuery billing export (Phase 7, slice 13) (#2209)\n\nPhase 7, the Cost Pack, slice 13: GCP cost lines from the Cloud Billing\nexport to BigQuery (the generally available standard or detailed\nexport).\n\n## What changes\n\n- **`gcloudPrintAccessToken`** moves from `connectors/bigquery-sync.ts`\ninto `connectors/_lib/gcp-auth.ts` (same signature; the bigquery suite\nand the gcloud-spawn totality guard follow it).\n- **`[cost.gcp]`**: `export_table` (one name or a list of two; each\n`^[A-Za-z0-9_-]+\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$`, because it is\ninterpolated into the SQL; the detailed\n`gcp_billing_export_resource_v1_` table is preferred) and\n`max_bytes_billed` (default 53687091200, 1 GiB to 10 TiB). Nothing is\nqueried until `export_table` is set.\n- **`gcp_billing`**: a companion sync of `gcp` on the shared `gcp.*`\ncredentials, daily, via BigQuery REST and the `gcloud` token, through\n`fetchSameOriginOnly` to `bigquery.googleapis.com`.\n- One `jobs.query` per month read, `maximumBytesBilled` set, named\nparameters, `UNNEST(IFNULL(labels, []))` and `UNNEST(IFNULL(credits,\n[]))`, credits netted with a scalar subquery (no cartesian join), labels\nas a sorted JSON string in the GROUP BY.\n  - Partition filter plus a 3-day buffer past the month end (see below).\n- An unfinished job is polled with the job's own project id and\nlocation; `pageToken` must advance; the row count must equal\n`totalRows`.\n- One whole-month `replaceCostLinesForMonth` per (`billing_account_id`,\nmonth). A billing account the result does not list keeps its lines.\n- An empty result never writes; it is a `month_gap` when the table name\ncarries a billing account that already holds lines for the month.\n- Wired like `aws_billing`: catalog, meta, oauth-unsupported, secrets\nmanifest (empty, shared grant), configured check (GCP credentials AND a\nproject), boot companion, removal, `finops-syncables`, rate-limiter\nquota, cursor prefix `nimbus-gcb1:`, `COST_SYNC_SERVICES` and the D24\nparagraph in the same commit. C4 (`CLOUD_SYNC_SOURCES`) already named\n`gcp_billing`.\n- Roadmap row added in Phase 7: GCP cost from Google's FOCUS export,\nonce it is generally available.\n\n## Owner rulings applied\n\nD6 (the GA export now, FOCUS later), C3 (queries filter on the partition\ncolumn), spec section 8 (3-day buffer, `maximumBytesBilled`, whole-month\nreplace per billing account, empty result is a `month_gap`,\nconfigured-but-idle), Antigravity fix 6 (table-name regex, poll with the\njob's project and location, `IFNULL` in both `UNNEST`s).\n\n## Deviations\n\n- **The partition column is read from the table, not assumed.** Google's\nstandard-usage page does not mention partitioning, and the\ndetailed-usage page only shows `_PARTITIONTIME` in a sample query, so\n`_PARTITIONTIME` is not confirmed for every table. The sync reads\n`tables.get` once per run: ingestion-time partitioning filters on\n`_PARTITIONTIME`, a DATE or TIMESTAMP partition column filters on that\ncolumn, anything else filters on `usage_start_time` alone.\n- **`cost_type` and `sku.id` are in the grouping** (the plan's SQL had\nneither): tax, adjustment and rounding rows stay separate from usage\n(`chargeCategory` follows `cost_type`) and the SKU key is Google's id,\nwith the description as a fallback.\n- The lane status docs (roadmap build position, CLAUDE.md, GEMINI.md)\nare NOT touched: 11b is open and 12a/12b are not merged.\n\n## Stated bounds\n\n- REST shapes and the partition rule follow Google's documentation only;\nno live table was read:\nhttps://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/query,\nhttps://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables/standard-usage,\nhttps://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables/detailed-usage.\n- BigQuery bills the scan. The partition filter is a LOWER bound only\n(one day before the month starts), so restatement rows exported later\nare read; an unpartitioned table is scanned in full once per month read,\nbounded by `max_bytes_billed`.\n- A month whose billed scan fails (row cap, unreadable row, a job\ncancelled after the poll cap, a `totalRows` mismatch) is rescanned at\nmost once every 7 days (past month) or once a day (current month),\nrecorded in the cursor's `failedScan`; its gap says the next attempt is\nbilled.\n- A 404 from polling or paging is a retry; only `jobs.query` and\n`tables.get` report a missing table. The query's aliases never reuse a\ntable column name.\n- No history before the export was enabled, except Google's one-time\nbackfill from the start of the previous month on a multi-region (EU or\nUS) dataset.\n- Caps: 6 polls, 40 pages of 10,000 rows (a longer result is a\n`month_gap`).\n- The empty-month gap needs a table name that carries its billing\naccount; a differently named copy shows no gap (it still never writes).\n- Google's FOCUS export is a later roadmap row.\n\n## Verification\n\n- `bun run preflight:fast` passes (after fixing a lane-census finding\nand a file-size growth in `gcp-auth.test.ts`); `bunx tsc --noEmit -p\npackages/gateway` and `bun run typecheck:tests` are clean.\n- New suites: config, mapper, query module, the sync (12 cases: netted\ncredits and labels, query shape, paging and polls in the job's\nproject/location, non-advancing token, `totalRows` mismatch, endless\njob, byte cap, empty month, unreadable rows, two billing accounts,\nre-sync, HTTP failures including a refused redirect, table choice,\nconfig states) and an acceptance test with the C4 set-aside and the\nauthoritative override. The finops, config, sync, catalog, assemble and\nconnector suites pass (2,751 tests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T12:02:28Z",
-          "tree_id": "5800304da0fa290715b168a90ef867bd561ffc30",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/242abdafd562837ad05f5e24a720d5e83dca1143"
-        },
-        "date": 1795867779097,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 184.19532874999823,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 182.22759190000343,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 203.02490110000545,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "37207dd8d19c871bce36818f2c00eee3951ea97d",
+          "message": "ci: publish releases with action-gh-release 3.1.1 (#2896)\n\nTwo small overdue changes.\n\n**Release action:** `softprops/action-gh-release` moves from 3.0.4 to 3.1.1 at both places in `release.yml`. It had been held back because only a real release shows whether a new version works; nimbus-vscode's release 0.39.11 used it. Checked for our case: the action itself writes the notes on the first run, the later upload of `latest.json` changes no notes, and all 58 file names of v12.28.0 are unique.\n\n**Code scanning:** `sectionSlug` removed HTML tags with one regular expression, which code scanning reports as incomplete (high, `doc-sections.ts:33`). The text is now cut at each `<`. All 2,003 headings in `docs/` keep their address.\n\n**Stated bounds:** a second run of the publish step now replaces the release notes, the desktop part included, until the desktop workflow runs again. Before, it added the generated part twice. The new version is first used in this repository by the next release.\n\nTests: all script tests (4,485) and `preflight:fast` pass locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T10:32:00+02:00",
+          "tree_id": "e2d23153819869c4d327fa6f3b5b1abbcda1eb2e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/37207dd8d19c871bce36818f2c00eee3951ea97d"
+        },
+        "date": 1798620350334,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 215.8998535499988,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 213.00724830000036,
             "unit": "ms"
           }
         ]
