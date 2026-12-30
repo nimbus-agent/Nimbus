@@ -142,7 +142,7 @@ const DATED_RECORDS = ["docs/CHANGELOG.md", "docs/changelog.d/"];
  *   reason until 2026-09-11, when the delivered plans and specs were pruned
  *   from HEAD; the prefix is gone rather than left behind naming nothing.)
  * - `docs/changelog.d/` — entries waiting to move into `docs/CHANGELOG.md`, so the same applies.
- * - `docs/roadmap.md` — forward-looking. Naming `docs/compliance/samples/` in an
+ * - `docs/roadmap.md` and its pages — forward-looking. Naming `docs/compliance/samples/` in an
  *   acceptance criterion for unbuilt work is the criterion doing its job.
  * - `docs/ci-secrets.md` — its workflow paths are inside the upstream
  *   `microsoft/winget-pkgs` repository, not this one.
@@ -156,6 +156,7 @@ const DATED_RECORDS = ["docs/CHANGELOG.md", "docs/changelog.d/"];
 export const DOCS_EXCLUDED_PREFIXES = [
   ...DATED_RECORDS,
   "docs/roadmap.md",
+  "docs/roadmap/",
   "docs/ci-secrets.md",
   "docs/structure-audit/baseline.md",
 ];
