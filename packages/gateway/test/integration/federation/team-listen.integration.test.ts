@@ -82,14 +82,16 @@ function startListening(root: string, socketPath: string) {
       child.stdin.write(key);
       child.stdin.flush();
     },
-    until: async (needle: string, from = 0): Promise<void> => {
+    /** Waits until the text is on the screen after that place, and answers the place behind it. */
+    until: async (needle: string, from = 0): Promise<number> => {
       const deadline = Date.now() + 20_000;
-      while (!text.out.slice(from).includes(needle)) {
+      while (!text.out.includes(needle, from)) {
         if (Date.now() > deadline) {
           throw new Error(`"${needle}" did not come. Shown: ${text.out}\nErrors: ${text.err}`);
         }
         await Bun.sleep(10);
       }
+      return text.out.indexOf(needle, from) + needle.length;
     },
   };
 }
@@ -162,8 +164,9 @@ test("all five questions are shown with their facts, and each key reaches the on
   const person = startListening(root, gateway.listenPath);
   let from = 0;
   for (const { lines, key } of QUESTIONS) {
+    // First its own lines: the question before is drawn once more when it is answered, "Allow it?" included.
+    for (const line of lines) from = await person.until(`${line}\n`, from);
     await person.until("Allow it?", from);
-    for (const line of lines) expect(person.text.out.slice(from)).toContain(`${line}\n`);
     from = person.text.out.length;
     await Bun.sleep(key === "\u001b" ? 0 : 600); // a quicker key would count for the question before
     person.press(key);
