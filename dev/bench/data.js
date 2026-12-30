@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798623659842,
+  "lastUpdate": 1798625015048,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "80facffaa4f95291e7e6b64be634ee9b9103f740",
-          "message": "feat: AWS Cost Explorer as an opt-in fallback for AWS cost (Phase 7, slice 11b) (#2208)\n\n## What changed\nWith `[cost.aws] cost_explorer = true` and NO `export`, the daily\n`aws_billing` sync reads AWS Cost Explorer (`aws ce get-cost-and-usage`,\nDAILY, `UnblendedCost` / `AmortizedCost` / `UsageQuantity`, grouped by\nSERVICE and LINKED_ACCOUNT) instead of showing slice 11a's interim gap.\n\n- `connectors/aws-cost-explorer.ts`: payer account (Organizations\nmanagement account when readable, else `sts get-caller-identity`), paged\nread, at most 10 pages per month and run (`month_gap` past that), billed\nrequest count logged per run.\n- `finops/aws-ce-lines.ts` (pure): `billedCost` = Unblended,\n`effectiveCost` = Amortized, linked account as sub-account, currency\nfrom `Unit`; `UsageQuantity` is NOT stored as a quantity.\n- `aws-billing-cost-sync.ts`: Cost Explorer path chosen only when\n`costExplorer && export === null`; refactored the export path into a\nfetcher without behaviour change.\n- `cost-month-sync.ts`: an `ok` outcome may carry `pending: true`\n(written, kept pending); used for `Estimated` months.\n- Docs: CHANGELOG, cli-reference (USD 0.01 per request, expected 1 to 4\nrequests a day, bounds), architecture, file map.\n\n## Owner rulings\nD7: Cost Explorer is opt-in, never called by default or with an export\nset (test proves no `ce` call). Antigravity 8: billing account = payer\nso a later switch to the export replaces the same tuple (test); page cap\n10; Estimated month written and pending.\n\n## Stated bounds\nNo region, resource or tag grain. USD 0.01 per request.\nDocumentation-verified only: request/reply shapes follow AWS's\nGetCostAndUsage reference and the pricing page; no live account was\nqueried. A day the API answers for replaces that day; an answer with no\ncost never clears a month that holds lines.\n\n## Verification\n`bun run preflight:fast` passes; new and touched suites pass\n(aws-billing-ce, aws-ce-lines, aws-billing-cost-sync, cost-month-sync,\naws acceptance); `tsc` and `typecheck:tests` clean.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T13:22:27Z",
-          "tree_id": "21a9d41958b7a6a5a729fe1b69cf4cfa40ed3c67",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/80facffaa4f95291e7e6b64be634ee9b9103f740"
-        },
-        "date": 1795872532026,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 168.03071069999933,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 170.15851509999592,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 213.56644605000002,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9afaf6d6f68c6f2da2e1dbcefdff1a0c4c5b8d55",
+          "message": "feat(security): GitHub's own security alerts in `nimbus security` (#2900)\n\nWhere GitHub is connected, `nimbus security` now also ranks GitHub's own security alerts: Dependabot, code scanning and leaked secrets. First of five parts of \"Security findings\" in the roadmap.\n\n**What changed**\n\n- A new service `github_security` rides on the GitHub sign-in, like `github_actions`. Every hour it reads the three alert lists of each watched repository, and once a day it reads them whole. At most 60 requests every 10 minutes, through the rate limiter the other GitHub syncs share.\n- A Dependabot alert and a Snyk or Trivy report of the same CVE are one finding.\n- The report says per repository which lists were read, which are off and which the token may not read. A sentence above the summary, which a model may not drop, says when something was not looked at. A repository without findings counts as looked at only when all three lists were read to their end. `nimbus incident security` follows the same rule.\n- New invariant I74 with static rule D60: GitHub is asked to leave the leaked secret out (`hide_secret=true`, set in one file), and neither the secret nor a comment on an alert is ever read, stored or logged.\n- `nimbus connector sync github_security` reads the lists whole without waiting for their hour, as many as fit into 60 requests. After a new token the sync starts afresh and still removes alerts of repositories nobody watches any more.\n\n**Stated bounds**\n\n- At most 50 watched repositories, and 500 open alerts per list.\n- Code scanning only for the default branch, and only alerts with a security rating.\n- A changed state is seen within about an hour and a half with 50 repositories, a changed severity within a day.\n- \"Open N days\" counts from when Nimbus first saw the alert, as for the other scanners.\n- A CVE that a tool uploaded to code scanning names no package and can be listed beside Dependabot's; the report says how many there are.\n- GitHub gives a leaked secret no rating. Nimbus calls it high, or critical when GitHub says it still works or was seen in public, and the line says that the rating is Nimbus's.\n- GitHub's list of leaked secrets leaves out its generic patterns (private keys, passwords, connection strings), so Nimbus does not see those.\n- When a list is switched off or the right is taken away, the alerts read before stay as they were.\n- In a list with more than 500 open alerts, more than 500 changes between two reads are not all seen.\n- An alert cannot be triaged from Nimbus.\n\n**Who must act:** owners who want these alerts give the token the right to read them (`Dependabot alerts`, `Code scanning alerts`, `Secret scanning alerts`; for a classic token `security_events` or `repo`). A team policy with a connector allowlist must also name `github_security`. Everybody else changes nothing.\n\n**Tested:** the sync against real SQLite and a stand-in for GitHub's lists. Read-only against three repositories of this organization and one that is not ours: the same number of open alerts as GitHub shows, and all three kinds of refusal were told apart. Not run against a GitHub Enterprise Server, nor against a repository with real leaked secrets.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T11:52:29+02:00",
+          "tree_id": "7b9a552c929dcd3b19f0b1ea6e904b51a77e4565",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9afaf6d6f68c6f2da2e1dbcefdff1a0c4c5b8d55"
+        },
+        "date": 1798625006345,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 309.89428840000403,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 305.06912610000035,
             "unit": "ms"
           }
         ]
