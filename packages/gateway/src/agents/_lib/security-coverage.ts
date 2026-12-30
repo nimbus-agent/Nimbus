@@ -76,6 +76,7 @@ function count(db: Database, sql: string): number {
 
 /** Trivy runs locally with no credential: it is switched on in config, never through `connector auth`. */
 function missingScannerGap(db: Database, source: FindingSource): GapNote | null {
+  if (source === "securityhub") return null; // `securityHubGaps` says it
   const g = detectMissingConnector(db, source);
   if (g === null) return null;
   if (source === "github_security") {
@@ -95,18 +96,20 @@ function missingScannerGap(db: Database, source: FindingSource): GapNote | null 
 }
 
 /** Security Hub hangs on AWS's credentials and on its own setting. */
-export function securityHubGap(
+export function securityHubGaps(
   db: Database,
   hub: HubCoverage | null,
   setting: AwsSecuritySetting,
-): GapNote | null {
-  if (hub === null) return awsOffGap(db, SECURITY_HUB, setting);
-  if (hub.state === "ok" || hub.state === "partly_read" || hub.state === "failing") return null;
-  return {
-    category: "missing_connector",
-    detail: "Security Hub cannot be read.",
-    remediation: awsRemedy(db, SECURITY_HUB, setting),
-  };
+): GapNote[] {
+  if (hub === null) return [awsOffGap(db, SECURITY_HUB, setting)].filter((g) => g !== null);
+  if (hub.state === "ok" || hub.state === "partly_read" || hub.state === "failing") return [];
+  return [
+    {
+      category: "missing_connector",
+      detail: "Security Hub cannot be read.",
+      remediation: awsRemedy(db, SECURITY_HUB, setting),
+    },
+  ];
 }
 
 /**
@@ -116,7 +119,6 @@ export function securityHubGap(
 export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]): GapNote[] {
   const gaps: GapNote[] = [];
   for (const c of coverage) {
-    if (c.source === "securityhub") continue; // `securityHubGap`
     const g = c.connected ? null : missingScannerGap(db, c.source);
     if (g !== null) gaps.push(g);
   }

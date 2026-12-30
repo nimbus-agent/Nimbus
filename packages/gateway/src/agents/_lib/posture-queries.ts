@@ -98,7 +98,9 @@ function laneSummary(
   return { covered, total, bySeverity, topResources };
 }
 
-const REMEDY: Readonly<Record<Exclude<PostureSource, "guardduty" | "securityhub">, string>> = {
+type AwsSource = "guardduty" | "securityhub";
+
+const REMEDY: Readonly<Record<Exclude<PostureSource, AwsSource>, string>> = {
   wiz: "nimbus connector auth wiz",
   kubernetes: "nimbus connector auth kubernetes",
   trivy: "set `[trivy] enabled = true` in nimbus.toml, then restart the gateway",
@@ -226,6 +228,39 @@ function unplacedBy(scope: PostureScope): PostureBrief["coverage"]["awsUnplacedB
   return scope.kind === "target" ? "name" : "asked_name";
 }
 
+type SourceCoverage = Pick<
+  PostureBrief["coverage"],
+  "sources" | "guarddutyNotRead" | "securityHubNotRead"
+>;
+
+/** The sources this target needs and how each stands. `stored`: something of it is in the index. */
+function sourcesOf(
+  db: Database,
+  ctx: PostureBuildContext,
+  stored: Readonly<Record<AwsSource, boolean>>,
+): SourceCoverage {
+  const { scope } = ctx;
+  const cloud = scope.cloud !== "none";
+  const known = (source: Exclude<PostureSource, AwsSource>, needed: boolean) =>
+    needed ? [{ source, ...sourceState(db, source, ctx.trivyEnabled) }] : [];
+  const { notRead: gdNotRead, ...gd } = awsCoverage(db, GUARDDUTY, ctx.guardduty, ctx.now);
+  const { notRead: hubNotRead, ...hub } = awsCoverage(db, SECURITY_HUB, ctx.securityHub, ctx.now);
+  // Switched off one of AWS's services is no source of this report, unless it still shows what was read before.
+  const hasGd = cloud && (ctx.guardduty.kind !== "off" || stored.guardduty);
+  const hasHub = cloud && (ctx.securityHub.kind !== "off" || stored.securityhub);
+  return {
+    sources: [
+      ...known("wiz", cloud),
+      ...(hasGd ? [{ source: "guardduty" as const, ...gd }] : []),
+      ...(hasHub ? [{ source: "securityhub" as const, ...hub }] : []),
+      ...known("kubernetes", scope.cluster),
+      ...known("trivy", scope.repos.length > 0),
+    ],
+    guarddutyNotRead: hasGd ? gdNotRead : [],
+    securityHubNotRead: hasHub ? hubNotRead : [],
+  };
+}
+
 export function buildPostureBrief(
   db: Database,
   input: PostureInput,
@@ -251,25 +286,10 @@ export function buildPostureBrief(
   const ranked = rankPosture(wanted, scope, ctx.services);
 
   const hasCloud = scope.cloud !== "none";
-  const sources: PostureBrief["coverage"]["sources"][number][] = [];
-  const need = (source: Exclude<PostureSource, "guardduty" | "securityhub">): void => {
-    sources.push({ source, ...sourceState(db, source, ctx.trivyEnabled) });
-  };
-  if (hasCloud) need("wiz");
-  const { notRead, ...guardduty } = awsCoverage(db, GUARDDUTY, ctx.guardduty, ctx.now);
-  // Switched off it is no source of this report, unless it still shows what was read before.
-  const hasGuardduty = hasCloud && (ctx.guardduty.kind !== "off" || threats.stored > 0);
-  if (hasGuardduty) sources.push({ source: "guardduty", ...guardduty });
-  const { notRead: hubNotRead, ...securityHub } = awsCoverage(
-    db,
-    SECURITY_HUB,
-    ctx.securityHub,
-    ctx.now,
-  );
-  const hasHub = hasCloud && (ctx.securityHub.kind !== "off" || hub.stored > 0);
-  if (hasHub) sources.push({ source: "securityhub", ...securityHub });
-  if (scope.cluster) need("kubernetes");
-  if (scope.repos.length > 0) need("trivy");
+  const { sources, guarddutyNotRead, securityHubNotRead } = sourcesOf(db, ctx, {
+    guardduty: threats.stored > 0,
+    securityhub: hub.stored > 0,
+  });
   const wizState = sources.find((s) => s.source === "wiz")?.state;
   const wizRead =
     wizState !== undefined && wizState !== "not_connected" && wizState !== "never_synced";
@@ -300,9 +320,9 @@ export function buildPostureBrief(
       wizOpenWalk: wizRead ? wizOpenWalk(db) : null,
       wizUnplaced: wiz.unplaced,
       wizUnplacedLack: unplacedLack(scope.cloud),
-      guarddutyNotRead: hasGuardduty ? notRead : [],
+      guarddutyNotRead,
       guarddutyUnplaced: threats.unplaced,
-      securityHubNotRead: hasHub ? hubNotRead : [],
+      securityHubNotRead,
       securityHubUnplaced: hub.unplaced,
       awsUnplacedBy: unplacedBy(scope),
       uncheckedWorkloads: workloads.unchecked,

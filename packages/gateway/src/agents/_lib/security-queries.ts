@@ -23,7 +23,7 @@ import {
   invalidRepoGaps,
   projectedSources,
   reposWithoutFindings,
-  securityHubGap,
+  securityHubGaps,
   sourceCoverage,
 } from "./security-coverage.ts";
 import type {
@@ -334,6 +334,29 @@ function shownGithubCoverage(
   return { ...found, repos: found.repos.map((r) => ({ ...r, repoUrn: plain(r.repoUrn) })) };
 }
 
+/** What the catalog lacks for this target: repositories that cannot be read as one, or none at all. */
+function scopeGaps(
+  views: readonly ServiceView[],
+  input: SecurityInput,
+  { scope, repos }: Extract<Resolved, { ok: true }>,
+): GapNote[] {
+  if (scope.kind === "all") return invalidRepoGaps(views, plain, true);
+  if (scope.kind === "repo") return [];
+  const [inScope, unbound] =
+    scope.kind === "service"
+      ? [
+          views.filter((v) => plain(v.id) === scope.serviceId),
+          `Service \`${scope.serviceId}\` binds no repository, so no finding can be attributed to it.`,
+        ]
+      : [
+          filterServiceViews(views, { ownedBy: (input.team ?? "").trim() }),
+          `The services team \`${scope.team}\` owns bind no repository, so no finding can be attributed to them.`,
+        ];
+  const gaps = invalidRepoGaps(inScope, plain, false);
+  if (repos.length === 0) gaps.push({ category: "missing_relation_emit", detail: unbound });
+  return gaps;
+}
+
 export function buildSecurityBrief(
   db: Database,
   input: SecurityInput,
@@ -367,7 +390,8 @@ export function buildSecurityBrief(
   const homeless = ranked.filter((r) => r.group.effectiveRepoUrn === null);
   // Security Hub never names a repository, so in a report about one its findings say nothing.
   const unattributed = wanted === null ? homeless : homeless.filter((r) => !isHubOnly(r));
-  const leftOut = homeless.filter((r) => !unattributed.includes(r) && r.status === "open").length;
+  const leftOut =
+    wanted === null ? 0 : homeless.filter((r) => isHubOnly(r) && r.status === "open").length;
   const openScoped = scoped.filter((r) => r.status === "open");
   const unattributedOpen = homeless.filter((r) => r.status === "open");
 
@@ -402,38 +426,12 @@ export function buildSecurityBrief(
   const hub = scope.kind === "all" ? hubCoverageOf(db, setting, deps.now) : null;
   const coverage = sourceCoverage(db, hub);
   const github = shownGithubCoverage(db, resolved, deps.now);
-  const gaps: GapNote[] = [...coverageGaps(db, coverage), ...githubAlertGaps(github)];
-  const hubGap = scope.kind === "all" ? securityHubGap(db, hub, setting) : null;
-  if (hubGap !== null) gaps.push(hubGap);
-  if (scope.kind === "all") gaps.push(...invalidRepoGaps(deps.views, plain, true));
-  else if (scope.kind === "service") {
-    gaps.push(
-      ...invalidRepoGaps(
-        deps.views.filter((v) => plain(v.id) === scope.serviceId),
-        plain,
-        false,
-      ),
-    );
-  } else if (scope.kind === "team") {
-    gaps.push(
-      ...invalidRepoGaps(
-        filterServiceViews(deps.views, { ownedBy: (input.team ?? "").trim() }),
-        plain,
-        false,
-      ),
-    );
-  }
-  if (scope.kind === "service" && resolved.repos.length === 0) {
-    gaps.push({
-      category: "missing_relation_emit",
-      detail: `Service \`${scope.serviceId}\` binds no repository, so no finding can be attributed to it.`,
-    });
-  } else if (scope.kind === "team" && resolved.repos.length === 0) {
-    gaps.push({
-      category: "missing_relation_emit",
-      detail: `The services team \`${scope.team}\` owns bind no repository, so no finding can be attributed to them.`,
-    });
-  }
+  const gaps: GapNote[] = [
+    ...coverageGaps(db, coverage),
+    ...githubAlertGaps(github),
+    ...(scope.kind === "all" ? securityHubGaps(db, hub, setting) : []),
+    ...scopeGaps(deps.views, input, resolved),
+  ];
   return {
     kind: "security",
     agentVersion: 1,
