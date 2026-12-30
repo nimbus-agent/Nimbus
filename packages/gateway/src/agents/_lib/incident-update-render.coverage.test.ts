@@ -87,7 +87,7 @@ describe("renderIncidentUpdate, the remaining branches", () => {
     const r = withChange({ deployment: DEPLOYMENT });
     const stakeholders = render(r, "stakeholders");
     expect(stakeholders).toContain(
-      "A deployment finished 15 min before the alert (timing only, not a proven cause).",
+      "A deployment started 15 min before the alert (timing only, not a proven cause).",
     );
     expect(stakeholders).not.toContain("Last deployment before the alert");
     expect(render(r, "engineers")).toContain(

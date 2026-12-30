@@ -124,11 +124,10 @@ function deploymentLine(
   }
   const dep = brief.deployment;
   if (dep === null) return "No deployment found before the alert";
-  const deployAt = dep.finishedAtMs ?? dep.startedAtMs;
   const when =
     openedAtMs === null
       ? ""
-      : ` (${Math.max(0, Math.round((openedAtMs - deployAt) / MINUTE_MS))} min before)`;
+      : ` (${Math.max(0, Math.round((openedAtMs - dep.startedAtMs) / MINUTE_MS))} min before)`;
   return `Last deployment before the alert: ${field(nonEmpty(dep.title) ?? "(untitled)")}${when} — timing only, not a proven cause`;
 }
 

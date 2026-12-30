@@ -121,8 +121,9 @@ describe("renderPushHeadline", () => {
     expect(out).toHaveLength(3);
     expect(out[0]).toBe("P1 · payment-service — payment-service: 5xx rate above 5% on /v1/charges");
     expect(out[1]).toStartWith("Last deployment before the alert: ");
-    // The seeded story deploy finishes ~8 minutes before the page (demo/corpus/acme.ts).
-    expect(out[1]).toContain("(8 min before) — timing only, not a proven cause");
+    // The seeded story deploy starts 11 minutes before the page (demo/corpus/acme.ts): the same count as
+    // in the record and in the list of deployments.
+    expect(out[1]).toContain("(11 min before) — timing only, not a proven cause");
     expect(out[2]).toBe(
       "@nimbus agent oncall incidentId=pagerduty:PDEMO412  ·  locally: nimbus oncall pushed pagerduty:PDEMO412",
     );
@@ -139,13 +140,21 @@ describe("renderPushHeadline", () => {
     });
   });
 
-  test("finishedAtMs null falls back to startedAtMs; a deploy after the alert floors at 0", async () => {
+  test("the minutes count from the start, finished or not; a deploy after the alert floors at 0", async () => {
     const d = await realDelivery();
     const opened = d.incident.openedAtMs ?? 0;
     const startedOnly = withBrief(d, {
       deployment: { title: "Deploy", startedAtMs: opened - 30 * 60_000, finishedAtMs: null },
     });
     expect(lines(renderPushHeadline(startedOnly))[1]).toContain("(30 min before)");
+    const stillRunning = withBrief(d, {
+      deployment: {
+        title: "Deploy",
+        startedAtMs: opened - 10 * 60_000,
+        finishedAtMs: opened + 5 * 60_000,
+      },
+    });
+    expect(lines(renderPushHeadline(stillRunning))[1]).toContain("(10 min before)");
     const after = withBrief(d, {
       deployment: { title: "Deploy", startedAtMs: opened + 60_000, finishedAtMs: opened + 120_000 },
     });

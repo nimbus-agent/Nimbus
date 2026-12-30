@@ -122,6 +122,9 @@ export function subDriver(db: Database, lane: LaneInput): SubAgentResult {
            FROM graph_relation rel
            JOIN graph_entity d ON d.id = rel.from_id AND d.type = 'deployment'
           WHERE rel.to_id = ? AND rel.type = 'correlates_with'
+          ORDER BY CASE WHEN json_valid(d.metadata)
+                        THEN CAST(json_extract(d.metadata, '$.occurredAt') AS INTEGER) END DESC,
+                   d.id ASC
           LIMIT 1`,
       )
       .get(r.id) as { label: string } | null;
