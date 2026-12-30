@@ -20,6 +20,7 @@ import { requireProfilePaths } from "../paths.ts";
 import {
   type AskCause,
   askCauseWith,
+  howToMark,
   type Marking,
   markCause,
   parseCauseFlag,
@@ -220,15 +221,22 @@ function synthesisNote(s: DraftReply["synthesis"]): string | undefined {
 
 type DraftArgs = Extract<PostmortemArgs, { mode: "draft" }>;
 
-function sayExists(path: string, sink: PostmortemSink): number {
+function sayExists(path: string, r: Marking, sink: PostmortemSink): number {
   sink.err(
-    `${safeText(path)} already exists; pass --force to overwrite it or --out to write elsewhere.\n`,
+    `${safeText(path)} already exists; pass --force to overwrite it or --out to write elsewhere.\n${howToMark(r.candidates)}`,
   );
   return 1;
 }
 
+/** `--cause` with a draft that is there already: the mark, and the file stays as the owner edited it. */
+function sayLeft(path: string, marked: string | undefined, sink: PostmortemSink): number {
+  sink.out(`${marked ?? "Nothing to change: it is marked so already."}\n`);
+  sink.out(`${safeText(path)} is left as it is; pass --force to write it again.\n`);
+  return 0;
+}
+
 /**
- * The draft that is written, or null after saying why there is none. When a cause may be marked, the first draft
+ * The draft to write, or the exit code when there is none to write. When a cause may be marked, the first draft
  * is one without a model: it brings the list, and a model is asked once, after the answer.
  */
 async function draftOf(
@@ -236,7 +244,7 @@ async function draftOf(
   a: DraftArgs,
   sink: PostmortemSink,
   env: PostmortemEnv,
-): Promise<DraftReply | null> {
+): Promise<DraftReply | number> {
   const template = a.template === undefined ? undefined : env.fs.readText(a.template, TEMPLATE_MAX);
   await declareCliClientKind(c);
   const draft = (id: string, synthesize: boolean): Promise<DraftReply> =>
@@ -250,20 +258,20 @@ async function draftOf(
 
   const first = await draft(a.id, false);
   const path = a.out ?? defaultPath(env, first.recordId);
-  if (!a.json && !a.force && env.fs.exists(path)) {
-    sayExists(path, sink);
-    return null;
-  }
+  const keepsFile = !a.json && !a.force && env.fs.exists(path);
+  if (keepsFile && a.cause === undefined) return sayExists(path, first, sink);
   const marked = await markCause(c, first, {
     ...(a.cause === undefined ? {} : { flag: a.cause }),
     ...(ask === undefined ? {} : { ask }),
   });
   if (marked.kind === "wrong") {
     sink.err(`${marked.text}\n`);
-    return null;
+    return 1;
   }
-  if (marked.kind === "stored" && !a.json) sink.out(`${marked.text}\n`);
-  return marked.kind === "stored" || a.synthesize ? draft(first.recordId, a.synthesize) : first;
+  const text = marked.kind === "stored" ? marked.text : undefined;
+  if (keepsFile) return sayLeft(path, text, sink);
+  if (text !== undefined && !a.json) sink.out(`${text}\n`);
+  return text !== undefined || a.synthesize ? draft(first.recordId, a.synthesize) : first;
 }
 
 async function runDraft(
@@ -273,7 +281,7 @@ async function runDraft(
   env: PostmortemEnv,
 ): Promise<number> {
   const r = await draftOf(c, a, sink, env);
-  if (r === null) return 1;
+  if (typeof r === "number") return r;
   if (a.json) {
     sink.out(`${JSON.stringify(r)}\n`);
     return 0;
@@ -282,7 +290,7 @@ async function runDraft(
   try {
     env.fs.writeText(path, r.markdown, !a.force);
   } catch (e) {
-    if ((e as { code?: string }).code === "EEXIST") return sayExists(path, sink);
+    if ((e as { code?: string }).code === "EEXIST") return sayExists(path, r, sink);
     throw e;
   }
   sink.out(

@@ -161,7 +161,10 @@ describe("nimbus incident postmortem", () => {
     const fs: PostmortemFs = {
       readText: () => "",
       exists: (p) => files.includes(p),
-      writeText: (p, text) => written.push(`${p}: ${text}`),
+      writeText: (p, text, exclusive) => {
+        if (exclusive && files.includes(p)) throw Object.assign(new Error(p), { code: "EEXIST" });
+        written.push(`${p}: ${text}`);
+      },
     };
     const ask: AskCause = async () => {
       asked += 1;
@@ -260,16 +263,36 @@ describe("nimbus incident postmortem", () => {
     }
   });
 
-  test("an existing draft stops before the question and before --cause stores", async () => {
+  test("an existing draft stops before the question, and says how to mark without it", async () => {
     const files = [PATH];
+    const how =
+      "To mark the cause and leave the file as it is, pass --cause <number> or --cause none:";
     for (const r of [
       await run(["P123"], { answer: "none", files }),
-      await run(["P123", "--cause", "1"], { files }),
+      await run(["P123"], { files }),
     ]) {
       expect(r).toMatchObject({ code: 1, asked: 0, methods: ["postmortem"], written: [] });
       expect(r.err).toContain("already exists; pass --force");
+      expect(r.err).toContain(`${how}\n  1. Deploy 1, pay`);
     }
-    expect((await run(["P123", "--force"], { answer: "none", files })).code).toBe(0);
+    const none = await run(["P123"], { files, draft: { candidates: [] } });
+    expect(none.err).not.toContain("--cause");
+  });
+
+  test("--cause leaves an existing draft as it is", async () => {
+    const files = [PATH];
+    const r = await run(["P123", "--cause", "2", "--synthesize"], { files });
+    expect(r).toMatchObject({ code: 0, methods: ["postmortem", "causeSet"], written: [], err: "" });
+    expect(r.out).toBe(
+      `Marked: Deploy 2.\n${PATH} is left as it is; pass --force to write it again.\n`,
+    );
+    const same = await run(["P123", "--cause", "none"], { files, draft: { mark: NONE } });
+    expect(same).toMatchObject({ code: 0, methods: ["postmortem"], written: [] });
+    expect(same.out).toStartWith("Nothing to change: it is marked so already.\n");
+    const wrong = await run(["P123", "--cause", "9"], { files });
+    expect(wrong).toMatchObject({ code: 1, methods: ["postmortem"], written: [], out: "" });
+    const forced = await run(["P123", "--cause", "2", "--force"], { files });
+    expect(forced.written).toEqual([`${PATH}: second`]);
   });
 
   test("a model is asked once, after the answer", async () => {

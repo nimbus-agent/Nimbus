@@ -43,6 +43,17 @@ function entryText(c: CauseCandidate, index: number): string {
   return `${String(index + 1)}. ${titleOf(c)}, ${service}, ${String(c.minutesBefore)} min before the alert${undone}`;
 }
 
+const listLines = (list: readonly CauseCandidate[]): string[] =>
+  list.map((c, i) => `  ${entryText(c, i)}`);
+
+/** How to mark without a new draft; nothing when no deployment is listed. */
+export function howToMark(list: readonly CauseCandidate[] | null | undefined): string {
+  if (list === null || list === undefined || list.length === 0) return "";
+  const how =
+    "To mark the cause and leave the file as it is, pass --cause <number> or --cause none:";
+  return `${[how, ...listLines(list)].join("\n")}\n`;
+}
+
 /** The value of `--cause`; `undefined` is a usage error. */
 export function parseCauseFlag(v: string): number | "none" | undefined {
   if (v === "none") return v;
@@ -57,8 +68,7 @@ export function causeFromFlag(
   if (v === "none") return v;
   const chosen = list[v - 1];
   if (chosen !== undefined) return { deploymentId: chosen.deploymentId };
-  const lines = list.map((c, i) => `  ${entryText(c, i)}`);
-  return { wrong: [`There is no number ${String(v)} in the list:`, ...lines].join("\n") };
+  return { wrong: [`There is no number ${String(v)} in the list:`, ...listLines(list)].join("\n") };
 }
 
 type SelectOptions = {

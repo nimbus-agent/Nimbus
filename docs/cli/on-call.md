@@ -284,7 +284,7 @@ A runbook cannot set approval behaviour (`approve`, `auto`, `yes`, `standing`, `
 
 ### Which deployment was the cause
 
-`nimbus incident postmortem` asks it, once the incident is closed and deployments are listed for it: one of them, *None of these*, or *Not sure yet*. Enter without a mark chooses *Not sure yet*, which stores nothing. The draft then shows your answer under *Confirmed by you*, and so do `nimbus incident show` and `investigate`. Run the command again to change the mark, or to remove it; each change is a line in the audit log.
+`nimbus incident postmortem` asks it, once the incident is closed and deployments are listed for it: one of them, *None of these*, or *Not sure yet*. Enter without a mark chooses *Not sure yet*, which stores nothing. The draft then shows your answer under *Confirmed by you*, and so do `nimbus incident show` and `investigate`. Run the command again to change the mark, or to remove it; each change is a line in the audit log. A draft that is there already is never replaced without `--force`: with `--cause` the mark is stored and the file stays as you edited it.
 
 - `--cause <number>` or `--cause none` answers without the question, for a script. The number is the place in the list the question shows (the service's own deployments first, newest first), not the place under a heading. A wrong number prints the list and writes nothing.
 - With `--json`, or without a terminal, nothing is asked.

@@ -121,7 +121,7 @@ function headLines(r: CauseReport, days: number): string[] {
     r.notRead === 0 ? "" : `${String(r.notRead)} that could not be read`,
   ].filter((s) => s !== "");
   return [
-    `Which deployment was the cause: ${String(r.closed)} closed incidents of the last ${String(days)} days`,
+    `Which deployment was the cause: closed incidents of the last ${String(days)} days, ${String(r.closed)}`,
     ...(r.truncated ? [`  There are more: only the ${String(r.closed)} newest were read.`] : []),
     ...(left.length === 0 ? [] : [`  ${left.join(", ")}.`]),
     ...(r.workedOutNow === 0

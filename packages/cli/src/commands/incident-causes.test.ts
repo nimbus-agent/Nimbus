@@ -98,7 +98,7 @@ describe("nimbus incident causes", () => {
     expect(calls).toEqual([["incident.causes", {}]]);
     expect(out).toBe(
       [
-        "Which deployment was the cause: 40 closed incidents of the last 365 days",
+        "Which deployment was the cause: closed incidents of the last 365 days, 40",
         "  9 without a listed deployment, 2 whose service is not in the settings, 1 that could not be read.",
         "  For 6 older ones the list was worked out now, so it may differ from what the index held then.",
         "",
@@ -127,7 +127,7 @@ describe("nimbus incident causes", () => {
   test("no data is an answer: exit 0, and how to give one", async () => {
     const { out, code } = await run(REPORT, ["--since", "7"]);
     expect(code).toBe(0);
-    expect(out).toContain("0 closed incidents of the last 7 days\n");
+    expect(out).toContain("closed incidents of the last 7 days, 0\n");
     expect(out).toContain("nimbus incident postmortem <id>");
     expect(out).toEndWith(END);
   });
