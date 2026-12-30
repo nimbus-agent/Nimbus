@@ -1,6 +1,7 @@
 import { isNamespaceNotFound } from "../lib/feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { type GatewayStateFile, readGatewayState } from "../lib/gateway-process.ts";
+import { registerDefaultConsentHandler } from "../lib/interactive-ipc-handlers.ts";
 import { createIpcClient } from "../lib/rpc-timeouts.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { parseTeamArgs } from "./team/args.ts";
@@ -123,7 +124,12 @@ export async function runTeamWithIo(argv: string[], io: RunTeamIo): Promise<void
 
 const REAL_TEAM_IO: RunTeamIo = {
   readGatewayState: () => readGatewayState(getCliBasePaths()),
-  makeClient: createIpcClient,
+  makeClient: (socketPath, requestTimeoutMs) => {
+    const client = createIpcClient(socketPath, requestTimeoutMs);
+    // Storing a team secret asks you first: with nobody to show that question, the command could only time out.
+    registerDefaultConsentHandler(client);
+    return client;
+  },
   exit: (code) => process.exit(code),
 };
 

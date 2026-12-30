@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { isAbsolute } from "node:path";
-import type { SandboxRunner } from "../platform/sandbox/index.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { isExtensionBaselineEnvKey } from "../extensions/spawn-env.ts";
+import { createSandboxRunner, type SandboxRunner } from "../platform/sandbox/index.ts";
 import { awaitHoldingEventLoop } from "../testing/hold-event-loop.ts";
 import { runPreflightCommand } from "./preflight-runner.ts";
 
@@ -50,6 +53,12 @@ test("exit 0 → passed, env carries ref + surface", async () => {
   expect(r.passed).toBe(true);
   expect(seenEnv["NIMBUS_PREFLIGHT_REF"]).toBe("HEAD");
   expect(seenEnv["NIMBUS_PREFLIGHT_SURFACE"]).toBe("a.ts,b.ts");
+  // The I1 baseline and nothing else of the gateway's environment.
+  const own = ["NIMBUS_PREFLIGHT_REF", "NIMBUS_PREFLIGHT_SURFACE"];
+  expect(seenEnv["PATH"]).toBe(process.env["PATH"]);
+  expect(
+    Object.keys(seenEnv).filter((k) => !own.includes(k) && !isExtensionBaselineEnvKey(k)),
+  ).toEqual([]);
 });
 
 test("non-zero exit → not passed", async () => {
@@ -109,7 +118,7 @@ test("spawn throwing → could not run", async () => {
   expect(r.summary).toContain("could not run");
 });
 
-test("a null exit code is coerced to 0 → passed", async () => {
+test("a command that was killed has no exit code: not passed", async () => {
   const r = await runPreflightCommand(
     cfg,
     { ref: "HEAD", changedSurface: [] },
@@ -125,8 +134,26 @@ test("a null exit code is coerced to 0 → passed", async () => {
       now: () => 0,
     },
   );
-  expect(r.passed).toBe(true);
-  expect(r.summary).toBe("passed");
+  expect(r.passed).toBe(false);
+  expect(r.summary).toBe("stopped before it finished");
+});
+
+test("a command that cannot start → could not run, at once", async () => {
+  const r = await runPreflightCommand(
+    { ...cfg, timeoutSeconds: 60 },
+    { ref: "HEAD", changedSurface: [] },
+    {
+      createRunner: fakeRunner(() => {
+        const ee = new EventEmitter() as EventEmitter & { kill: () => void };
+        ee.kill = () => {};
+        queueMicrotask(() => ee.emit("error", new Error("ENOENT")));
+        return ee as unknown as ChildProcess;
+      }),
+      now: () => 0,
+    },
+  );
+  expect(r.passed).toBe(false);
+  expect(r.summary).toBe("preflight could not run");
 });
 
 test("a relative cwd is resolved to an absolute sandbox root", async () => {
@@ -160,3 +187,24 @@ test("omitting deps.now falls back to the real clock and reports a non-negative 
   expect(r.passed).toBe(true);
   expect(r.durationMs).toBeGreaterThanOrEqual(0);
 });
+
+// The real AppContainer: a child without SystemRoot does not start there, so every check "failed".
+test.skipIf(process.platform !== "win32")(
+  "a real command runs on Windows, and its exit code arrives",
+  async () => {
+    const runner = await createSandboxRunner();
+    if (!runner.isFullyActive()) return; // no helper in this checkout: nothing may run at all
+    const cwd = mkdtempSync(join(tmpdir(), "nimbus-preflight-"));
+    try {
+      const run = (script: string) =>
+        runPreflightCommand(
+          { command: "cmd.exe", args: ["/c", script], cwd, timeoutSeconds: 30 },
+          { ref: "HEAD", changedSurface: [] },
+        );
+      expect((await run("exit 0")).summary).toBe("passed");
+      expect((await run("exit 3")).summary).toBe("failed (exit 3)");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
+    }
+  },
+);

@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import type { PreflightCommandConfig } from "../config/nimbus-toml.ts";
+import { extensionProcessEnv } from "../extensions/spawn-env.ts";
 import {
   createSandboxRunner,
   type SandboxPolicy,
@@ -43,7 +44,7 @@ function awaitExit(
   child: ChildProcess,
   timeoutMs: number,
 ): Promise<{ code: number | null; timedOut: boolean }> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill();
       resolve({ code: null, timedOut: true });
@@ -51,7 +52,11 @@ function awaitExit(
     timer.unref?.();
     child.once("exit", (code) => {
       clearTimeout(timer);
-      resolve({ code: code ?? 0, timedOut: false });
+      resolve({ code, timedOut: false });
+    });
+    child.once("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
     });
   });
 }
@@ -71,10 +76,12 @@ export async function runPreflightCommand(
   try {
     const runner = await (deps.createRunner ?? createSandboxRunner)();
     const cwd = preflightFolder(cfg);
-    const env: Record<string, string> = {
+    // The I1 baseline (PATH, SystemRoot, a temporary folder) and nothing secret. Without SystemRoot
+    // Windows starts no program at all, and every check would read as failed.
+    const env = extensionProcessEnv({
       NIMBUS_PREFLIGHT_REF: params.ref,
       NIMBUS_PREFLIGHT_SURFACE: params.changedSurface.join(","),
-    };
+    });
     const child = runner.spawn(cfg.command, [...cfg.args], {
       policy: preflightPolicy(cwd),
       env,
@@ -88,6 +95,10 @@ export async function runPreflightCommand(
         summary: `timed out after ${cfg.timeoutSeconds}s`,
         durationMs: elapsed(),
       };
+    }
+    // No exit code: something killed the command (out of memory, a crash). It proved nothing.
+    if (code === null) {
+      return { passed: false, summary: "stopped before it finished", durationMs: elapsed() };
     }
     return {
       passed: code === 0,

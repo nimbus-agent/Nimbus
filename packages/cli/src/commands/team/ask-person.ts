@@ -1,10 +1,11 @@
-/** `nimbus team query` and `team invoke` can wait minutes for a person at the colleague's computer. */
+/** `nimbus team query` and `team invoke` can wait minutes for a person at the colleague's computer, `team vault put` for you. */
 
-import { COLLEAGUE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
+import { COLLEAGUE_RPC_TIMEOUT_MS, INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import type { TeamCommand } from "./types.ts";
 
 /** How long `cmd` waits for this gateway; `undefined` keeps the client's usual limit. */
 export function requestTimeoutFor(cmd: TeamCommand): number | undefined {
+  if (cmd.kind === "vaultPut") return INTERACTIVE_RPC_TIMEOUT_MS;
   return cmd.kind === "query" || cmd.kind === "invoke" ? COLLEAGUE_RPC_TIMEOUT_MS : undefined;
 }
 
