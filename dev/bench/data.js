@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798667044377,
+  "lastUpdate": 1798667589048,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f0c4c94201a2df91fb9fccd9809eefb61f2eaebc",
-          "message": "docs: changelog for the pass-2 manual-test fix batch (#2225-#2228, #2230) (#2231)\n\nThe `docs/CHANGELOG.md` entry for the second manual-test pass (on\nv11.23.0). It covers the five fix PRs: #2225 (upgrading while the\ngateway runs), #2226 (CLI hygiene), #2227 (data correctness), #2228 (LLM\nfailover, OR-P2-FAILOVER) and #2230 (approvals with no terminal,\nOR-P2-NOTTY).\n\nIt records the stated bounds too:\n- deferred: P2-04, in-place `nimbus update`, and P2-20, the first-party\n\"Unverified publisher\";\n- the I29 `indeterminate` window;\n- failover only before the first streamed token;\n- federation consent keeps its own timeout;\n- a script that exits 1 or 2 itself cannot be told apart from a refusal\nby its exit code.\n\nDocs only. `lint:markdown` and `audit:doc-refs` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Added a changelog entry covering owner approvals without a terminal,\nincluding relevant exit codes and a 120-second prompt timeout.\n* The entry clarifies consent details and when LLM route failover can\noccur, and documents safer Windows installation with rollback.\n* It also notes CLI help and command updates, HTTP 400 responses for\nunknown services, a 5-second MCP startup limit, and deferred or known\nlimitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-30T04:56:20Z",
-          "tree_id": "6236abfd406cd54f7851e0f4d70b5ae8cc2c034e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f0c4c94201a2df91fb9fccd9809eefb61f2eaebc"
-        },
-        "date": 1796014998614,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.41935965000047,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.61520165000292,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.83909874999662,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "59debba0bd2a95f20528d4385679b9321a2077ad",
+          "message": "fix(gmail): the index follows what happens to a mail (#2922)\n\nAfter its first sync, Nimbus followed new and deleted mail in Gmail but ignored every change of labels, and it took in new mail whatever its labels were.\n\n**What changed**\n\n- New spam is no longer indexed. A mail that is binned or marked as spam leaves the index, and comes back when it is restored.\n- A mail that was read no longer counts as unread in the morning briefing.\n- The place in Gmail's history is read before the first page of the first sync, not after the last, so what arrives in between is seen.\n- After the update, the next sync reads the last 30 days once more. That corrects the read marks and removes spam and binned mail of any age that an earlier version left.\n- One run looks at 50 messages at most. \"Mark thousands as read\" takes many short runs, and a failure repeats one of them.\n\n**Bounds:** the first sync goes back 30 days, as before. Drafts are still indexed.\n\n**Who must act:** nobody.\n\n**Checked:** connectors 13699, agents/guard/sync/automation 3828, security invariants/IPC/index 8808 and scripts 4539 pass, `typecheck:tests` and `preflight:fast` too. Nine rules were taken out one at a time, and each made a test fail. Not tried on a real mailbox yet.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T23:34:55+02:00",
+          "tree_id": "4f71a6dda25f53df7cda494fb53aca6959a17531",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/59debba0bd2a95f20528d4385679b9321a2077ad"
+        },
+        "date": 1798667583896,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 215.81424554999867,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 216.70231640000276,
             "unit": "ms"
           }
         ]
