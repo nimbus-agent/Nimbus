@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ensureAwsMcp,
   ensureBitbucketMcp,
   ensureCircleciMcp,
   ensureGithubMcp,
@@ -24,6 +25,20 @@ import {
 } from "./connector-spawns.test-helpers.ts";
 
 captureMcpClients();
+
+type TestVault = ReturnType<typeof makeCtx>["vault"];
+
+async function setAwsKeys(vault: TestVault): Promise<void> {
+  await vault.set("aws.access_key_id", "AKIATEST");
+  await vault.set("aws.secret_access_key", "secret_test");
+  await vault.set("aws.default_region", "us-east-1");
+}
+
+async function setAzureKeys(vault: TestVault): Promise<void> {
+  await vault.set("azure.tenant_id", "azure_tenant_test");
+  await vault.set("azure.client_id", "azure_client_test");
+  await vault.set("azure.client_secret", "azure_secret_test");
+}
 
 describe("ensureLinearMcp", () => {
   test("missing linear.api_key → no spawn", async () => {
@@ -416,25 +431,50 @@ describe("ensurePhase3BundleMcp", () => {
     expect(calls.setLazyClient).toHaveLength(0);
   });
 
-  test("AWS keys present → aws server in the bundle with scoped env", async () => {
-    const { ctx, vault } = makeCtx();
-    await vault.set("aws.access_key_id", "AKIATEST");
-    await vault.set("aws.secret_access_key", "secret_test");
-    await vault.set("aws.default_region", "us-east-1");
+  test("AWS keys alone → no spawn: AWS has a slot of its own", async () => {
+    const { ctx, calls, vault } = makeCtx();
+    await setAwsKeys(vault);
     await ensurePhase3BundleMcp(ctx);
-    const servers = capturedClients[0]?.servers ?? {};
-    expect(servers["aws"]?.env["AWS_ACCESS_KEY_ID"]).toBe("AKIATEST");
-    expect(servers["aws"]?.env["AWS_SECRET_ACCESS_KEY"]).toBe("secret_test");
-    expect(servers["aws"]?.env["AWS_DEFAULT_REGION"]).toBe("us-east-1");
-    expectNoProcessEnvLeak(servers["aws"]?.env ?? {});
+    expect(calls.setLazyClient).toHaveLength(0);
+  });
+
+  test("Azure keys present → azure server in the bundle with scoped env", async () => {
+    const { ctx, calls, vault } = makeCtx();
+    await setAzureKeys(vault);
+    await ensurePhase3BundleMcp(ctx);
+    expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.phase3Bundle);
+    const env = capturedClients[0]?.servers["azure"]?.env ?? {};
+    expect(env["AZURE_CLIENT_SECRET"]).toBe("azure_secret_test");
+    expectNoProcessEnvLeak(env);
   });
 
   test("already running → no double-spawn", async () => {
     const { ctx, vault } = makeCtx({ existingClient: true });
-    await vault.set("aws.access_key_id", "AKIATEST");
-    await vault.set("aws.secret_access_key", "secret_test");
-    await vault.set("aws.default_region", "us-east-1");
+    await setAzureKeys(vault);
     await ensurePhase3BundleMcp(ctx);
+    expect(capturedClients).toHaveLength(0);
+  });
+});
+
+describe("ensureAwsMcp", () => {
+  test("AWS keys present → the AWS servers in their slot with scoped env", async () => {
+    const { ctx, calls, vault } = makeCtx();
+    await setAwsKeys(vault);
+    await ensureAwsMcp(ctx);
+    expect(calls.setLazyClient[0]?.key).toBe(LAZY_MESH.aws);
+    const servers = capturedClients[0]?.servers ?? {};
+    expect(Object.keys(servers)).toEqual(["aws", "athena", "cloudwatch", "sagemaker"]);
+    const env = servers["aws"]?.env ?? {};
+    expect(env["AWS_ACCESS_KEY_ID"]).toBe("AKIATEST");
+    expect(env["AWS_SECRET_ACCESS_KEY"]).toBe("secret_test");
+    expect(env["AWS_DEFAULT_REGION"]).toBe("us-east-1");
+    expectNoProcessEnvLeak(env);
+  });
+
+  test("already running → no double-spawn", async () => {
+    const { ctx, vault } = makeCtx({ existingClient: true });
+    await setAwsKeys(vault);
+    await ensureAwsMcp(ctx);
     expect(capturedClients).toHaveLength(0);
   });
 });
