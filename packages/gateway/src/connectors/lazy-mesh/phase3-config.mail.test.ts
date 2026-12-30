@@ -137,6 +137,21 @@ describe("phase3AddProtonmailMcp", () => {
     expect(policy.ownerConfiguredNetwork).toEqual(["127.0.0.1:1143"]);
   });
 
+  test("sends through the server that it reads from when no own address for sending is stored", async () => {
+    const vault = createMockVault();
+    await vault.set("protonmail.username", "me@proton.me");
+    await vault.set("protonmail.password", "bridge-pw");
+    await vault.set("protonmail.imap_host", "bridge.example.com");
+    await vault.set("protonmail.smtp_username", "smtp@proton.me");
+    await vault.set("protonmail.smtp_password", "smtp-pw");
+    const servers: Record<string, ServerSpec> = {};
+    await phase3AddProtonmailMcp(vault, servers, fixture.SANDBOX_CWD);
+    const spec = servers["protonmail"];
+    if (spec === undefined) throw new Error("not registered");
+    expect(spec.env?.["PROTONMAIL_SMTP_HOST"]).toBe("bridge.example.com");
+    expect(JSON.stringify(readSandboxPolicy(spec))).not.toContain("127.0.0.1");
+  });
+
   test("default SMTP loopback entry is labelled only when send credentials add it", async () => {
     const vault = createMockVault();
     await vault.set("protonmail.username", "me@proton.me");

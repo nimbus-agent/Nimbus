@@ -290,8 +290,9 @@ export function createIpcServer(
     }
 
     if (method === "session.declareKind") {
-      const p = params as { kind?: unknown } | undefined;
-      return { kind: clientKinds.declare(clientId, p?.kind) };
+      const kind = clientKinds.declare(clientId, (params as { kind?: unknown } | undefined)?.kind);
+      consentImpl.onKindDeclared(clientId);
+      return { kind };
     }
     kindPolicy.requireMayCall(clientId, method);
 
