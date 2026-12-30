@@ -71,7 +71,7 @@ export async function withOwnName<M extends AnyRegion>(
 ): Promise<readonly M[]> {
   const [own] = memory;
   if (own?.region !== null) return memory;
-  const named = storedRegion === undefined ? await profileRegion() : storedRegion;
+  const named = storedRegion ?? (await profileRegion());
   const name = named !== null && isAwsRegion(named) ? named : null;
   const moved = own.name !== null && name !== null && own.name !== name;
   return [{ ...(moved ? unread(null) : own), name }];

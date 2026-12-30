@@ -56,7 +56,8 @@ export function encodeHubRegions(memory: readonly HubRegionMemory[]): string {
   return encodeNimbusJsonCursor(CURSOR_PREFIX, { regions: memory });
 }
 
-const isSeverity = (v: unknown): v is HubSeverity => HUB_SEVERITIES.some((s) => s === v);
+const isSeverity = (v: unknown): v is HubSeverity =>
+  (HUB_SEVERITIES as readonly unknown[]).includes(v);
 
 function decodeRegion(raw: unknown, nowMs: number): HubRegionMemory | null {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;

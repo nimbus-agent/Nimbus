@@ -171,6 +171,7 @@ describe("GitGuardian AC3: the secret never reaches the index, a log or the mode
         db,
         views: [view("pay", [REPO_URN])],
         projectRepos: {},
+        securityHub: { kind: "off" },
         notify: (method, params) => notified.push({ method, params }),
         sessionId: "ac3",
         now: () => T2,
