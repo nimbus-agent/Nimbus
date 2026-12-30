@@ -45,6 +45,19 @@ const NOT_SCANNED_REMOTE: Readonly<Record<string, string>> = {
     "no text field: branch and fromRef are refs (C2); the schema reader over-reads a `description` from the unrelated schema after `gitlabRefSchema`",
 };
 
+/**
+ * The string schema constants a key may name (`body: noteBodySchema`, `const noteBodySchema =
+ * z.string()...`), and those made from one (`const commentSchema = descriptionSchema.refine(...)`).
+ */
+function stringSchemasOf(file: string): ReadonlySet<string> {
+  const inline = file.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*z\s*\.\s*string\b/g);
+  const names = new Set([...inline].map((m) => m[1] ?? ""));
+  for (const m of file.matchAll(/\bconst\s+([\w$]+)\s*=\s*([\w$]+)\.refine\(/g)) {
+    if (names.has(m[2] ?? "")) names.add(m[1] ?? "");
+  }
+  return names;
+}
+
 /** The free-text keys of a tool's installed 0.5.0 zod schema, found by registration. */
 function schemaTextKeys(toolId: string): readonly string[] {
   const out = new Set<string>();
@@ -74,17 +87,7 @@ function schemaTextKeys(toolId: string): readonly string[] {
       text += found;
       pending = found;
     }
-    // A key may name a string schema constant (`body: noteBodySchema`, `const noteBodySchema =
-    // z.string()...`), as well as `z.string` inline.
-    const stringSchemas = new Set(
-      [...file.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*z\s*\.\s*string\b/g)].map(
-        (m) => m[1] ?? "",
-      ),
-    );
-    // And one made from another (`const commentSchema = descriptionSchema.refine(...)`).
-    for (const m of file.matchAll(/\bconst\s+([\w$]+)\s*=\s*([\w$]+)\.refine\(/g)) {
-      if (stringSchemas.has(m[2] ?? "")) stringSchemas.add(m[1] ?? "");
-    }
+    const stringSchemas = stringSchemasOf(file);
     for (const m of text.matchAll(
       /\b(body|text|description|content|message)\s*:\s*(z\s*\.\s*string\b|[A-Za-z_$][\w$]*)/g,
     )) {

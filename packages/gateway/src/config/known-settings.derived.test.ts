@@ -222,6 +222,8 @@ describe("no key is missing from the list", () => {
       ["access/sync.ts", "takes the type of a loaded section"],
       ["connectors/azure-devops-sync.ts", "takes the type of a loaded section"],
       ["connectors/azure-devops/fetch-one.ts", "takes the type of a loaded section"],
+      ["connectors/lazy-mesh/slot.ts", "takes the type of a loaded section"],
+      ["connectors/lazy-mesh/connector-spawns/azure-devops.ts", "takes the type of one"],
       ["connectors/guardduty-sync.ts", "takes the type of a loaded section"],
       ["connectors/securityhub-sync.ts", "takes the type of a loaded section"],
       ["connectors/_lib/aws-security-run.ts", "takes the type of a loaded section"],

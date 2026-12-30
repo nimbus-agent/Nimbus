@@ -579,7 +579,8 @@ export class ToolExecutor {
    * Whether a bound action may enter the gate at all, or why not (a fixed reason). Pure and run
    * before any read or prompt: only `execute()` binds; a bound type needs the owner's approval; the
    * action must name the bound row's own tool (or none); and it may carry no bound field of its own,
-   * at the payload root or in `payload.input`, nor an oversized or non-object input.
+   * at the payload root or in `payload.input`, nor an oversized or non-object input. A write that
+   * takes its pin as a field has the same rules (`pinnedEntryRefusal`).
    */
   private boundRefusal(
     action: PlannedAction,
@@ -587,7 +588,9 @@ export class ToolExecutor {
     scope: GateScope,
   ): string | undefined {
     const row = this.boundRowOf(action);
-    if (row?.bound === undefined) return undefined;
+    if (row?.bound === undefined) {
+      return pinnedEntryRefusal(action, this.rows(), scope.bind && requiresHITL);
+    }
     if (!scope.bind) return BOUND_VIA_GATE_REASON;
     if (!requiresHITL) return BOUND_NOT_HITL_REASON;
     if (
@@ -1328,10 +1331,7 @@ export class ToolExecutor {
 
     // Reason for the rejected path: the user-declined message unless another rejection overwrites it.
     const record: GateRecord = { rejectReason: USER_DECLINED_REASON };
-    const boundRefusal =
-      this.rowRefusal(action) ??
-      this.boundRefusal(action, requiresHITL, scope) ??
-      pinnedEntryRefusal(action, this.rows(), scope.bind && requiresHITL);
+    const boundRefusal = this.rowRefusal(action) ?? this.boundRefusal(action, requiresHITL, scope);
 
     // Phases, in order: the ordered refusal checks then the prompt (a throw maps to a status), then
     // the audit row, then the egress row (I29), then the result.
