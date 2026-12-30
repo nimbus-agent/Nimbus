@@ -57,10 +57,11 @@ describe("trigger sources", () => {
       "prometheus:alert",
       "grafana:alert",
       "datadog:alert",
+      "cloudwatch:alert",
     ]);
     for (const s of TRIGGER_SOURCES)
       expect(ITEM_HISTORY_SPECS.has(`${s.service}:${s.type}`)).toBe(true);
-    expect(TRIGGER_SERVICES).toHaveLength(8);
+    expect(TRIGGER_SERVICES).toHaveLength(9);
     expect(isTriggerService("jira")).toBe(true);
     expect(isTriggerService("github")).toBe(false);
     expect(isTriggerPair("jira", "alert")).toBe(true);
@@ -248,6 +249,19 @@ describe("triggerFacts over the real writers", () => {
     },
   );
 
+  test("CloudWatch: every alarm reads critical, whatever is stored", () => {
+    const db = createMemoryIndexDb();
+    const id = writePrometheusAlert(db, { tool: "cloudwatch", id: "a", openedAtMs: T });
+    expect(factsOf(db, id)).toMatchObject({
+      status: "open",
+      severity: "critical",
+      severityRaw: "critical",
+      openedAtMs: T,
+      openedAtBasis: "provider",
+    });
+    db.close();
+  });
+
   test("malformed or non-object metadata returns empty facts without throwing", () => {
     for (const metadata of [null, "", "{nope", "[1]", "3", '"x"']) {
       const f = triggerFacts({ service: "pagerduty", metadata });
@@ -307,6 +321,12 @@ describe("qualifies", () => {
       expect(labels).toEqual(["warning"]);
     },
   );
+
+  test("only CloudWatch must be linked to a service to open a record", () => {
+    expect(TRIGGER_SOURCES.filter((s) => s.onlyLinked === true).map((s) => s.service)).toEqual([
+      "cloudwatch",
+    ]);
+  });
 
   test("per-source defaults", () => {
     const db = createMemoryIndexDb();
@@ -379,6 +399,7 @@ describe("qualifiesSql parity with qualifies", () => {
     { ...NONE, severities: ["p2", "sev-1", "FATAL", "high"] },
     { ...NONE, bigeyeSlaStatuses: ["Breached", "warn"] },
     { ...NONE, severities: ["it's", "100%", "a_b"] },
+    { ...NONE, severities: ["Critical"] },
   ];
 
   test("every source, every spelling, malformed metadata: SQL and code agree", () => {
@@ -409,6 +430,7 @@ describe("qualifiesSql parity with qualifies", () => {
     for (const s of ["Critical", "page", " PAGE", "warning", ""]) {
       writePrometheusAlert(db, { id: id(), openedAtMs: T, severity: s });
     }
+    writePrometheusAlert(db, { tool: "cloudwatch", id: id(), openedAtMs: T });
     writePagerdutyIncident(db, { id: id(), openedAtMs: T }); // null severity
     for (const l of ["fatal", "FATAL", "error", "high", "p2"]) {
       writeSentryIssue(db, { id: id(), level: l, firstSeenMs: T });
@@ -425,7 +447,10 @@ describe("qualifiesSql parity with qualifies", () => {
        VALUES ('pagerduty:bad1','pagerduty','incident','bad1','t',1,1,'{nope'),
               ('pagerduty:bad2','pagerduty','incident','bad2','t',1,1,'[1]'),
               ('pagerduty:bad3','pagerduty','incident','bad3','t',1,1,'{"severity": 1}'),
-              ('sentry:bad4','sentry','error_issue','bad4','t',1,1,NULL)`,
+              ('sentry:bad4','sentry','error_issue','bad4','t',1,1,NULL),
+              ('cloudwatch:bad5','cloudwatch','alert','bad5','t',1,1,'{nope'),
+              ('cloudwatch:bad6','cloudwatch','alert','bad6','t',1,1,'[1]'),
+              ('cloudwatch:bad7','cloudwatch','alert','bad7','t',1,1,NULL)`,
     );
     let compared = 0;
     for (const cfg of CONFIGS) {

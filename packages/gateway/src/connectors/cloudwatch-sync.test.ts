@@ -77,7 +77,7 @@ describeWithFetchRestore("cloudwatch-sync", () => {
       // peekStreams: describe-log-streams
       return { ok: true, text: streamsPage(2, Date.now() - 1000) };
     };
-    const sync = createCloudwatchSyncable({ ...opts(runner), runAwsCli: runner });
+    const sync = createCloudwatchSyncable(opts(runner));
     const r = await sync.sync(syncTestContext(db, profileOnlyVault(), "cloudwatch"), null);
     expect(r.itemsUpserted).toBe(1);
     expect(r.cursor).toContain("nimbus-cw1:");
@@ -142,9 +142,8 @@ describeWithFetchRestore("cloudwatch-sync", () => {
     );
   });
 
-  // ─── nextToken present → second page fetched ────────────────────────────
-  // Covers: token !== null && token !== "" branch (push --next-token)
-  test("follows nextToken to fetch additional log group pages", async () => {
+  // ─── nextToken present → the next run reads the second page ─────────────
+  test("a run reads one page of log groups, and the next run goes on with nextToken", async () => {
     const db = createMemoryIndexDb();
     let logGroupCall = 0;
 
@@ -154,6 +153,7 @@ describeWithFetchRestore("cloudwatch-sync", () => {
         if (logGroupCall === 1) {
           return { ok: true, text: logGroupsPage(["group-1"], "page-2-token") };
         }
+        expect(args).toContain("page-2-token");
         return { ok: true, text: logGroupsPage(["group-2"]) };
       }
       // describe-log-streams
@@ -161,10 +161,11 @@ describeWithFetchRestore("cloudwatch-sync", () => {
     };
 
     const sync = createCloudwatchSyncable(opts(runner));
-    const r = await sync.sync(syncTestContext(db, awsVault(), "cloudwatch"), null);
-
-    expect(logGroupCall).toBe(2);
-    expect(r.itemsUpserted).toBe(2);
+    const ctx = syncTestContext(db, awsVault(), "cloudwatch");
+    const first = await sync.sync(ctx, null);
+    expect([logGroupCall, first.itemsUpserted]).toEqual([1, 1]);
+    const second = await sync.sync(ctx, first.cursor);
+    expect([logGroupCall, second.itemsUpserted]).toEqual([2, 1]);
     expectServiceItemCount(db, "cloudwatch", 2);
   });
 
@@ -202,9 +203,8 @@ describeWithFetchRestore("cloudwatch-sync", () => {
     expect(r.itemsUpserted).toBe(1);
   });
 
-  // ─── second page fail (page > 0) → break (not firstPageFailed) ──────────
-  // Covers: !res.ok branch when page > 0 → break
-  test("breaks loop when a subsequent log-groups page fails", async () => {
+  // ─── second page fails → that run fails, and what was read stays ────────
+  test("a later page that fails fails its run and keeps what the first one brought", async () => {
     const db = createMemoryIndexDb();
     let logGroupCall = 0;
 
@@ -220,11 +220,10 @@ describeWithFetchRestore("cloudwatch-sync", () => {
     };
 
     const sync = createCloudwatchSyncable(opts(runner));
-    const r = await sync.sync(syncTestContext(db, awsVault(), "cloudwatch"), null);
-
-    // First page had group-1 → 1 upsert; second page failed → break (not empty pass)
-    expect(r.itemsUpserted).toBe(1);
-    expect(r.cursor).toContain("nimbus-cw1:");
+    const ctx = syncTestContext(db, awsVault(), "cloudwatch");
+    const first = await sync.sync(ctx, null);
+    await expect(sync.sync(ctx, first.cursor)).rejects.toThrow("aws logs describe-log-groups");
+    expectServiceItemCount(db, "cloudwatch", 1);
   });
 
   // ─── processLogGroup: entry is not a record → groupName undefined ─────────
@@ -360,7 +359,7 @@ describeWithFetchRestore("cloudwatch-sync", () => {
       ensureCloudwatchMcpRunning: async () => {},
     });
     expect(sync.serviceId).toBe("cloudwatch");
-    expect(sync.defaultIntervalMs).toBe(10 * 60 * 1000);
+    expect(sync.defaultIntervalMs).toBe(2 * 60 * 1000);
     expect(sync.initialSyncDepthDays).toBe(30);
   });
 

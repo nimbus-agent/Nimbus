@@ -51,7 +51,14 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
     const db = createMemoryIndexDb();
     try {
       const cfg = idx.serviceConfig({ serviceId: "payments", pagerdutyServices: ["PSVC1"] });
-      const resolver = idx.resolverFor(cfg);
+      // CloudWatch's alarm opens a record only when it is linked, so it has a service of its own.
+      const aws = idx.serviceConfig({
+        serviceId: "aws",
+        pagerdutyServices: [],
+        jsmAlertTags: [],
+        cloudwatchAlarms: ["aws-*"],
+      });
+      const resolver = idx.resolverFor(cfg, aws);
       const T = idx.T0;
       idx.markSynced(db, "slack", T);
       idx.writeDeployment(db, resolver, { service: "payments", startedAtMs: T - 600_000 });
@@ -77,12 +84,17 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
         { tool: "datadog", id: "D", openedAtMs: T, alertService: "z" },
         resolver,
       );
+      writers.writePrometheusAlert(
+        db,
+        { tool: "cloudwatch", id: "C", openedAtMs: T, name: "aws-5xx" },
+        resolver,
+      );
       db.run("UPDATE _meta SET value = '0' WHERE key = 'incident_alert_decisions_since_ms'");
       const deps: EngineDeps = {
         db,
         now: () => T + 60_000,
         emit: () => {},
-        loadServiceConfigs: () => idx.configMap(cfg),
+        loadServiceConfigs: () => idx.configMap(cfg, aws),
         readConfig: () => ({
           incident: { ...DEFAULT_INCIDENT_CONFIG, bigeyeSlaStatuses: ["breached"] },
           pagerdutyP1Aliases: [],
@@ -111,6 +123,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
           "prometheus",
           "grafana",
           "datadog",
+          "cloudwatch",
         ]) {
           await engine.trigger(svc);
         }
@@ -122,7 +135,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
         before,
       );
       expect((db.query("SELECT count(*) AS n FROM incident_record").get() as { n: number }).n).toBe(
-        8,
+        9,
       );
     } finally {
       db.close();

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { matchesDataModelGlob } from "../../metrics/data-model-glob.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import { matchesStarGlob } from "../../metrics/star-glob.ts";
 import type { DataItemView, DataLane, DataLineageView, GapNote } from "../incident-record-types.ts";
 import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, DATA_LIST_CAP, gap, oneLine } from "./caps.ts";
 import { dbtGap, dbtTests } from "./data-dbt.ts";
@@ -251,7 +251,7 @@ export function pagerdutyDataLane(
     )
     .all() as { ext: string }[];
   const globs = input.cfg.dataModels;
-  const keys = rows.map((r) => r.ext).filter((k) => globs.some((g) => matchesDataModelGlob(g, k)));
+  const keys = rows.map((r) => r.ext).filter((k) => globs.some((g) => matchesStarGlob(g, k)));
   return dataLane(db, {
     metadata: { monitoredDataModelKeys: keys },
     openedAtMs: input.openedAtMs,

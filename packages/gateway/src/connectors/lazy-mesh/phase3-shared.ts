@@ -10,6 +10,7 @@
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import { AWS_OUTPUT_ENCODING } from "../_lib/aws-cli.ts";
 import type { ConnectorServiceId } from "../connector-catalog.ts";
 import { type ConnectorSecretKeyOf, readConnectorSecret } from "../connector-vault.ts";
 import { cliEnvFor } from "../local-auth/local-auth-env.ts";
@@ -206,7 +207,10 @@ export async function loadAwsCreds(
   if (storedRegion !== "" && reg === "") warnRegionRefused(serviceId);
   const prof = await readSecret(vault, "aws", "profile");
   const ok = (ak !== "" && sk !== "" && (reg !== "" || prof !== "")) || (prof !== "" && ak === "");
-  const env: Record<string, string> = { ...cliEnvFor("aws", process.env) };
+  const env: Record<string, string> = {
+    ...cliEnvFor("aws", process.env),
+    ...AWS_OUTPUT_ENCODING,
+  };
   if (ak !== "") {
     env["AWS_ACCESS_KEY_ID"] = ak;
   }

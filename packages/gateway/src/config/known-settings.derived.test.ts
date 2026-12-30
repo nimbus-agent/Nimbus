@@ -87,7 +87,7 @@ const NOT_SETTINGS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   "config/nimbus-toml/tool-generation.ts": { [VALUE]: "off local" },
   "config/notifications-toml.ts": { [VALUE]: "full title_only off" },
   "config/oncall-push-toml.ts": {
-    [VALUE]: "jira sentry montecarlo bigeye prometheus grafana datadog",
+    [VALUE]: "jira sentry montecarlo bigeye prometheus grafana datadog cloudwatch",
   },
   "config/pack-settable.ts": { [FIELD]: "passthrough", [JOB]: "name" },
   "config/personalization-toml.ts": {

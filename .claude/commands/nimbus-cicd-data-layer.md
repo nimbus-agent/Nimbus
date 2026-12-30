@@ -72,12 +72,13 @@ deploy_environments = ["production"]
 # Phase 10 IC2 (all optional): bind other systems' items to this service
 jsm_alert_tags = ["payments"]
 alert_services = ["payments-api"]   # what monitoring alerts (Prometheus, Grafana, Datadog) call it, besides its id
+cloudwatch_alarms = ["payments-*"]   # CloudWatch alarms by name; only a linked one opens an incident record
 sentry_projects = ["payments-api"]
 data_models = ["analytics.payments.*"]
 depends_on = ["ledger"]
 ```
 
-`ServiceConfig` carries these as `jsmAlertTags`, `alertServices`, `sentryProjects`, `dataModels` and `dependsOn` (spread `NO_INCIDENT_BINDINGS` in a literal); `buildServiceIdentityResolver` binds a `jira:alert`, a monitoring alert (`prometheus:alert`, `grafana:alert`, `datadog:alert`; `excluded` for an environment the service is not deployed to), a Sentry error issue and a Monte Carlo or Bigeye test through them as a fourth step after the existing three.
+`ServiceConfig` carries these as `jsmAlertTags`, `alertServices`, `cloudwatchAlarms`, `sentryProjects`, `dataModels` and `dependsOn` (spread `NO_INCIDENT_BINDINGS` in a literal); `buildServiceIdentityResolver` binds a `jira:alert`, a monitoring alert (`prometheus:alert`, `grafana:alert`, `datadog:alert`; `excluded` for an environment the service is not deployed to), a CloudWatch alarm (`cloudwatch:alert`, by its name), a Sentry error issue and a Monte Carlo or Bigeye test through them as a fourth step after the existing three.
 
 The provider prefix (`github:`, `gitlab:`, `bitbucket:`, `jenkins:`, `circleci:`) maps to `service` column values via `providerServiceColumns` in `dora-config.ts`. Adding a new provider means adding the `DoraProvider` literal, a `KNOWN_PROVIDERS` entry and a `providerServiceColumns` case.
 

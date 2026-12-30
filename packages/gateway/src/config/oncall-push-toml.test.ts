@@ -36,12 +36,12 @@ describe("[oncall.push] config", () => {
     });
   });
 
-  test("sources: default pagerduty, eight ids accepted, unknown dropped, empty disables", () => {
+  test("sources: default pagerduty, nine ids accepted, unknown dropped, empty disables", () => {
     expect(DEFAULT_ONCALL_PUSH_CONFIG.sources).toEqual(["pagerduty"]);
     const one = (v: string) => parseNimbusTomlOncallPush(`[oncall.push]\nsources = ${v}\n`).sources;
     expect(
       one(
-        '["PagerDuty", "jira", "sentry", "montecarlo", "bigeye", "prometheus", "grafana", "datadog", "jira"]',
+        '["PagerDuty", "jira", "sentry", "montecarlo", "bigeye", "prometheus", "grafana", "datadog", "cloudwatch", "jira"]',
       ),
     ).toEqual([
       "pagerduty",
@@ -52,6 +52,7 @@ describe("[oncall.push] config", () => {
       "prometheus",
       "grafana",
       "datadog",
+      "cloudwatch",
     ]);
     expect(one('["jira", "slack", "x"]')).toEqual(["jira"]);
     expect(one("[]")).toEqual([]);

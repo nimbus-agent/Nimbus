@@ -27,6 +27,7 @@ export type FixtureService =
   | "prometheus"
   | "grafana"
   | "datadog"
+  | "cloudwatch"
   | "slack";
 
 export function fixtureCtx(
@@ -204,7 +205,7 @@ export function writeBigeyeIssue(
 
 export type PrometheusFixture = {
   /** Another monitoring tool: its alerts have the same shape. */
-  readonly tool?: "prometheus" | "grafana" | "datadog";
+  readonly tool?: "prometheus" | "grafana" | "datadog" | "cloudwatch";
   readonly id: string;
   readonly name?: string;
   readonly alertService?: string;
@@ -228,18 +229,23 @@ export function writePrometheusAlert(
 ): string {
   const closedAtMs = f.closedAtMs ?? null;
   const service = f.tool ?? "prometheus";
+  // CloudWatch knows no labels: its alarm has only a name.
+  const key =
+    service === "cloudwatch"
+      ? { name: f.name ?? `payments-${f.id}`, service: "", environment: "", severity: "" }
+      : {
+          name: f.name ?? `Alert${f.id}`,
+          service: f.alertService ?? "payments",
+          environment: f.environment ?? "prod",
+          severity: f.severity ?? "critical",
+        };
   fixtureCtx(db, service, resolver).upsertItem(
     alertItem({
       service,
       episode: {
         externalId: f.id,
         keyHash: "h",
-        key: {
-          name: f.name ?? `Alert${f.id}`,
-          service: f.alertService ?? "payments",
-          environment: f.environment ?? "prod",
-          severity: f.severity ?? "critical",
-        },
+        key,
         status: closedAtMs === null ? "open" : "closed",
         openedAtMs: f.openedAtMs,
         openedExact: f.openedExact ?? true,

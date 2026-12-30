@@ -26,6 +26,7 @@ const KEY_FOR_SOURCE: Readonly<Record<TriggerService, string>> = {
   prometheus: "alert_services",
   grafana: "alert_services",
   datadog: "alert_services",
+  cloudwatch: "cloudwatch_alarms",
 };
 
 const KEY_HINT: Readonly<Record<TriggerService, string>> = {
@@ -37,6 +38,7 @@ const KEY_HINT: Readonly<Record<TriggerService, string>> = {
   prometheus: "add this alert's service name to `alert_services`",
   grafana: "add this alert's service name to `alert_services`",
   datadog: "add this alert's service name to `alert_services`",
+  cloudwatch: "add this alarm's name to `cloudwatch_alarms`",
 };
 
 function str(meta: Record<string, unknown>, key: string): string | null {
@@ -57,6 +59,7 @@ function viaOf(
   if (repo !== null && cfg.repos.some((r) => r.providerId === repo)) return "repo";
   if (service === "jira") return "jsm_alert_tag";
   if (service === "sentry") return "sentry_project";
+  if (service === "cloudwatch") return "cloudwatch_alarm";
   if (triggerClassOf(service) === "monitoring") return "alert_service";
   if (service === "montecarlo" || service === "bigeye") return "data_model";
   return "pagerduty_service";

@@ -297,7 +297,9 @@ describe("investigateRecord", () => {
     expect(codes).not.toContain("live_prometheus");
     expect(codes).not.toContain("live_datadog");
     const fresh = inv?.freshness.map((f) => f.service);
-    expect(fresh).toEqual(expect.arrayContaining(["prometheus", "grafana", "datadog"]));
+    expect(fresh).toEqual(
+      expect.arrayContaining(["prometheus", "grafana", "datadog", "cloudwatch"]),
+    );
   });
 
   test("the unindexed backends are gaps that say whether the connector is connected", async () => {

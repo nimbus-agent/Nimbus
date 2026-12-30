@@ -33,6 +33,10 @@ describe("lane 1, binding", () => {
         "alert_service",
       ],
       [
+        { service: "cloudwatch", type: "alert", metadata: { alert_name: "payments-5xx" } },
+        "cloudwatch_alarm",
+      ],
+      [
         {
           service: "montecarlo",
           type: "data_quality_test",
@@ -89,6 +93,7 @@ describe("lane 1, binding", () => {
       ["prometheus", "alert_services"],
       ["grafana", "alert_services"],
       ["datadog", "alert_services"],
+      ["cloudwatch", "cloudwatch_alarms"],
       ["montecarlo", "data_models"],
       ["bigeye", "data_models"],
     ] as const) {

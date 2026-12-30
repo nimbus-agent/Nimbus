@@ -32,8 +32,8 @@ import { isRecord } from "../util/json-object.ts";
  *
  * Backend: SENTRY. It is the one backend that already has BOTH a read tool (`sentry_issue_list`) and a binding the
  * owner declared (`[ci.service.<id>] sentry_projects`), and the index already keeps its issues, so a live read
- * shows what the sync has not yet picked up and the current status and counts. New Relic and CloudWatch
- * have neither a binding nor a read tool, so they stay Gaps that say so.
+ * shows what the sync has not yet picked up and the current status and counts. New Relic has
+ * neither a binding nor a read tool, and CloudWatch's logs have no binding, so both stay Gaps that say so.
  *
  * Each read is one `execute()` on the remediation executor's factory (consent only from a person on the asking
  * connection if org policy asks for one, no delegation, the audit row and the I29 egress row carrying the

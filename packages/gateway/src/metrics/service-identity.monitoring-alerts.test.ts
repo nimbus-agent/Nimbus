@@ -112,3 +112,49 @@ describe("which service a monitoring alert is about", () => {
     }
   });
 });
+
+describe("which service a CloudWatch alarm is about", () => {
+  const API = service("api", { cloudwatchAlarms: ["checkout-*", "My Alarm"] });
+  const alarm = (alert_name: unknown, cfg = [API]) =>
+    resolved({ alert_name, alert_service: "" }, cfg, { service: "cloudwatch", type: "alert" });
+
+  test("the one whose cloudwatch_alarms match its name, upper and lower case counting", () => {
+    for (const name of ["checkout-5xx", "checkout-", "My Alarm"]) {
+      expect(alarm(name)).toEqual(bound("api"));
+    }
+    for (const name of ["Checkout-5xx", "my alarm", "a checkout-5xx", "api", "", null, 5]) {
+      expect(alarm(name)).toEqual(UNKNOWN);
+    }
+  });
+
+  test("a name with several spaces, or of the longest kind, is matched as it is written", () => {
+    const long = `${"x".repeat(250)}-5xx`;
+    const cfg = service("api", { cloudwatchAlarms: ["payments  errors", long] });
+    for (const name of ["payments errors", long]) expect(alarm(name, [cfg])).toEqual(bound("api"));
+  });
+
+  test("the patterns are for CloudWatch only, and other tools' names are not for it", () => {
+    expect(resolved({ alert_name: "checkout-5xx" }, [API])).toEqual(UNKNOWN);
+    const item = { service: "cloudwatch", type: "log_group" };
+    expect(resolved({ alert_name: "checkout-5xx" }, [API], item)).toEqual(UNKNOWN);
+  });
+
+  test("two services that claim one alarm: the first in the settings, and one warning", () => {
+    const warnings: unknown[] = [];
+    const resolve = buildServiceIdentityResolver(
+      configs(API, service("web", { cloudwatchAlarms: ["*-5xx"] })),
+      (w) => warnings.push(w),
+    );
+    const item = { service: "cloudwatch", type: "alert", metadata: { alert_name: "checkout-5xx" } };
+    expect(resolve(item)).toEqual(bound("api"));
+    expect(resolve(item)).toEqual(bound("api"));
+    expect(warnings).toEqual([
+      {
+        bindingKind: "cloudwatch_alarm",
+        key: "checkout-5xx",
+        chosenServiceId: "api",
+        candidateServiceIds: ["api", "web"],
+      },
+    ]);
+  });
+});

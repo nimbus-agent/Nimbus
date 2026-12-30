@@ -112,6 +112,7 @@ const CLOSED_WORDS: Readonly<Record<TriggerService, readonly string[]>> = {
   prometheus: ["closed"],
   grafana: ["closed"],
   datadog: ["closed"],
+  cloudwatch: ["closed"],
 };
 
 /** Whether a status VALUE (e.g. an `item_history` new value) reads closed for `service`. */
@@ -243,6 +244,14 @@ function bigeyeFacts(meta: Meta): TriggerFacts {
   };
 }
 
+/** CloudWatch has no severity. The owner says which alarms matter by linking them, and those are critical. */
+const CLOUDWATCH_SEVERITY = "critical";
+
+function cloudwatchAlarmFacts(meta: Meta): TriggerFacts {
+  const severity = CLOUDWATCH_SEVERITY;
+  return { ...monitoringAlertFacts(meta), severity, severityRaw: severity };
+}
+
 const FACTS_BY_SERVICE: Readonly<Record<TriggerService, (meta: Meta) => TriggerFacts>> = {
   pagerduty: pagerdutyFacts,
   jira: jsmFacts,
@@ -252,6 +261,7 @@ const FACTS_BY_SERVICE: Readonly<Record<TriggerService, (meta: Meta) => TriggerF
   prometheus: monitoringAlertFacts,
   grafana: monitoringAlertFacts,
   datadog: monitoringAlertFacts,
+  cloudwatch: cloudwatchAlarmFacts,
 };
 
 /** What only an alert of a monitoring tool says. Everything a tool may leave out has a value here. */
@@ -265,7 +275,7 @@ export type MonitoringFacts = {
   readonly openedExact: boolean;
 };
 
-// lane-census: scope=alert service=prometheus,grafana,datadog
+// lane-census: scope=alert service=prometheus,grafana,datadog,cloudwatch
 export function monitoringFacts(meta: Meta): MonitoringFacts {
   const muted = str(meta, "muted");
   return {
@@ -295,6 +305,7 @@ const DEFAULT_LABELS: Readonly<Record<TriggerService, readonly string[]>> = {
   prometheus: ["critical", "page", "p1"],
   grafana: ["critical", "page", "p1"],
   datadog: ["critical", "page", "p1"],
+  cloudwatch: [CLOUDWATCH_SEVERITY],
 };
 
 /**
@@ -336,8 +347,8 @@ export function qualifies(
   return label !== null && labels.includes(label);
 }
 
-/** The metadata key each source's qualifying label is read from. */
-const LABEL_KEY: Readonly<Record<TriggerService, string>> = {
+/** The metadata key each source's qualifying label is read from. CloudWatch stores none. */
+const LABEL_KEY: Readonly<Record<Exclude<TriggerService, "cloudwatch">, string>> = {
   pagerduty: "severity",
   jira: "priority",
   sentry: "level",
@@ -367,8 +378,15 @@ export function qualifiesSql(
 ): QualifiesSql {
   const labels = qualifyingLabels(service, config);
   if (labels.length === 0) return { clause: "0", params: [] };
-  const path = `'$.${LABEL_KEY[service]}'`;
   const col = `${alias}.metadata`;
+  if (service === "cloudwatch") {
+    if (!labels.includes(CLOUDWATCH_SEVERITY)) return { clause: "0", params: [] };
+    return {
+      clause: `CASE WHEN json_valid(${col}) THEN json_type(${col}) = 'object' ELSE 0 END`,
+      params: [],
+    };
+  }
+  const path = `'$.${LABEL_KEY[service]}'`;
   const text = `CASE WHEN json_valid(${col}) AND json_type(${col}, ${path}) = 'text' THEN lower(trim(json_extract(${col}, ${path}))) END`;
   const expr =
     service === "montecarlo"

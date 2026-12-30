@@ -8,6 +8,8 @@ import { flattenOncallText } from "../oncall-shift-items.ts";
 
 /** Quiet for less than this, and an alert that fires again is still the same episode. */
 export const CONTINUE_MS = 30 * 60_000;
+/** Near enough that two points in a row belong to one time. */
+export const POINT_EVERY_MS = CONTINUE_MS - 10 * 60_000;
 /** Quiet for this long, and an episode is over. */
 export const QUIET_MS = 10 * 60_000;
 

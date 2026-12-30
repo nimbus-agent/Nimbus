@@ -7,13 +7,13 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 831,
-    "writes": 163,
+    "reads": 836,
+    "writes": 166,
     "unmatchedItemReads": 109,
     "totalAbsence": 51,
     "partialCoverage": 58,
     "ambiguousReadCount": 10,
-    "parameterizedReads": 37,
+    "parameterizedReads": 40,
     "nonItemReads": 12,
     "unscopedReads": 10,
     "annotationErrors": 0
@@ -80,21 +80,21 @@
       "kind": "type",
       "value": "belongs_to",
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 162
+      "line": 165
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 162
+      "line": 165
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 163
+      "line": 166
     },
     {
       "table": "item",
@@ -605,49 +605,49 @@
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/preflight/deploy-risk/system-state.ts",
-      "line": 47
+      "line": 48
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/preflight/deploy-risk/system-state.ts",
-      "line": 48
+      "line": 49
     },
     {
       "table": "item",
       "kind": "type",
       "value": "alert",
       "file": "packages/gateway/src/preflight/deploy-risk/system-state.ts",
-      "line": 59
+      "line": 60
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/preflight/deploy-risk/system-state.ts",
-      "line": 60
+      "line": 61
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "severity",
       "file": "packages/gateway/src/preflight/deploy-risk/system-state.ts",
-      "line": 91
+      "line": 92
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/preflight/deploy-risk/system-state.ts",
-      "line": 93
+      "line": 94
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "priority",
       "file": "packages/gateway/src/preflight/deploy-risk/system-state.ts",
-      "line": 122
+      "line": 123
     },
     {
       "table": "graph_entity",
@@ -899,28 +899,35 @@
       "kind": "metadata-key",
       "value": "tags",
       "file": "packages/gateway/src/metrics/service-identity/incident-bindings.ts",
-      "line": 85
+      "line": 86
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "alert_service",
       "file": "packages/gateway/src/metrics/service-identity/incident-bindings.ts",
-      "line": 97
+      "line": 98
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "alert_name",
+      "file": "packages/gateway/src/metrics/service-identity/incident-bindings.ts",
+      "line": 111
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "project",
       "file": "packages/gateway/src/metrics/service-identity/incident-bindings.ts",
-      "line": 107
+      "line": 123
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "monitoredDataModelKeys",
       "file": "packages/gateway/src/metrics/service-identity/incident-bindings.ts",
-      "line": 117
+      "line": 133
     },
     {
       "table": "item",
@@ -1263,21 +1270,35 @@
       "kind": "type",
       "value": "alert",
       "file": "packages/gateway/src/index/alert-episode-store.ts",
-      "line": 66
+      "line": 71
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/index/alert-episode-store.ts",
-      "line": 68
+      "line": 73
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "last_seen_ms",
       "file": "packages/gateway/src/index/alert-episode-store.ts",
-      "line": 69
+      "line": 74
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "last_seen_ms",
+      "file": "packages/gateway/src/index/alert-episode-store.ts",
+      "line": 75
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "key_hash",
+      "file": "packages/gateway/src/index/alert-episode-store.ts",
+      "line": 77
     },
     {
       "table": "item",
@@ -1550,21 +1571,21 @@
       "kind": "type",
       "value": "alert",
       "file": "packages/gateway/src/index/quiet-monitoring-alerts.ts",
-      "line": 13
+      "line": 14
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "muted",
       "file": "packages/gateway/src/index/quiet-monitoring-alerts.ts",
-      "line": 15
+      "line": 16
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "severity",
       "file": "packages/gateway/src/index/quiet-monitoring-alerts.ts",
-      "line": 16
+      "line": 18
     },
     {
       "table": "item",
@@ -1879,42 +1900,42 @@
       "kind": "metadata-key",
       "value": "assignee_emails",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 92
+      "line": 104
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "assignedTo",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 97
+      "line": 109
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 327
+      "line": 283
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 328
+      "line": 284
     },
     {
       "table": "item",
       "kind": "type",
       "value": "error_issue",
       "file": "packages/gateway/src/incident/investigate.ts",
-      "line": 192
+      "line": 190
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "project",
       "file": "packages/gateway/src/incident/investigate.ts",
-      "line": 193
+      "line": 191
     },
     {
       "table": "item",
@@ -1938,11 +1959,25 @@
       "line": 40
     },
     {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "baseline",
+      "file": "packages/gateway/src/incident/trigger-facts.ts",
+      "line": 284
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "opened_exact",
+      "file": "packages/gateway/src/incident/trigger-facts.ts",
+      "line": 285
+    },
+    {
       "table": "graph_relation",
       "kind": "type",
       "value": "correlates_with",
       "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 45
+      "line": 46
     },
     {
       "table": "item",
@@ -2040,7 +2075,7 @@
       "kind": "metadata-key",
       "value": "occurredAt",
       "file": "packages/gateway/src/incident/lanes/prior.ts",
-      "line": 97
+      "line": 105
     },
     {
       "table": "item",
@@ -5484,28 +5519,28 @@
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/incident/lanes/prior.ts",
-      "line": 19
+      "line": 20
     },
     {
       "table": "item",
       "kind": "type",
       "value": "alert",
       "file": "packages/gateway/src/incident/lanes/prior.ts",
-      "line": 19
+      "line": 20
     },
     {
       "table": "item",
       "kind": "type",
       "value": "error_issue",
       "file": "packages/gateway/src/incident/lanes/prior.ts",
-      "line": 19
+      "line": 20
     },
     {
       "table": "item",
       "kind": "type",
       "value": "data_quality_test",
       "file": "packages/gateway/src/incident/lanes/prior.ts",
-      "line": 19
+      "line": 20
     },
     {
       "table": "item",
@@ -6196,7 +6231,7 @@
         "monitorId"
       ],
       "file": "packages/gateway/src/connectors/datadog-sync.ts",
-      "line": 41
+      "line": 109
     },
     {
       "service": "dbt",
@@ -6503,7 +6538,7 @@
         "uid"
       ],
       "file": "packages/gateway/src/connectors/grafana-sync.ts",
-      "line": 65
+      "line": 94
     },
     {
       "service": "great_expectations",
@@ -8387,6 +8422,75 @@
       ],
       "file": "packages/gateway/src/connectors/monitoring/alert-item.ts",
       "line": 0
+    },
+    {
+      "service": "grafana",
+      "itemType": "alert",
+      "metadataKeys": [
+        "alert_name",
+        "alert_service",
+        "baseline",
+        "closed_at_ms",
+        "environment",
+        "instances",
+        "key_hash",
+        "last_seen_ms",
+        "meta_v",
+        "muted",
+        "opened_at_ms",
+        "opened_exact",
+        "reopened_at_ms",
+        "severity",
+        "status"
+      ],
+      "file": "packages/gateway/src/connectors/monitoring/alert-item.ts",
+      "line": 0
+    },
+    {
+      "service": "datadog",
+      "itemType": "alert",
+      "metadataKeys": [
+        "alert_name",
+        "alert_service",
+        "baseline",
+        "closed_at_ms",
+        "environment",
+        "instances",
+        "key_hash",
+        "last_seen_ms",
+        "meta_v",
+        "muted",
+        "opened_at_ms",
+        "opened_exact",
+        "reopened_at_ms",
+        "severity",
+        "status"
+      ],
+      "file": "packages/gateway/src/connectors/monitoring/alert-item.ts",
+      "line": 0
+    },
+    {
+      "service": "cloudwatch",
+      "itemType": "alert",
+      "metadataKeys": [
+        "alert_name",
+        "alert_service",
+        "baseline",
+        "closed_at_ms",
+        "environment",
+        "instances",
+        "key_hash",
+        "last_seen_ms",
+        "meta_v",
+        "muted",
+        "opened_at_ms",
+        "opened_exact",
+        "reopened_at_ms",
+        "severity",
+        "status"
+      ],
+      "file": "packages/gateway/src/connectors/monitoring/alert-item.ts",
+      "line": 0
     }
   ],
   "unmatchedItemReads": [
@@ -9498,7 +9602,7 @@
     },
     {
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 223
+      "line": 226
     },
     {
       "file": "packages/gateway/src/ownership/ownership-store.ts",
@@ -9533,8 +9637,20 @@
       "line": 321
     },
     {
+      "file": "packages/gateway/src/incident/alert-decider.ts",
+      "line": 69
+    },
+    {
+      "file": "packages/gateway/src/incident/alert-decider.ts",
+      "line": 100
+    },
+    {
       "file": "packages/gateway/src/incident/incident-selection.ts",
       "line": 34
+    },
+    {
+      "file": "packages/gateway/src/incident/outage-items.ts",
+      "line": 93
     },
     {
       "file": "packages/gateway/src/incident/radar-read.ts",

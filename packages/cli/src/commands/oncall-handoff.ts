@@ -206,6 +206,7 @@ const SOURCE_LABEL: Record<string, string> = {
   prometheus: "Prometheus",
   grafana: "Grafana",
   datadog: "Datadog",
+  cloudwatch: "CloudWatch",
 };
 const label = (s: string): string => SOURCE_LABEL[s] ?? clean(s);
 

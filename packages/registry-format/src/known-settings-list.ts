@@ -54,6 +54,7 @@ const SERVICE_KEYS = [
   "deploy_environments",
   "jsm_alert_tags",
   "alert_services",
+  "cloudwatch_alarms",
   "sentry_projects",
   "data_models",
   "depends_on",

@@ -176,8 +176,8 @@ function matchingRepoUrnKey(item: ServiceIdentityItem, cfg: ServiceConfig): stri
  *      `ServiceConfig` whose `repos` contains a matching URN.
  *   4. (Phase 10 IC2) the incident-engine binding keys, keyed on `(service, type)`: a `jira:alert`'s
  *      `tags` against `jsmAlertTags`, a monitoring alert's `alert_service` against each service id and its
- *      `alertServices` (`excluded` for another environment), a `sentry:error_issue`'s `project` against `sentryProjects`, and a
- *      Monte Carlo or Bigeye `data_quality_test`'s `monitoredDataModelKeys` against `dataModels` globs.
+ *      `alertServices` (`excluded` for another environment), a CloudWatch alarm's name against
+ *      `cloudwatchAlarms`, a `sentry:error_issue`'s `project` against `sentryProjects`, and a Monte Carlo or Bigeye `data_quality_test`'s `monitoredDataModelKeys` against `dataModels` globs.
  *
  * A `deployment`-typed item additionally passes `deploymentBindingResolution`
  * against whichever `ServiceConfig` matched (I-1/F2) — a non-prod (or,

@@ -31,6 +31,7 @@ import {
 import { qualifies, qualifiesSql, type TriggerConfig, triggerFacts } from "./trigger-facts.ts";
 import {
   isTriggerPair,
+  opensOnlyWhenLinked,
   servicesOfClass,
   TRIGGER_SOURCES,
   type TriggerService,
@@ -74,7 +75,8 @@ function countsToday(x: OutageItem): boolean {
   if (x.monitoring === null || x.monitoring.muted === "yes" || x.bound.kind === "excluded") {
     return false;
   }
-  return x.bound.kind === "bound" || PRODUCTION.has(x.monitoring.environment.toLowerCase());
+  if (x.bound.kind === "bound") return true;
+  return !opensOnlyWhenLinked(x.service) && PRODUCTION.has(x.monitoring.environment.toLowerCase());
 }
 
 /**

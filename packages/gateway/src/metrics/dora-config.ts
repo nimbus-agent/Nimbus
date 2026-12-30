@@ -18,6 +18,8 @@ export type ServiceConfig = {
   readonly jsmAlertTags: readonly string[];
   /** What monitoring alerts call this service in their label, besides its id (case-insensitive match). */
   readonly alertServices: readonly string[];
+  /** CloudWatch alarms bound to this service: names, `*` for any run of characters (case-sensitive). */
+  readonly cloudwatchAlarms: readonly string[];
   /** Sentry project slugs bound to this service (exact match). */
   readonly sentryProjects: readonly string[];
   /** Warehouse data-model globs bound to this service (`*` only, lower-cased). */
@@ -60,6 +62,7 @@ export const NO_INCIDENT_BINDINGS: Pick<
   ServiceConfig,
   | "jsmAlertTags"
   | "alertServices"
+  | "cloudwatchAlarms"
   | "sentryProjects"
   | "dataModels"
   | "dependsOn"
@@ -70,6 +73,7 @@ export const NO_INCIDENT_BINDINGS: Pick<
 > = Object.freeze({
   jsmAlertTags: [],
   alertServices: [],
+  cloudwatchAlarms: [],
   sentryProjects: [],
   dataModels: [],
   dependsOn: [],

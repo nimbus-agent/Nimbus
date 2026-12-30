@@ -267,6 +267,15 @@ describe("buildNoDownstreamIncidentSql", () => {
       expect(alert(severity, "no")).toEqual(["da"]);
   });
 
+  test("a CloudWatch alarm has no severity: it counts unless it is muted", () => {
+    const alarm = (muted: string) =>
+      followedBy("cloudwatch", JSON.stringify({ severity: "", muted }));
+    expect(alarm("no")).toEqual([]);
+    expect(alarm("unknown")).toEqual([]);
+    expect(alarm("yes")).toEqual(["da"]);
+    expect(followedBy("cloudwatch", "{not json")).toEqual([]);
+  });
+
   test("an alert of any other tool counts whatever its metadata says", () => {
     expect(followedBy("jira", JSON.stringify({ priority: "P5" }))).toEqual([]);
     expect(followedBy("jira", JSON.stringify({ severity: "warning", muted: "yes" }))).toEqual([]);

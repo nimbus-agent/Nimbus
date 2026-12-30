@@ -63,7 +63,7 @@ export function selectAlertEpisodes(
   sinceMs: number,
   sinceByKey: ReadonlyMap<string, number> = new Map(),
 ): StoredEpisode[] {
-  // lane-census: scope=alert service=prometheus,grafana,datadog
+  // lane-census: scope=alert service=prometheus,grafana,datadog,cloudwatch
   const rows = db
     .query<Row, [string, string, number]>(
       `WITH listed(key_hash, since_ms) AS MATERIALIZED (SELECT key, value FROM json_each(?))

@@ -1,5 +1,5 @@
 // What a sync does with a list of the alerts that fire now: continue, close and store them, and remember in
-// its cursor what it has read. For the tools that say only that (Grafana, Datadog).
+// its cursor what it has read. For the tools that list them (Grafana, Datadog, CloudWatch).
 
 import type { SyncContext } from "../../sync/types.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
@@ -8,6 +8,7 @@ import {
   advanceEpisodes,
   CONTINUE_MS,
   type Episode,
+  POINT_EVERY_MS,
   type StoredEpisode,
 } from "./alert-episodes.ts";
 import { capNewEpisodes } from "./alert-item.ts";
@@ -28,11 +29,17 @@ export function marksOf(cursor: string | null, prefix: string): FiringMarks {
   return { alertsRead: payload?.["alerts"] === 1, leftSome: payload?.["leftSome"] === true };
 }
 
-export function cursorOf(prefix: string, { alertsRead, leftSome }: FiringMarks): string {
+/** `more` is what a tool remembers besides. */
+export function cursorOf(
+  prefix: string,
+  { alertsRead, leftSome }: FiringMarks,
+  more: Readonly<Record<string, unknown>> = {},
+): string {
   return encodeNimbusJsonCursor(prefix, {
     pass: 1,
     ...(alertsRead ? { alerts: 1 } : {}),
     ...(leftSome ? { leftSome: true } : {}),
+    ...more,
   });
 }
 
@@ -43,18 +50,29 @@ export function cursorOf(prefix: string, { alertsRead, leftSome }: FiringMarks):
 function seriesOf(a: FiringAlert, open: ReadonlyMap<string, StoredEpisode>, nowMs: number) {
   const before = a.sinceKnown ? undefined : open.get(a.keyHash);
   if (before === undefined) return a.series;
-  const count = a.series.points.at(-1)?.[1] ?? 1;
+  const [first, second] = a.series.points;
+  if (first !== undefined && second !== undefined) {
+    const between: (readonly [number, number])[] = [];
+    for (let ms = before.lastSeenAtMs; ms < first[0]; ms += POINT_EVERY_MS) {
+      between.push([ms, first[1]]);
+    }
+    return { key: a.series.key, points: [...between, ...a.series.points] };
+  }
+  const [atMs, count] = a.series.points.at(-1) ?? [nowMs, 1];
   const points: AlertSeries["points"] =
-    before.lastSeenAtMs < nowMs
+    before.lastSeenAtMs < atMs
       ? [
           [before.lastSeenAtMs, count],
-          [nowMs, count],
+          [atMs, count],
         ]
-      : [[Math.max(before.openedAtMs, nowMs), count]];
+      : [[Math.max(before.openedAtMs, atMs), count]];
   return { key: a.series.key, points, unbroken: true as const };
 }
 
-/** `firing` is everything that fires at `nowMs`, the tool's own clock, with one entry per alert. */
+/**
+ * `firing` is everything that fires at `nowMs`, the tool's own clock, with one entry per alert. A tool that also
+ * says what happened since `fromMs` puts that into the series, and adds what is over by now.
+ */
 export function storeFiringAlerts(
   ctx: SyncContext,
   service: string,
@@ -62,18 +80,19 @@ export function storeFiringAlerts(
     readonly firing: readonly FiringAlert[];
     readonly marks: FiringMarks;
     readonly nowMs: number;
+    readonly fromMs?: number;
   },
 ): { readonly stored: number; readonly left: number; readonly marks: FiringMarks } {
-  const { firing, marks, nowMs } = input;
+  const { firing, marks, nowMs, fromMs = nowMs } = input;
   // One that was gone for longer than `CONTINUE_MS` and has the same beginning is still the same alert.
   const sinceByKey = new Map(firing.map((a) => [a.keyHash, a.sinceMs - 1]));
-  const stored = ctx.alertEpisodes(nowMs - CONTINUE_MS, sinceByKey);
+  const stored = ctx.alertEpisodes(fromMs - CONTINUE_MS, sinceByKey);
   const open = new Map(stored.filter((e) => e.status === "open").map((e) => [e.keyHash, e]));
   const { kept, left } = capNewEpisodes(
     advanceEpisodes({
       stored,
       seen: firing.map((a) => seriesOf(a, open, nowMs)),
-      fromMs: nowMs,
+      fromMs,
       nowMs,
     }),
   );
@@ -83,12 +102,14 @@ export function storeFiringAlerts(
   const byFirstRule = !marks.alertsRead || marks.leftSome;
   // One without a known beginning may be weeks old.
   const isBaseline = (e: Episode): boolean =>
-    byFirstRule && (e.openedAtMs < nowMs - DAY_MS || listed.get(e.keyHash)?.sinceKnown === false);
+    (byFirstRule && (e.openedAtMs < nowMs - DAY_MS || !e.openedExact)) ||
+    (!marks.alertsRead && e.status === "closed");
   storeAlerts(
     ctx,
     service,
     kept.map((episode) => {
-      const now = episode.status === "open" ? listed.get(episode.keyHash) : undefined;
+      const isMeant = episode.status === "open" || episode.previous === null;
+      const now = isMeant ? listed.get(episode.keyHash) : undefined;
       const told = now?.muted === "unknown" ? undefined : now?.muted;
       return {
         episode,

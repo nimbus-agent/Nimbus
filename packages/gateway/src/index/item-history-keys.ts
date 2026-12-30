@@ -122,6 +122,7 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
   ["prometheus:alert", MONITORING_ALERT],
   ["grafana:alert", MONITORING_ALERT],
   ["datadog:alert", MONITORING_ALERT],
+  ["cloudwatch:alert", MONITORING_ALERT],
   [
     "github:pr",
     spec({

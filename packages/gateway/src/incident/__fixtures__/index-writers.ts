@@ -39,6 +39,7 @@ export function serviceConfig(over: Partial<ServiceConfig> = {}): ServiceConfig 
     sentryProjects: ["payments-api"],
     dataModels: ["analytics.payments.*"],
     alertServices: ["payments"],
+    cloudwatchAlarms: ["payments-*"],
     ...over,
   };
 }

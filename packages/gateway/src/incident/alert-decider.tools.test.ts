@@ -33,7 +33,12 @@ describe.each(["grafana", "datadog"] as const)(
       await w.monitoringSync(tool);
       expect(w.records()).toEqual([a]);
     });
+  },
+);
 
+describe.each(["grafana", "datadog", "cloudwatch"] as const)(
+  "%s's alerts share records with the other tools'",
+  (tool) => {
     test("it joins the record of a page", async () => {
       const w = world();
       w.connect("pagerduty");
@@ -94,3 +99,46 @@ describe.each(["grafana", "datadog"] as const)(
     });
   },
 );
+
+describe("CloudWatch's alarms, which have no severity and no environment", () => {
+  const tool = "cloudwatch";
+
+  test("a linked one opens a record that says how it was linked; one nobody linked does not", async () => {
+    const w = world();
+    const a = w.alert("a", 0, { tool });
+    const b = w.alert("b", 0, { tool, name: "billing-over-budget" });
+    await w.monitoringSync(tool);
+    expect(w.records()).toEqual([a]);
+    expect(getByTriggerItem(w.db, a)?.markdown).toContain("cloudwatch_alarm");
+    expect(w.decision(b)).toBeNull();
+    await w.engine.assembleNow(b, { own: true });
+    expect(w.records()).toEqual([a, b].sort());
+  });
+
+  test("one that is linked days later gets its record then", async () => {
+    const w = alertWorld({ cloudwatchAlarms: [] });
+    worlds.push(w);
+    const a = w.alert("a", 0, { tool });
+    await w.monitoringSync(tool);
+    expect(w.records()).toEqual([]);
+    w.at(3 * 24 * 60);
+    w.link({ cloudwatchAlarms: ["payments-*"] });
+    await w.monitoringSync(tool);
+    expect(w.records()).toEqual([a]);
+  });
+
+  test("a muted one opens none", async () => {
+    const w = world();
+    w.alert("a", 0, { tool, muted: "yes" });
+    await w.monitoringSync(tool);
+    expect(w.records()).toEqual([]);
+  });
+
+  test("`severities` without critical switches them off", async () => {
+    const w = world();
+    w.incident = { ...w.incident, severities: ["p1"] };
+    w.alert("a", 0, { tool });
+    await w.monitoringSync(tool);
+    expect(w.records()).toEqual([]);
+  });
+});
