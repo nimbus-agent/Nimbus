@@ -7,6 +7,11 @@ import { getById, type RecordRow } from "./incident-store.ts";
 import type { LiveBlock } from "./investigate-live-types.ts";
 import { oneLine } from "./lanes/caps.ts";
 import { OUTAGE_RECORDS } from "./outage-records.ts";
+import {
+  type CandidatesUnavailable,
+  type RecordCandidates,
+  recordCandidates,
+} from "./record-candidates.ts";
 import { readTimelineWithCaps } from "./timeline-read.ts";
 import { TRIGGER_SERVICES } from "./trigger-sources.ts";
 
@@ -117,6 +122,8 @@ export type Investigation = {
     readonly via: string | null;
   };
   readonly sentry: SentryBlock;
+  /** The deployments that may matter, with what happened to them since; null for a record without a service. */
+  readonly candidates: RecordCandidates | CandidatesUnavailable | null;
   readonly data: InvestigationDataBlock | null;
   readonly relatedOpen: { readonly items: readonly RelatedOpen[]; readonly total: number };
   readonly actions: readonly LinkedAction[];
@@ -460,6 +467,7 @@ export function investigateRecord(db: Database, input: InvestigateInput): Invest
       via: record.binding.via,
     },
     sentry,
+    candidates: recordCandidates(db, record, input.serviceConfigs),
     data: dataBlock(record),
     relatedOpen: related,
     actions,

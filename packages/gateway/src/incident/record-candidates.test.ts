@@ -53,7 +53,7 @@ test("the stored list, with what happened since", () => {
   const read = recordCandidates(db, withList(old, list), null);
   expect(read).toMatchObject({ status: "stored", openedAtMs: OPEN, list, gaps: [] });
   if (read?.status !== "stored") throw new Error("not stored");
-  expect(read.undone.get(id)).toMatchObject([{ by: "redeployment" }]);
+  expect(read.undone[id]).toMatchObject([{ by: "redeployment" }]);
 });
 
 test("a stored empty list stays empty, although the index now holds a deployment", () => {
@@ -70,7 +70,7 @@ test("a record from before the list: worked out now", () => {
     list: { items: [{ deployment: { id } }], ownTotal: 1 },
   });
   if (read?.status !== "worked_out_now") throw new Error("not worked out");
-  expect(read.undone.get(id)).toHaveLength(1);
+  expect(read.undone[id]).toHaveLength(1);
   expect(read.gaps[0]?.detail).toContain("`nobody`");
 });
 

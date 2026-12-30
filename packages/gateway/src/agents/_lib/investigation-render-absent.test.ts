@@ -20,6 +20,7 @@ const INV: Investigation = {
   },
   binding: { bound: false, service: null, via: null },
   sentry: { status: "not_scoped", projects: [], rows: [], total: 0, scanCapped: false },
+  candidates: null,
   data: null,
   relatedOpen: { items: [], total: 0 },
   actions: [],

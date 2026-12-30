@@ -7,6 +7,7 @@ import { groupOf } from "../incident/cascade.ts";
 import { readCascade } from "../incident/cascade-read.ts";
 import { getByTriggerItem } from "../incident/incident-store.ts";
 import { isTriggerService } from "../incident/trigger-sources.ts";
+import { candidatesPart } from "./push-candidates.ts";
 import {
   proveRecordForRetry,
   pushIncidentForItem,
@@ -229,7 +230,7 @@ async function briefFromRecord(deps: OncallPushRunnerDeps, itemId: string): Prom
     // `nimbus incident show` is the live view). The stored `incident_record.markdown` is not touched.
     const cascade = cascadePart(deps, row.id);
     const proposal = proposalPart(deps, row.id);
-    const parts = [row.markdown, cascade.markdown];
+    const parts = [row.markdown, candidatesPart(deps.db, row.record_json), cascade.markdown];
     if (proposal !== null) parts.push(proposalSection(itemId, proposal));
     return {
       status: "ok",

@@ -38,7 +38,13 @@ describe("renderIncidentInvestigation", () => {
     const body = renderIncidentInvestigation(buildInvestigationBriefFixture(), {
       omitReserved: true,
     });
-    for (const h of ["## What Nimbus did", "## Leads", "## Gaps", "## Data freshness"]) {
+    for (const h of [
+      "## Deployments that may matter",
+      "## What Nimbus did",
+      "## Leads",
+      "## Gaps",
+      "## Data freshness",
+    ]) {
       expect(body).not.toContain(h);
     }
     expect(body).toContain("## Summary");
@@ -48,6 +54,7 @@ describe("renderIncidentInvestigation", () => {
   test("the reserved blocks are rebuilt from the brief, in the registry's order", () => {
     const brief = buildInvestigationBriefFixture();
     expect(RESERVED_HEADINGS_BY_KIND.incident_investigation).toEqual([
+      "## Deployments that may matter",
       "## What Nimbus did",
       "## Leads",
       "## Gaps",
@@ -57,8 +64,10 @@ describe("renderIncidentInvestigation", () => {
     expect(blocks.map((b) => b.heading)).toEqual([
       ...RESERVED_HEADINGS_BY_KIND.incident_investigation,
     ]);
-    expect(blocks[0]?.markdown).toContain("Argo CD rollback to 41");
-    expect(blocks[1]?.markdown).toContain("timing only, not a proven cause");
+    expect(blocks[1]?.markdown).toContain("Argo CD rollback to 41");
+    expect(blocks[2]?.markdown).toContain("timing only, not a proven cause");
+    const without = reservedBlocksFor(buildInvestigationBriefFixture({ candidates: null }));
+    expect(without.map((b) => b.heading)).toEqual(blocks.slice(1).map((b) => b.heading));
   });
 
   test("investigationBrief mirrors the gaps as detail-only notes", () => {

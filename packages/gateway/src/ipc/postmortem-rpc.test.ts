@@ -49,7 +49,7 @@ async function rejects(p: Promise<unknown>): Promise<IncidentRpcError> {
 }
 
 function ctxFor(db: Database, extra: Partial<PostmortemRpcCtx> = {}): PostmortemRpcCtx {
-  return { db, now: () => 9_000_000, runner: () => undefined, ...extra };
+  return { db, now: () => 9_000_000, serviceConfigs: undefined, runner: () => undefined, ...extra };
 }
 
 const approving = (prompts: string[] = []): ConsentCoordinator => ({

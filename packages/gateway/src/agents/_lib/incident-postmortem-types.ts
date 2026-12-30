@@ -1,6 +1,7 @@
 import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
+import type { CandidatesUnavailable, RecordCandidates } from "../../incident/record-candidates.ts";
 import type { Timeline } from "../../incident/timeline.ts";
 
 /**
@@ -61,6 +62,8 @@ export type IncidentPostmortemBrief = {
   readonly gaps: GapNote[];
   readonly record: IncidentRecordV1;
   readonly recordId: string;
+  /** The deployments that may matter; null for a record without a service or an open time. */
+  readonly candidates: RecordCandidates | CandidatesUnavailable | null;
   readonly impact: PostmortemImpact;
   readonly timeline: Timeline;
   readonly actions: readonly PostmortemAction[];

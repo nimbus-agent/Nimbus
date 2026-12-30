@@ -1,11 +1,13 @@
 /** One record: `incident.get`, `timeline`, `investigate` and `assemble`. */
 
+import { renderCandidates } from "../../agents/_lib/incident-candidates-render.ts";
 import { renderCascadeSection } from "../../agents/_lib/incident-render.ts";
 import { renderInvestigation } from "../../agents/_lib/investigation-render.ts";
 import { IncidentError } from "../../incident/assemble.ts";
 import { groupOf } from "../../incident/cascade.ts";
 import { readCascade } from "../../incident/cascade-read.ts";
 import { type IncidentRef, resolveIncidentRef } from "../../incident/incident-id.ts";
+import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import {
   getById,
   getByTriggerItem,
@@ -13,9 +15,9 @@ import {
   versionsOf,
 } from "../../incident/incident-store.ts";
 import { investigateRecord } from "../../incident/investigate.ts";
+import { recordCandidates } from "../../incident/record-candidates.ts";
 import { readTimeline } from "../../incident/timeline-read.ts";
 import { isTriggerService, triggerClassOf } from "../../incident/trigger-sources.ts";
-import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 import { groupOut } from "./cascade.ts";
 import {
@@ -24,6 +26,7 @@ import {
   IncidentRpcError,
   notATrigger,
   parseId,
+  readServiceConfigs,
   requireKeys,
   storedRecord,
   summaryOf,
@@ -51,6 +54,20 @@ function cascadeOf(ctx: IncidentRpcCtx, recordId: string): unknown {
   }
 }
 
+/** The deployments that may matter to the record and what happened to them since, as one block. */
+function candidatesFor(ctx: IncidentRpcCtx, row: RecordRow): unknown {
+  try {
+    const record = JSON.parse(row.record_json) as IncidentRecordV1;
+    const read = recordCandidates(ctx.db, record, readServiceConfigs(ctx));
+    if (read === null) return null;
+    return read.status === "unavailable"
+      ? read
+      : { status: "ok", markdown: renderCandidates(read) };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 export function get(ctx: IncidentRpcCtx, raw: unknown, kind: ClientKind): unknown {
   const id = parseId("incident.get", requireKeys("incident.get", raw, ["id"]));
   const ref = refFor(ctx.db, id, kind);
@@ -66,6 +83,7 @@ export function get(ctx: IncidentRpcCtx, raw: unknown, kind: ClientKind): unknow
   return {
     record: {
       ...storedRecord(ctx.db, row, versionsOf(ctx.db, row.id)),
+      candidates: candidatesFor(ctx, row),
       cascade: cascadeOf(ctx, row.id),
       openRisk: openRiskFor(ctx, row, kind),
     },
@@ -103,14 +121,6 @@ export function timeline(ctx: IncidentRpcCtx, raw: unknown): unknown {
   } catch (e) {
     if (e instanceof IncidentError) throw new IncidentRpcError(-32602, `${e.code}: ${e.message}`);
     throw e;
-  }
-}
-
-function readServiceConfigs(ctx: IncidentRpcCtx): ReadonlyMap<string, ServiceConfig> | null {
-  try {
-    return ctx.serviceConfigs === undefined ? null : ctx.serviceConfigs();
-  } catch {
-    return null;
   }
 }
 

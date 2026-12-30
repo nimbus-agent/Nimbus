@@ -12,7 +12,7 @@ export type ReasonWords = {
 function textOf(r: CandidateReason): string {
   switch (r.code) {
     case "last_before_alert":
-      return `the last deployment before the alert, ${String(r.minutes)} min before it`;
+      return `the last deployment of its service before the alert, ${String(r.minutes)} min before it`;
     case "earlier_in_window":
       return `${String(r.minutes)} min before the alert`;
     case "alert_during_rollout":

@@ -49,6 +49,17 @@ export interface IncidentRpcCtx {
   };
 }
 
+/** Null when the settings cannot be read. */
+export function readServiceConfigs(ctx: {
+  readonly serviceConfigs?: IncidentRpcCtx["serviceConfigs"] | undefined;
+}): ReadonlyMap<string, ServiceConfig> | null {
+  try {
+    return ctx.serviceConfigs === undefined ? null : ctx.serviceConfigs();
+  } catch {
+    return null;
+  }
+}
+
 export type IncidentRpcCaller = { readonly kind: ClientKind; readonly clientId?: string };
 
 export const INCIDENT_LIST_DEFAULT = 50;

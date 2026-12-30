@@ -37,9 +37,15 @@ describe("push runner (PagerDuty, assembled as a record)", () => {
     const row = scene.store.get("pagerduty:PA");
     expect(row).toMatchObject({
       status: "ok",
-      briefMarkdown: record?.markdown,
       sessionId: `incident:${record?.id ?? ""}:v1`,
     });
+    // the record's own text, then what is worked out as of this push
+    const [text, ...rest] = (row?.briefMarkdown ?? "").split(
+      "\n\n## Deployments that may matter\n",
+    );
+    expect(text).toBe(record?.markdown ?? "");
+    expect(rest).toHaveLength(1);
+    expect(rest[0]).toContain("30 min before");
     // the compatibility JSON parses with the headline's own parser: bound service and deployment
     const brief = parseHeadlineBrief(row?.briefJson ?? null);
     expect(brief?.nimbusServiceId).toBe("payments");

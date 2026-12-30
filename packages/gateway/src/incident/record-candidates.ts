@@ -16,7 +16,7 @@ export type RecordCandidates = {
   readonly openedAtMs: number;
   readonly list: CandidateList;
   /** By deployment id. */
-  readonly undone: ReadonlyMap<string, readonly Undone[]>;
+  readonly undone: Readonly<Record<string, readonly Undone[]>>;
   /** What the list could not take in. A stored list's are in its record. */
   readonly gaps: readonly GapNote[];
 };
@@ -43,7 +43,7 @@ export function recordCandidates(
     status,
     openedAtMs,
     list,
-    undone: new Map(list.items.map((c) => [c.deployment.id, undoneOf(db, c)])),
+    undone: Object.fromEntries(list.items.map((c) => [c.deployment.id, undoneOf(db, c)])),
     gaps,
   });
   const stored = record.change.candidates;

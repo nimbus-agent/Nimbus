@@ -118,7 +118,10 @@ describe("the words", () => {
 
   test("one text each, and what speaks against it is marked", () => {
     expect(all.map(reasonWords)).toEqual([
-      { text: "the last deployment before the alert, 30 min before it", against: false },
+      {
+        text: "the last deployment of its service before the alert, 30 min before it",
+        against: false,
+      },
       { text: "45 min before the alert", against: false },
       { text: "the alert came while it was still rolling out", against: false },
       { text: "1 new error first seen after it started and before the alert", against: false },

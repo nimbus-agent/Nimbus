@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { EgressEntry } from "../egress/egress-record.ts";
 import { buildRemediationExecutor } from "../engine/run-ask.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
+import { serviceConfig } from "../incident/__fixtures__/index-writers.ts";
 import { buildRecord } from "../incident/__fixtures__/record-builder.ts";
 import type { DeploymentView } from "../incident/incident-record-types.ts";
 import { upsertIncidentRecord } from "../incident/incident-store.ts";
@@ -15,7 +16,6 @@ import { type Investigation, investigateRecord } from "../incident/investigate.t
 import type { MakeExecutor } from "../incident/remediation.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import type { ConsentCoordinator } from "../ipc/consent.ts";
-import type { ServiceConfig } from "../metrics/dora-config.ts";
 import {
   createLiveInvestigator,
   LIVE_MAX_PROJECTS,
@@ -145,10 +145,10 @@ function setup(opts: Opts = {}) {
   if (opts.connected !== false) {
     db.run("INSERT INTO sync_state (connector_id, last_sync_at) VALUES ('sentry', ?)", [NOW - MIN]);
   }
-  const cfg = {
+  const cfg = serviceConfig({
     serviceId: "payments",
     sentryProjects: opts.projects ?? ["payments-api"],
-  } as unknown as ServiceConfig;
+  });
   const inv = investigateRecord(db, {
     recordId: up.recordId,
     nowMs: NOW,

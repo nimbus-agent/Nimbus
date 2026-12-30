@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { buildPostmortemFixture } from "../../incident/__fixtures__/postmortem-brief.ts";
 import {
+  POSTMORTEM_CANDIDATES_HEADING,
   POSTMORTEM_DECISION_LOG_HEADING,
   POSTMORTEM_TIMELINE_HEADING,
   PostmortemTemplateError,
@@ -201,10 +202,11 @@ describe("the template", () => {
 });
 
 describe("I31 reserved blocks", () => {
-  test("the four headings are reserved and disclosure-only (a rewrite can neither drop nor droppably shrink them)", () => {
+  test("the headings are reserved and disclosure-only (a rewrite can neither drop nor droppably shrink them)", () => {
     const b = buildPostmortemFixture();
     expect(reservedHeadingsFor(b)).toEqual([
       POSTMORTEM_TIMELINE_HEADING,
+      POSTMORTEM_CANDIDATES_HEADING,
       POSTMORTEM_DECISION_LOG_HEADING,
       "## Gaps",
       "## Data freshness",
@@ -217,6 +219,7 @@ describe("I31 reserved blocks", () => {
     const body = renderIncidentPostmortem(b, { omitReserved: true });
     for (const h of [
       POSTMORTEM_TIMELINE_HEADING,
+      POSTMORTEM_CANDIDATES_HEADING,
       POSTMORTEM_DECISION_LOG_HEADING,
       "## Gaps",
       "## Data freshness",
@@ -226,11 +229,12 @@ describe("I31 reserved blocks", () => {
     expect(body).toContain("## Summary");
     expect(postmortemReservedBlocks(b).map((x) => x.heading)).toEqual([
       POSTMORTEM_TIMELINE_HEADING,
+      POSTMORTEM_CANDIDATES_HEADING,
       POSTMORTEM_DECISION_LOG_HEADING,
     ]);
   });
 
-  test("a template that omits the timeline and the log reserves neither", () => {
+  test("a template that omits them reserves none", () => {
     const b = buildPostmortemFixture({ template: parsePostmortemTemplate("{{summary}}") });
     expect(postmortemReservedBlocks(b)).toEqual([]);
   });

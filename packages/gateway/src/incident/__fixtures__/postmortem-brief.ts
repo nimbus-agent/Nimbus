@@ -2,6 +2,7 @@ import type {
   IncidentPostmortemBrief,
   PostmortemAction,
 } from "../../agents/_lib/incident-postmortem-types.ts";
+import { buildRecordCandidates } from "./candidates.ts";
 import { buildRecord } from "./record-builder.ts";
 
 /** A valid post-mortem brief over a closed record, for render, reserved-section and push tests. */
@@ -32,6 +33,7 @@ export function buildPostmortemFixture(
       },
     },
     recordId: "inc_0123456789abcdef",
+    candidates: buildRecordCandidates(),
     impact: {
       openedMs: 1_000_000,
       openedBasis: "provider",
