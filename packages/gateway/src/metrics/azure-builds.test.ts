@@ -61,6 +61,12 @@ describe("deployments by Azure Pipelines", () => {
     expect(deploys(SHOP)).toEqual([build]);
   });
 
+  test("a build that checks a pull request deploys nothing", () => {
+    const build = storeBuild(db, { id: 1, at: T, repo: "acme/shop" });
+    storeBuild(db, { id: 2, at: T + 2 * HOUR, repo: "acme/shop", raw: PULL_REQUEST_BUILD });
+    expect(deploys(SHOP)).toEqual([build]);
+  });
+
   test("count for a repository in Azure Repos, and not for one of the same name on GitHub", () => {
     const code = {
       type: "TfsGit",

@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { buildExternalId, isSameBuild, listedBuild, upsertBuild } from "./build-row.ts";
-import { azureCode, BUILD, BUILD_PLACE, PULL_REQUEST_BUILD } from "./testing/build.ts";
+import {
+  AZURE_PULL_REQUEST_BUILD,
+  azureCode,
+  BUILD,
+  BUILD_PLACE,
+  PULL_REQUEST_BUILD,
+} from "./testing/build.ts";
 import { ADA, rowMemory } from "./testing/pull-request.ts";
 
 const NOW = Date.parse("2026-12-30T12:00:00Z");
@@ -195,6 +201,31 @@ describe("the branch and the commit", () => {
       const stored = meta(forked(is));
       expect(stored).not.toHaveProperty("branch");
       expect(stored["head_sha"]).toBe("b".repeat(40));
+    },
+  );
+
+  test("a pull request in Azure Repos: they stand in the parameters, and nothing else of those is kept", () => {
+    const stored = meta(AZURE_PULL_REQUEST_BUILD);
+    expect(stored).toMatchObject({
+      branch: "feature/pay-button",
+      head_sha: "c".repeat(40),
+      pr_number: 2,
+    });
+    expect(JSON.stringify(stored)).not.toContain("SECRET");
+  });
+
+  test("the same from a fork: no branch, the commit stays", () => {
+    const triggerInfo = { ...AZURE_PULL_REQUEST_BUILD.triggerInfo, "pr.isFork": "True" };
+    const stored = meta({ ...AZURE_PULL_REQUEST_BUILD, triggerInfo });
+    expect(stored).not.toHaveProperty("branch");
+    expect(stored["head_sha"]).toBe("c".repeat(40));
+  });
+
+  test.each(["{", "[]", '{"system.pullRequest.sourceBranch":7}', 7])(
+    "parameters that say nothing usable (%p): neither",
+    (parameters) => {
+      const stored = meta({ ...AZURE_PULL_REQUEST_BUILD, parameters });
+      expect(stored).not.toHaveProperty("branch");
     },
   );
 

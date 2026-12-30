@@ -90,6 +90,11 @@ type Annotation = {
 const addressOf = (row: Pick<StoredRow, "resolve_key" | "address">): string | null =>
   row.resolve_key ?? (row.address === null ? null : canonicalizeUrl(row.address));
 
+/** A build that checks a pull request runs the pipeline of a deployment and deploys nothing. */
+// lane-census: scope=ci_run service=azure_devops
+const checksPullRequest = (service: string, metadata: Record<string, unknown>): boolean =>
+  service === "azure_devops" && metadata["reason"] === "pullRequest";
+
 // lane-census: scope=ci_run
 function selectCiRuns(db: Database, cfg: ServiceConfig, lo: number, hi: number): CiRun[] {
   const ciServices = distinctCiServiceColumns(cfg.repos);
@@ -109,7 +114,7 @@ function selectCiRuns(db: Database, cfg: ServiceConfig, lo: number, hi: number):
   for (const row of rows) {
     if (!cfg.deployWorkflowPattern.test(row.title)) continue;
     const meta = row.metadata ? (JSON.parse(row.metadata) as Record<string, unknown>) : null;
-    if (meta?.["conclusion"] !== "success") continue;
+    if (meta?.["conclusion"] !== "success" || checksPullRequest(row.service, meta)) continue;
     const item = { service: row.service, externalId: row.external_id, metadata: meta };
     if (!cfg.repos.some((u) => repoLikeMatchesUrn(item, u))) continue;
     // lane-census: scope=ci_run service=github_actions,azure_devops

@@ -76,20 +76,30 @@ function repoOf(raw: Raw, at: BuildPlace): string | undefined {
 
 type Code = { readonly branch?: string | undefined; readonly headSha?: string | undefined };
 
-/** A pull request is built from a merge made up for it: its branch and commit stand in the trigger. */
+/**
+ * A pull request is built from a merge made up for it. Its own branch and commit stand in the trigger for code on
+ * GitHub, and in the parameters for Azure Repos. Those may hold a team's own values: only these two are read.
+ */
+function pullRequestSource(raw: Raw, trigger: Raw): Code {
+  const parameters = parseJsonObject(stringField(raw, "parameters") ?? null) ?? {};
+  const branch =
+    stringField(trigger, "pr.sourceBranch") ??
+    stringField(parameters, "system.pullRequest.sourceBranch");
+  const headSha =
+    stringField(trigger, "pr.sourceSha") ??
+    stringField(parameters, "system.pullRequest.sourceCommitId");
+  return { branch: branch?.replace(/^refs\/heads\//, ""), headSha };
+}
+
 function codeOf(raw: Raw, trigger: Raw): Code {
   if (stringField(raw, "reason") !== "pullRequest") {
     const branch = /^refs\/(?:heads|tags)\/(.+)$/.exec(stringField(raw, "sourceBranch") ?? "")?.[1];
     return { branch, headSha: stringField(raw, "sourceVersion") };
   }
   const isFork = stringField(trigger, "pr.isFork")?.toLowerCase() === "true";
-  return {
-    // The fork's `main` is not ours.
-    branch: isFork
-      ? undefined
-      : stringField(trigger, "pr.sourceBranch")?.replace(/^refs\/heads\//, ""),
-    headSha: stringField(trigger, "pr.sourceSha"),
-  };
+  const { branch, headSha } = pullRequestSource(raw, trigger);
+  // The fork's `main` is not ours.
+  return { branch: isFork ? undefined : branch, headSha };
 }
 
 const tagsOf = (raw: Raw): string[] => {
@@ -191,6 +201,8 @@ export function upsertBuild(
   listed: ListedBuild,
   now: number,
 ): void {
+  // Named in the call below for the index-lane census, which looks no further than that.
+  const { reason } = listed.meta;
   ctx.upsertItem({
     service: SERVICE_ID,
     type: "ci_run",
@@ -201,7 +213,7 @@ export function upsertBuild(
     canonicalUrl: listed.url,
     modifiedAt: listed.modifiedAt ?? now,
     authorId: authorOf(ctx, listed.requestedFor),
-    metadata: { ...listed.meta, ado_seen: listed.seen },
+    metadata: { ...listed.meta, reason, ado_seen: listed.seen },
     pinned: false,
     syncedAt: now,
   });

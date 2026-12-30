@@ -48,6 +48,20 @@ export const PULL_REQUEST_BUILD = {
   },
 };
 
+/** What Azure DevOps says of a pull request in Azure Repos: the trigger names only its number (seen 2026-12-30). */
+export const AZURE_PULL_REQUEST_BUILD = {
+  reason: "pullRequest",
+  sourceBranch: "refs/pull/2/merge",
+  sourceVersion: "f".repeat(40),
+  triggerInfo: { "pr.number": "2", "pr.isFork": "False", "pr.triggerRepository.Type": "TfsGit" },
+  parameters: JSON.stringify({
+    "system.pullRequest.sourceBranch": "refs/heads/feature/pay-button",
+    "system.pullRequest.sourceCommitId": "c".repeat(40),
+    "system.pullRequest.sourceRepositoryUri": "https://SECRET-uri",
+    key: "SECRET-parameter",
+  }),
+};
+
 /** Code in Azure Repos: `url` as Microsoft's description shows it. */
 export const azureCode = (url: string | undefined, name = "API"): Record<string, unknown> => ({
   repository: { id: "99999999-2222-3333-4444-555555555555", type: "TfsGit", name, url },
