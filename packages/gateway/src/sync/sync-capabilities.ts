@@ -78,6 +78,11 @@ import {
   refusingRepoFileSyncCapabilities,
 } from "./repo-file-capabilities.ts";
 import { grantsFor } from "./shared-credential-grants.ts";
+import {
+  buildThreatSyncCapabilities,
+  refusingThreatSyncCapabilities,
+  type ThreatSyncCapabilities,
+} from "./threat-capabilities.ts";
 
 /**
  * What a syncable may reach, in place of the raw `vault` and `db` handles. Each capability is bound to
@@ -90,6 +95,7 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
     GithubRowCapabilities,
     AlertSyncCapabilities,
     GithubAlertSyncCapabilities,
+    ThreatSyncCapabilities,
     RepoFileSyncCapabilities {
   /**
    * Resolves `<serviceId>.<keyName>` against the vault. A syncable cannot name another service's
@@ -349,6 +355,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     ...buildGithubRowCapabilities(deps.db, serviceId),
     ...buildAlertSyncCapabilities(deps.db, serviceId, configDir),
     ...buildGithubAlertSyncCapabilities(deps.db, serviceId),
+    ...buildThreatSyncCapabilities(deps.db, serviceId),
     writeObsidianVault: (input) => writeObsidianVault(deps, input),
     writeApiEndpointsForSpec: (input) => writeApiEndpointsForSpec(deps, input),
     prFileCandidates: (service, limit, scope) =>
@@ -426,6 +433,7 @@ export function buildLocalOnlySyncCapabilities(
     ...refusingGithubRowCapabilities(noCredentials),
     ...refusingAlertSyncCapabilities(noCredentials),
     ...refusingGithubAlertSyncCapabilities(noCredentials),
+    ...refusingThreatSyncCapabilities(noCredentials),
     // A local-only syncable with its own `REPLACE_ITEM_SET_TYPES` entry (trivy) sweeps its OWN rows.
     replaceItemSet: Object.hasOwn(REPLACE_ITEM_SET_TYPES, serviceId)
       ? (type, keep, opts) => replaceItemSetRows(deps.db, serviceId, type, keep, opts)
@@ -460,6 +468,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     ...refusingGithubRowCapabilities(refuse),
     ...refusingAlertSyncCapabilities(refuse),
     ...refusingGithubAlertSyncCapabilities(refuse),
+    ...refusingThreatSyncCapabilities(refuse),
     writeObsidianVault: () => refuse("writeObsidianVault"),
     writeApiEndpointsForSpec: () => refuse("writeApiEndpointsForSpec"),
     prFileCandidates: () => refuse("prFileCandidates"),
