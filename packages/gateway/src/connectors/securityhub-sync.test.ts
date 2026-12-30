@@ -183,15 +183,15 @@ describe("one Region", () => {
     expect(hub.commands.length).toBeLessThan(35);
   });
 
-  test("a damaged token cuts the Region there", async () => {
-    hub.put(EU, check(1));
+  test("a damaged token fails the Region: what the page held is taken, and nothing goes", async () => {
+    hub.put(EU, check(1, LABEL("MEDIUM")));
+    await run();
     hub.instead = (args) =>
       args.join(" ").includes("HIGH")
-        ? { ok: true, text: JSON.stringify({ Findings: [check(1)], NextToken: "--debug" }) }
+        ? { ok: true, text: JSON.stringify({ Findings: [check(2)], NextToken: "--debug" }) }
         : undefined;
-    await run();
-    expect(regions()).toMatchObject([{ state: "cut", lowestWhole: "critical" }]);
-    expect(ids()).toEqual([findingArn(1)]);
+    await expect(run()).rejects.toThrow(`Security Hub findings in ${EU}`);
+    expect(ids()).toEqual([findingArn(1), findingArn(2)]);
   });
 
   test("one that became unreadable stays as it was, and is counted", async () => {

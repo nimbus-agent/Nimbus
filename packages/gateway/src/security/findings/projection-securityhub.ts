@@ -15,7 +15,7 @@ import {
 const INSPECTOR_ECOSYSTEMS: Readonly<Record<string, string>> = {
   pythonpkg: "pypi",
   nodepkg: "npm",
-  dotnet_deps: "nuget",
+  dotnet_core: "nuget",
 };
 
 function inspectorEcosystem(manager: string | null): string | null {

@@ -98,7 +98,11 @@ describe("the answer", () => {
     ["too long", "a".repeat(16_385)],
   ])("a token that is %s is damaged", async (_name, NextToken) => {
     hub.instead = () => ({ ok: true, text: JSON.stringify({ Findings: [], NextToken }) });
-    expect((await client().findings(EU, CHECKS, null)).next).toEqual({ kind: "damaged" });
+    const { next } = await client().findings(EU, CHECKS, null);
+    if (next.kind !== "damaged") throw new Error(next.kind);
+    expect(next.error.state).toBe("failed");
+    expect(next.error.message).toContain(`Security Hub findings in ${EU}`);
+    expect(next.error.message).not.toContain(NextToken);
   });
 
   test.each([

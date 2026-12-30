@@ -59,13 +59,8 @@ describe("Security Hub", () => {
           ],
         }),
       ).packageKey;
-    expect(["PYTHONPKG", "PIP", "NODEPKG", "GOMOD", "OS", "constructor"].map(keyOf)).toEqual([
-      "pypi:lib-a",
-      "pypi:lib-a",
-      "npm:lib_a",
-      "go:Lib_A",
-      null,
-      null,
-    ]);
+    expect(
+      ["PYTHONPKG", "PIP", "NODEPKG", "GOMOD", "DOTNET_CORE", "OS", "constructor"].map(keyOf),
+    ).toEqual(["pypi:lib-a", "pypi:lib-a", "npm:lib_a", "go:Lib_A", "nuget:lib_a", null, null]);
   });
 });

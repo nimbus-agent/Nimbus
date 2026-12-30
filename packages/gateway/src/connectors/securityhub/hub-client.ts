@@ -32,10 +32,10 @@ export class HubError extends Error {
 
 export type HubPage = {
   readonly findings: readonly unknown[];
-  /** `damaged`: there is more, and no way to ask for it. */
+  /** `damaged`: there is more, and no way to ask for it. The error is for after the page was taken. */
   readonly next:
     | { readonly kind: "none" }
-    | { readonly kind: "damaged" }
+    | { readonly kind: "damaged"; readonly error: HubError }
     | { readonly kind: "token"; readonly token: string };
 };
 
@@ -77,10 +77,12 @@ function refusalOf(stderr: string): HubError["state"] {
   return NOT_ALLOWED.test(stderr) || AWS_NOT_ALLOWED.test(stderr) ? "not_allowed" : "failed";
 }
 
-function nextOf(body: unknown): HubPage["next"] {
+function nextOf(body: unknown, what: string): HubPage["next"] {
   const token = awsNextToken(body, "NextToken");
   if (token === null) return { kind: "none" };
-  return TOKEN.test(token) ? { kind: "token", token } : { kind: "damaged" };
+  return TOKEN.test(token)
+    ? { kind: "token", token }
+    : { kind: "damaged", error: new HubError("failed", unexpectedAnswer(what)) };
 }
 
 export function hubClient(run: RunAws): HubClient {
@@ -111,7 +113,7 @@ export function hubClient(run: RunAws): HubClient {
       if (!Array.isArray(findings)) {
         throw new HubError("failed", unreadableAnswer(what, answer.text));
       }
-      return { findings, next: nextOf(body) };
+      return { findings, next: nextOf(body, what) };
     },
   };
 }

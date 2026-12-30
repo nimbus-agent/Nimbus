@@ -80,6 +80,19 @@ describe("mapHubFinding", () => {
       fixed_version: null,
       exploit_available: false,
     });
+    const noFix = ["NotAvailable", "None", "N/A", "-"].map((FixedInVersion) => ({
+      Name: "a",
+      FixedInVersion,
+    }));
+    const wordFirst = [
+      { Id: "CVE-1", VulnerablePackages: [...noFix, { Name: "b", FixedInVersion: "v2" }] },
+    ];
+    expect(metaOf(vulnerability(1, { Vulnerabilities: wordFirst }))).toMatchObject({
+      pkg_name: "b",
+      fixed_version: "v2",
+    });
+    const onlyWords = [{ Id: "CVE-1", VulnerablePackages: noFix }];
+    expect(metaOf(vulnerability(1, { Vulnerabilities: onlyWords }))["fixed_version"]).toBeNull();
     const many = [
       {
         Id: "CVE-0",

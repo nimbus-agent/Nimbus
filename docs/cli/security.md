@@ -144,7 +144,7 @@ Every hour Nimbus reads the open findings of [AWS Security Hub](https://docs.aws
 
 **What is stored of a finding:** its title and up to 300 characters of the description, severity, times, account number and name, Region, the kind, id and name of the resource and its `service` tag, the control's id, the product that reported it, and of a vulnerability its CVE ids, one package with the installed and the fixed version, and whether an exploit is known. Notes, your own fields and the details of the resource are not stored. Like a Wiz finding, it is an item of the index, so whoever may search your index can find it.
 
-**When a finding goes:** when Security Hub no longer lists it as open (repaired, suppressed or resolved there), at the next run. A Region that could not be read deletes nothing.
+**When a finding goes:** at the next run, when Security Hub no longer lists it as open (repaired, suppressed or resolved there). A Region that is not allowed, failed or was not reached keeps what Nimbus had. Three things delete findings that may still be open: Security Hub is switched off in a Region, the Region leaves the settings, or the Region has more open findings than one read takes, and then those that no longer fit. The reports say the first and the last of them.
 
 **What could not be read is said first**, as for GuardDuty: not allowed, failed, Security Hub is not switched on there, not read yet, last read more than two days ago, findings Nimbus could not read, or more open findings than one read takes, and then down to which severity they were read whole.
 

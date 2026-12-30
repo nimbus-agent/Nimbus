@@ -88,7 +88,7 @@ describe("a finding of Security Hub", () => {
     expect(b.coverage.sources.some((s) => s.source === "securityhub")).toBe(false);
     expect(text).toContain("2 open findings not attributed to any repo, index-wide");
     expect(text.match(/.*Security Hub.*/g)).toEqual([
-      "2 of them are from Security Hub, which names no repository: `nimbus security` without a target shows them.",
+      "2 of them are from Security Hub, which names no repository: `nimbus security` without a target shows them, and says what of Security Hub was not read.",
     ]);
   });
 });
@@ -151,9 +151,10 @@ describe("what was not read is said above the summary", () => {
   test("switched off with findings still stored: they are shown as old ones", () => {
     hubFinding(db, check(1));
     hubSynced(db, hubReadAt("eu-west-1"));
-    const { b, lead } = brief(OFF);
+    const { b, lead, text } = brief(OFF);
     expect(b.unattributed.count).toBe(1);
     expect(lead).toContain("Security Hub is switched off: its findings are from");
+    expect(text).toContain("\n- Security Hub is switched off\n");
   });
 });
 

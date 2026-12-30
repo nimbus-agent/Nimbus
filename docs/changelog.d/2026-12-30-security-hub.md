@@ -4,7 +4,8 @@
   takes failed checks and vulnerabilities rated medium, high or critical. `nimbus posture` ranks them with the other
   cloud risks. `nimbus security` lists them without a repository, because Security Hub names only a resource. Both
   reports name each Region that could not be read whole, and down to which severity it was. A finding goes at the
-  next run after it was repaired or suppressed in AWS. Whoever may search your index can find one there, as with a Wiz
+  next run after it was repaired or suppressed in AWS, and also when Security Hub is switched off in its Region or
+  more severe ones take its place among the 2,000. Whoever may search your index can find one there, as with a Wiz
   finding. Where AWS is connected and Security Hub is not switched on, both reports say so under their gaps. In
   `nimbus posture` an account can now also be named by the name Security Hub gives it. **Stated bounds:** at most
   2,000 findings of a Region, the most severe first; low and informational ones are not read; no link to the AWS

@@ -66,16 +66,22 @@ function resourceOf(f: Rec): Rec {
   };
 }
 
+/** A version holds a digit. A word such as "NotAvailable" in its place is no fix. */
+function fixOf(pkg: Rec): string | null {
+  const version = text(pkg["FixedInVersion"]);
+  return version !== null && /\d/.test(version) ? version : null;
+}
+
 function vulnerabilityOf(f: Rec): Rec {
   const all = listOf(f["Vulnerabilities"]).map(recordOf);
   const ids = all.flatMap((v) => [v["Id"], ...listOf(v["RelatedVulnerabilities"])]);
   const packages = all.flatMap((v) => listOf(v["VulnerablePackages"])).map(recordOf);
-  const affected = packages.find((p) => text(p["FixedInVersion"]) !== null) ?? packages[0] ?? {};
+  const affected = packages.find((p) => fixOf(p) !== null) ?? packages[0] ?? {};
   return {
     advisory_ids: [...new Set(ids.flatMap((id) => text(id) ?? []))].slice(0, MAX_ADVISORIES),
     pkg_name: text(affected["Name"]),
     installed_version: text(affected["Version"]),
-    fixed_version: text(affected["FixedInVersion"]),
+    fixed_version: fixOf(affected),
     package_manager: text(affected["PackageManager"]),
     exploit_available: all.some((v) => v["ExploitAvailable"] === "YES"),
   };

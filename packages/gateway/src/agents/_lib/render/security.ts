@@ -153,7 +153,7 @@ function unattributedBlock(b: SecurityBrief): string {
       ? []
       : [
           "",
-          `${String(leftOut)} of them ${leftOut === 1 ? "is" : "are"} from Security Hub, which names no repository: \`nimbus security\` without a target shows them.`,
+          `${String(leftOut)} of them ${leftOut === 1 ? "is" : "are"} from Security Hub, which names no repository: \`nimbus security\` without a target shows them, and says what of Security Hub was not read.`,
         ];
   return [
     SECURITY_UNATTRIBUTED_HEADING,
@@ -169,7 +169,7 @@ function coverageBlock(b: SecurityBrief): string {
     const label = sourceLabel(s.source);
     const state = s.source === "securityhub" ? b.coverage.securityHub?.state : undefined;
     if (state === "partly_read") return `- ${label}: partly read (above it says where not)`;
-    if (state !== undefined && state !== "ok") return `- ${label}: ${SOURCE_STATE_TEXT[state]}`;
+    if (state !== undefined && state !== "ok") return `- ${label} ${SOURCE_STATE_TEXT[state]}`;
     if (!s.connected) return `- ${label}: not connected`;
     return s.lastSyncMs === null
       ? `- ${label}: connected, never synced`

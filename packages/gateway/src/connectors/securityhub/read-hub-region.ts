@@ -103,7 +103,8 @@ async function readQuestion(
   let token: string | null = null;
   do {
     const page: HubPage = await run.client.findings(region, question, token);
-    if (!takePage(run, region, page, tally) || page.next.kind === "damaged") return false;
+    if (!takePage(run, region, page, tally)) return false;
+    if (page.next.kind === "damaged") throw page.next.error;
     if (page.next.kind === "none") return true;
     ({ token } = page.next);
   } while (!isFull(tally));
