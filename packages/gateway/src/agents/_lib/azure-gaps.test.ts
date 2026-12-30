@@ -240,6 +240,8 @@ describe("what Azure DevOps could not read of the pull requests", () => {
   });
 });
 
+const PRS = { pullRequests: true, builds: false };
+
 describe("the note beside a service's number", () => {
   const repo = (providerId: string, provider = "azure_devops"): ParsedDoraRepoUrn =>
     ({ provider, providerId }) as ParsedDoraRepoUrn;
@@ -247,42 +249,44 @@ describe("the note beside a service's number", () => {
 
   test("none for a service without an Azure repository, whatever is wrong", () => {
     connected(prs({ refused: true }));
-    expect(azureRepoNote(db, [repo("acme/api", "github")])).toBeNull();
-    expect(azureRepoNote(db, [])).toBeNull();
+    expect(azureRepoNote(db, [repo("acme/api", "github")], PRS)).toBeNull();
+    expect(azureRepoNote(db, [], PRS)).toBeNull();
   });
 
   test("none when Azure DevOps is not connected, and none when all is well", () => {
-    expect(azureRepoNote(db, [api])).toBeNull();
+    expect(azureRepoNote(db, [api], PRS)).toBeNull();
     connected();
-    expect(azureRepoNote(db, [api])).toBeNull();
+    expect(azureRepoNote(db, [api], PRS)).toBeNull();
   });
 
   test("for what is kept for good, only what lasts", () => {
     connected({ projects: [troubled("failed"), WEB] });
-    expect(azureRepoNote(db, [api], { lasting: true })).toBeNull();
+    expect(azureRepoNote(db, [api], { ...PRS, lasting: true })).toBeNull();
     connected({ projects: [troubled("not_allowed"), WEB] });
-    expect(azureRepoNote(db, [api], { lasting: true })).toContain("may not read");
+    expect(azureRepoNote(db, [api], { ...PRS, lasting: true })).toContain("may not read");
   });
 
   test("another project's trouble is not this service's", () => {
     connected({ projects: [PAY, { ...troubled("failed"), id: "p2", name: "Web" }] });
-    expect(azureRepoNote(db, [api])).toBeNull();
-    expect(azureRepoNote(db, [repo("acme/web/site")])).toContain("pull requests of Web failed");
+    expect(azureRepoNote(db, [api], PRS)).toBeNull();
+    expect(azureRepoNote(db, [repo("acme/web/site")], PRS)).toContain(
+      "pull requests of Web failed",
+    );
   });
 
   test("a project whose name needs encoding is recognized", () => {
     connected({ projects: [{ ...troubled("failed"), name: "Caf\u00e9 Team" }] });
-    expect(azureRepoNote(db, [repo("acme/caf%C3%A9%20team/api")])).toContain(
+    expect(azureRepoNote(db, [repo("acme/caf%C3%A9%20team/api")], PRS)).toContain(
       "Caf\u00e9 Team failed",
     );
   });
 
   test("a repository in another organization, and a project that is not read", () => {
     connected();
-    expect(azureRepoNote(db, [repo("other/payments/api")])).toBe(
+    expect(azureRepoNote(db, [repo("other/payments/api")], PRS)).toBe(
       "Azure DevOps: Nimbus is signed in to the organization acme, so the pull requests of other/payments/api are missing here.",
     );
-    expect(azureRepoNote(db, [api, repo("acme/secret/api")])).toBe(
+    expect(azureRepoNote(db, [api, repo("acme/secret/api")], PRS)).toBe(
       "Azure DevOps: acme/secret/api is in a project that Nimbus does not read, so its pull requests are missing here.",
     );
   });
@@ -294,6 +298,6 @@ describe("the note beside a service's number", () => {
     ["damaged", "it is not known which projects were read, so pull requests may be missing here."],
   ])("%#: what concerns every repository", (state, text) => {
     connected(state);
-    expect(azureRepoNote(db, [api])).toContain(text);
+    expect(azureRepoNote(db, [api], PRS)).toContain(text);
   });
 });

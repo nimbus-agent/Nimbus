@@ -1,11 +1,17 @@
 /** Lead time for changes: from a merged pull request to the deploy that carried it. */
 
 import type { Database } from "bun:sqlite";
-import { azureRepoNote } from "../../agents/_lib/azure-gaps.ts";
 import { distinctPrServiceColumns, type ServiceConfig } from "../dora-config.ts";
 import { selectDeployments } from "./deploys.ts";
 import type { Deploy, DoraGap, DoraMetricValue } from "./types.ts";
-import { gapOrNull, hasAnnotation, medianOfSorted, noCiDeploysGap, sourceGap } from "./values.ts";
+import {
+  gapOrNull,
+  hasAnnotation,
+  medianOfSorted,
+  noCiDeploysGap,
+  sourceGap,
+  withAzureNote,
+} from "./values.ts";
 
 type PrRow = {
   id: string;
@@ -186,7 +192,6 @@ export function leadTimeForChanges(
   nowMs: number,
   sinceMs: number,
 ): DoraMetricValue {
-  const note = azureRepoNote(db, cfg.repos);
   const measured = measuredLeadTime(db, cfg, nowMs, sinceMs);
-  return note === null ? measured : { ...measured, note };
+  return withAzureNote(db, cfg, { pullRequests: true, builds: true }, measured);
 }

@@ -1,31 +1,12 @@
 import { Database } from "bun:sqlite";
 import { githubActionsRunMetadata } from "../../connectors/github-actions-sync.ts";
+import { LocalIndex } from "../../index/local-index.ts";
 import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../../metrics/dora-config.ts";
 
-// ---------------------------------------------------------------------------
-// Minimal schema — only the `item` table referenced by preflight.ts
-// ---------------------------------------------------------------------------
-const MINIMAL_SCHEMA = `
-CREATE TABLE IF NOT EXISTS item (
-  id           TEXT PRIMARY KEY,
-  service      TEXT NOT NULL,
-  type         TEXT NOT NULL,
-  external_id  TEXT NOT NULL,
-  title        TEXT NOT NULL,
-  body_preview TEXT,
-  modified_at  INTEGER NOT NULL,
-  author_id    TEXT,
-  url          TEXT,
-  metadata     TEXT,
-  synced_at    INTEGER NOT NULL,
-  pinned       INTEGER NOT NULL DEFAULT 0,
-  UNIQUE(service, external_id)
-);
-`;
-
+/** The real schema: a hand-written copy drifts from the tables that are read. */
 export function freshDb(): Database {
   const db = new Database(":memory:");
-  db.exec(MINIMAL_SCHEMA);
+  LocalIndex.ensureSchema(db);
   return db;
 }
 

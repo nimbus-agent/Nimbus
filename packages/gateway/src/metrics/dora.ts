@@ -4,7 +4,13 @@ import { selectDeployments } from "./dora/deploys.ts";
 import { changeFailureRate, mttr } from "./dora/incident-metrics.ts";
 import { leadTimeForChanges } from "./dora/lead-time.ts";
 import type { DoraGap, DoraMetricsResult, DoraMetricValue } from "./dora/types.ts";
-import { gapOrNull, hasAnnotation, noCiDeploysGap, sourceGap } from "./dora/values.ts";
+import {
+  gapOrNull,
+  hasAnnotation,
+  noCiDeploysGap,
+  sourceGap,
+  withAzureNote,
+} from "./dora/values.ts";
 import type { ServiceConfig } from "./dora-config.ts";
 
 export { ciRunHeadSha, repoLikeMatchesUrn } from "./dora/deploys.ts";
@@ -12,7 +18,7 @@ export { changeFailureRate, mttr } from "./dora/incident-metrics.ts";
 export { leadTimeForChanges } from "./dora/lead-time.ts";
 export type { DoraGap, DoraMetricsResult, DoraMetricValue } from "./dora/types.ts";
 
-export function deploymentFrequency(
+function measuredFrequency(
   db: Database,
   cfg: ServiceConfig,
   nowMs: number,
@@ -32,6 +38,16 @@ export function deploymentFrequency(
     sample: successful,
     gap: hasAnnotation(deploys) ? sourceGap(deploys) : ciOnlyGap(cfg),
   });
+}
+
+export function deploymentFrequency(
+  db: Database,
+  cfg: ServiceConfig,
+  nowMs: number,
+  sinceMs: number,
+): DoraMetricValue {
+  const measured = measuredFrequency(db, cfg, nowMs, sinceMs);
+  return withAzureNote(db, cfg, { pullRequests: false, builds: true }, measured);
 }
 
 /**

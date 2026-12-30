@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { azureBuildsUnknown } from "../agents/_lib/azure-gaps.ts";
 import type { Expectation } from "../config/incident-predict-toml.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
@@ -67,6 +68,8 @@ export function radarReader(
           ),
         };
       case "ci_success": {
+        // Before a stored success is looked at: an old one would raise the finding as well as none.
+        if (azureBuildsUnknown(db, configs.get(e.service)?.repos ?? [])) return { known: false };
         ci ??= newestCiSuccess(db, configs);
         const at = ci.byService.get(e.service);
         if (at !== undefined) return { known: true, atMs: at };

@@ -1,8 +1,21 @@
 /** The sample-size gap rule and the median every DORA metric reports with. */
 
+import type { Database } from "bun:sqlite";
+import { azureRepoNote, type RepoParts } from "../../agents/_lib/azure-gaps.ts";
 import { unevaluableCiServices } from "../ci-evaluability.ts";
 import { distinctCiServiceColumns, type ServiceConfig } from "../dora-config.ts";
 import type { Deploy, DoraMetricValue } from "./types.ts";
+
+/** Says beside a value what Azure DevOps could not give for it. */
+export function withAzureNote(
+  db: Database,
+  cfg: ServiceConfig,
+  parts: RepoParts,
+  metric: DoraMetricValue,
+): DoraMetricValue {
+  const note = azureRepoNote(db, cfg.repos, parts);
+  return note === null ? metric : { ...metric, note };
+}
 
 export const LOW_SAMPLE_THRESHOLD = 3;
 

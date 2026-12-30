@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CURRENT_SCHEMA_VERSION } from "../../../src/index/local-index.ts";
 import { computeDeployPreflight } from "../../../src/preflight/preflight.ts";
 import { openSeededDbFile } from "../../helpers/migrated-db-seed.ts";
 import { cfg } from "./preflight.test-helpers.ts";
@@ -48,7 +49,7 @@ describe("computeDeployPreflight: verdict + envelope", () => {
   let db: Database;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "nimbus-preflight-"));
-    db = openSeededDbFile(join(dir, "nimbus.db"), 27);
+    db = openSeededDbFile(join(dir, "nimbus.db"), CURRENT_SCHEMA_VERSION);
   });
   afterEach(() => {
     db.close();
@@ -93,7 +94,7 @@ describe("computeDeployPreflight: active_p1_incidents check", () => {
   const now = 1_715_000_000_000;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "nimbus-preflight-inc-"));
-    db = openSeededDbFile(join(dir, "nimbus.db"), 27);
+    db = openSeededDbFile(join(dir, "nimbus.db"), CURRENT_SCHEMA_VERSION);
   });
   afterEach(() => {
     db.close();

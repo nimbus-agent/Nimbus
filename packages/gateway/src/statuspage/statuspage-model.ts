@@ -1,5 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { computeDoraMetrics, type DoraMetricValue } from "../metrics/dora.ts";
+import {
+  computeDoraMetrics,
+  type DoraMetricsResult,
+  type DoraMetricValue,
+} from "../metrics/dora.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { gatherIncidents } from "./statuspage-model/incidents.ts";
@@ -68,6 +72,26 @@ function cell(m: DoraMetricValue): StatuspageDoraCell {
   return { value: m.value, unit: m.unit, sample: m.sample, gap: m.gap };
 }
 
+/**
+ * That a number misses something, without the note's own words: they name repositories and projects, which this page
+ * never does. Code on GitHub is left out: that Azure DevOps might build it too is no news for the public.
+ */
+function incomplete(cfg: ServiceConfig, { metrics }: DoraMetricsResult): string[] {
+  if (!cfg.repos.some((repo) => repo.provider === "azure_devops")) return [];
+  const told: string[] = [];
+  if (metrics.deployment_frequency.note !== undefined) {
+    told.push(
+      `The deployment numbers of "${cfg.serviceId}" may be incomplete: not all of its builds could be read.`,
+    );
+  }
+  if (metrics.lead_time_for_changes.note !== undefined) {
+    told.push(
+      `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests and builds could be read.`,
+    );
+  }
+  return told;
+}
+
 function gatherDora(
   db: Database,
   opts: StatuspageOptions,
@@ -79,12 +103,7 @@ function gatherDora(
   if (chosen.length === 0) return { status: "no_services", windowDays, rows: [] };
   const rows = chosen.slice(0, STATUSPAGE_MAX_SERVICES).map((cfg) => {
     const r = computeDoraMetrics(db, cfg, opts.nowMs, windowDays * 86_400_000);
-    // The note itself names repositories and projects, which this page never does.
-    if (r.metrics.lead_time_for_changes.note !== undefined) {
-      gaps.push(
-        `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests could be read.`,
-      );
-    }
+    gaps.push(...incomplete(cfg, r));
     return {
       service: cfg.serviceId,
       deployment_frequency: cell(r.metrics.deployment_frequency),

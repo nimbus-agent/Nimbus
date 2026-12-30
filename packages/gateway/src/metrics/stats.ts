@@ -177,7 +177,7 @@ function countedMerges(
 }
 
 const prMerges: Evaluator = (db, cfg, startMs, endMs) => {
-  const note = azureRepoNote(db, cfg.repos);
+  const note = azureRepoNote(db, cfg.repos, { pullRequests: true, builds: false });
   const counted = countedMerges(db, cfg, startMs, endMs);
   return note === null ? counted : { ...counted, note };
 };

@@ -66,7 +66,8 @@ function linkGaps(
   } else if (pr === null) {
     if (forge !== null) out.push(forge);
     // Only what lasts: a passing failure would make another version of the record.
-    const azure = azureRepoNote(db, cfg.repos, { lasting: true });
+    const parts = { pullRequests: true, builds: false, lasting: true };
+    const azure = azureRepoNote(db, cfg.repos, parts);
     if (azure !== null) out.push(gap("missing_connector", azure));
   }
   return out;

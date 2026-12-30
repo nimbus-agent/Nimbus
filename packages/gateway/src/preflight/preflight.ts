@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { azureRepoNote } from "../agents/_lib/azure-gaps.ts";
+import { azureRepoNote, type RepoParts } from "../agents/_lib/azure-gaps.ts";
 import type { NimbusPreflightRiskToml } from "../config/preflight-risk-toml.ts";
 import { unevaluableCiServices } from "../metrics/ci-evaluability.ts";
 import { ciRunHeadSha, repoLikeMatchesUrn } from "../metrics/dora.ts";
@@ -307,8 +307,7 @@ function selectMergeConflicts(
       url: r.url,
     };
   });
-  const note = azureRepoNote(db, cfg.repos);
-  return { count: countRow.c, findings, gap, ...(note === null ? {} : { note }) };
+  return { count: countRow.c, findings, gap };
 }
 
 export function computeDeployPreflight(
@@ -320,8 +319,18 @@ export function computeDeployPreflight(
   riskOptions?: DeployRiskOptions,
 ): DeployPreflightResult {
   const incidents = selectActiveP1Incidents(db, cfg, maxFindings);
-  const ciRuns = selectFailingCiRuns(db, cfg, targetRef, maxFindings);
-  const conflicts = selectMergeConflicts(db, cfg, maxFindings);
+  const noted = <T extends object>(check: T, parts: RepoParts): T & { note?: string } => {
+    const note = azureRepoNote(db, cfg.repos, parts);
+    return note === null ? check : { ...check, note };
+  };
+  const ciRuns = noted(selectFailingCiRuns(db, cfg, targetRef, maxFindings), {
+    pullRequests: false,
+    builds: true,
+  });
+  const conflicts = noted(selectMergeConflicts(db, cfg, maxFindings), {
+    pullRequests: true,
+    builds: false,
+  });
   const checksVerdict =
     incidents.count === 0 && ciRuns.count === 0 && conflicts.count === 0 ? "ok" : "warn";
   const risk =

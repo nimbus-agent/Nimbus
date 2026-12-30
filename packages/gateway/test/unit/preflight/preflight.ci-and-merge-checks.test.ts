@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { githubActionsRunMetadata } from "../../../src/connectors/github-actions-sync.ts";
+import { CURRENT_SCHEMA_VERSION } from "../../../src/index/local-index.ts";
 import { computeDeployPreflight } from "../../../src/preflight/preflight.ts";
 import { openSeededDbFile } from "../../helpers/migrated-db-seed.ts";
 import { cfg } from "./preflight.test-helpers.ts";
@@ -98,7 +99,7 @@ describe("computeDeployPreflight: failing_ci_runs check", () => {
   const now = 1_715_000_000_000;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "nimbus-preflight-ci-"));
-    db = openSeededDbFile(join(dir, "nimbus.db"), 27);
+    db = openSeededDbFile(join(dir, "nimbus.db"), CURRENT_SCHEMA_VERSION);
   });
   afterEach(() => {
     db.close();
@@ -207,7 +208,7 @@ describe("computeDeployPreflight: merge_conflicts check", () => {
   const now = 1_715_000_000_000;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "nimbus-preflight-pr-"));
-    db = openSeededDbFile(join(dir, "nimbus.db"), 27);
+    db = openSeededDbFile(join(dir, "nimbus.db"), CURRENT_SCHEMA_VERSION);
   });
   afterEach(() => {
     db.close();
@@ -293,7 +294,7 @@ describe("computeDeployPreflight: max_findings", () => {
   const now = 1_715_000_000_000;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "nimbus-preflight-max-"));
-    db = openSeededDbFile(join(dir, "nimbus.db"), 27);
+    db = openSeededDbFile(join(dir, "nimbus.db"), CURRENT_SCHEMA_VERSION);
   });
   afterEach(() => {
     db.close();

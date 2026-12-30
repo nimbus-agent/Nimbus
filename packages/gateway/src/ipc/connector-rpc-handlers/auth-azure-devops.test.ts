@@ -21,11 +21,11 @@ const STORED = {
   "azure_devops.user_id": "u-1",
 };
 
-type Answers = Partial<Record<"user" | "tickets" | "projects" | "code", () => Response>>;
+type Answers = Partial<Record<"user" | "tickets" | "projects" | "code" | "builds", () => Response>>;
 
 /** An organization with one project that knows this user and lets the token read everything, unless told otherwise. */
 const organization =
-  (userId = "u-1", { user, tickets, projects, code }: Answers = {}): AdoFetch =>
+  (userId = "u-1", { user, tickets, projects, code, builds }: Answers = {}): AdoFetch =>
   async (url) => {
     const { pathname } = new URL(url);
     if (pathname.endsWith("/connectionData")) {
@@ -37,6 +37,7 @@ const organization =
     if (pathname.endsWith("/_apis/projects")) {
       return projects?.() ?? Response.json({ value: [{ id: "p-1", name: "Payments" }] });
     }
+    if (pathname.includes("/_apis/build/")) return builds?.() ?? Response.json({ value: [] });
     const asked = pathname.includes("/_apis/git/") ? code : tickets;
     return asked?.() ?? Response.json({ value: [] });
   };
@@ -99,7 +100,7 @@ function harness() {
 }
 
 describe("connector.auth azure_devops", () => {
-  test("one row, four questions, and the three values are stored", async () => {
+  test("one row, five questions, and the three values are stored", async () => {
     const h = harness();
     const { value } = await h.auth();
     expect(value).not.toHaveProperty("note");
@@ -109,6 +110,7 @@ describe("connector.auth azure_devops", () => {
       "/acme/_apis/wit/workitemrelationtypes",
       "/acme/_apis/projects",
       "/acme/p-1/_apis/git/pullrequests",
+      "/acme/p-1/_apis/build/builds",
     ]);
     expect(Object.fromEntries(h.secrets)).toEqual(STORED);
     expect(loadSchedulerState(h.db, "azure_devops")).not.toBeNull();
@@ -128,9 +130,25 @@ describe("connector.auth azure_devops", () => {
     expect(Object.fromEntries(h.secrets)).toEqual(STORED);
   });
 
+  test("no right to read builds: signed in, and only that is said", async () => {
+    const { value } = await harness().auth({}, organization("u-1", { builds: signInPage }));
+    expect(value).toMatchObject({
+      note: "Nimbus could not read builds with this token (asked in the project Payments); it reads tickets either way. If the token lacks the right Build (Read), sign in again with one that has it.",
+    });
+  });
+
+  test("neither right: one word about both", async () => {
+    const answers = { code: signInPage, builds: signInPage };
+    const { value } = await harness().auth({}, organization("u-1", answers));
+    expect(value).toMatchObject({
+      note: "Nimbus could not read pull requests and builds with this token (asked in the project Payments); it reads tickets either way. If the token lacks the rights Code (Read) and Build (Read), sign in again with one that has them.",
+    });
+  });
+
   test.each<[string, Answers]>([
     ["no project to ask through", { projects: () => Response.json({ value: [] }) }],
     ["an outage of the code service", { code: () => Response.json({}, { status: 500 }) }],
+    ["an outage of the builds", { builds: () => Response.json({}, { status: 500 }) }],
   ])("%s: signed in, and nothing is claimed about the right", async (_name, answers) => {
     const { value } = await harness().auth({}, organization("u-1", answers));
     expect(value).not.toHaveProperty("note");
@@ -169,7 +187,7 @@ describe("connector.auth azure_devops", () => {
     [
       "no right to read tickets",
       organization("u-1", { tickets: () => Response.json({}, { status: 403 }) }),
-      "may not read tickets. It needs the rights Work Items (Read) and Project and Team (Read), and Code (Read) for pull requests",
+      "may not read tickets. It needs the rights Work Items (Read) and Project and Team (Read), and also Code (Read) for pull requests and Build (Read) for builds",
     ],
     [
       "a missing right that is answered like a dead token",
@@ -285,6 +303,13 @@ describe("connector.status azure_devops", () => {
       pullRequests: {
         refused: false,
         openCapped: false,
+        notAllowed: [],
+        failed: [],
+        unread: ["Payments", "Web"],
+      },
+      builds: {
+        refused: false,
+        runningCapped: false,
         notAllowed: [],
         failed: [],
         unread: ["Payments", "Web"],

@@ -11,6 +11,7 @@ import {
   medianOfSorted,
   noCiDeploysGap,
   sourceGap,
+  withAzureNote,
 } from "./values.ts";
 
 type IncidentRow = {
@@ -159,7 +160,7 @@ function selectAttributionIncidents(
   return out;
 }
 
-export function changeFailureRate(
+function measuredFailureRate(
   db: Database,
   cfg: ServiceConfig,
   nowMs: number,
@@ -189,6 +190,16 @@ export function changeFailureRate(
     // Without the mapping, a failure only an incident would show is missing.
     gap: mapped ? sourceGap(deploys) : "no_pagerduty_mapping",
   });
+}
+
+export function changeFailureRate(
+  db: Database,
+  cfg: ServiceConfig,
+  nowMs: number,
+  sinceMs: number,
+): DoraMetricValue {
+  const measured = measuredFailureRate(db, cfg, nowMs, sinceMs);
+  return withAzureNote(db, cfg, { pullRequests: false, builds: true }, measured);
 }
 
 /**

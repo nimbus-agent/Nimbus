@@ -108,6 +108,7 @@ async function withAzureDevopsDetail(
           projectsNotFound: report.missing,
           projectsFailed: report.failed,
           pullRequests: report.prs,
+          builds: report.builds,
         };
   return { kind: "hit", value: { ...(hit.value as object), organization, ...detail } };
 }

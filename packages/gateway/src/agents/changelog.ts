@@ -152,7 +152,7 @@ export function buildChangelogBrief(args: BuildChangelogArgs): ChangelogBrief {
   const allRows = [...mergedRows, ...deployRows, ...openedRows, ...resolvedRows];
   const azure =
     args.scope.kind === "all"
-      ? azureGaps(args.db, { pullRequests: true })
+      ? azureGaps(args.db, { pullRequests: true, builds: true })
       : azureServiceGaps(args.db, args.scope.cfg.repos);
 
   // UNCONDITIONAL, following `ownership`'s standing-disclaimer precedent.
