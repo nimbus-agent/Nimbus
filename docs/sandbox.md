@@ -58,7 +58,7 @@ is reachable. The bare-host form is identical to the pre-Tier-4 behaviour
 seccomp filter limits the child's system calls. `bubblewrap` is a hard install
 dependency (`.deb` `Depends:`, `.rpm` `Requires:`).
 
-**Network: a local forwarder** ([invariant I50](./SECURITY-INVARIANTS.md#i50--on-linux-a-sandboxed-childs-only-network-path-is-the-forwarder-and-the-wrapper-checks-every-connection)).
+**Network: a local forwarder** ([invariant I50](./security-invariants/i50-linux-net-forwarder.md#i50--on-linux-a-sandboxed-childs-only-network-path-is-the-forwarder-and-the-wrapper-checks-every-connection)).
 A child with no declared network gets a single `bwrap --unshare-net`: no network at all.
 A child that declares one runs in a network namespace of its own that holds loopback and
 nothing else, and reaches its declared `host:port` entries like this:

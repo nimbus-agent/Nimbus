@@ -1,7 +1,8 @@
 /** The set of methods a LAN peer is admitted to, against the docs that list it. */
 
+import { readDocSet } from "../doc-sets.ts";
 import { servedFederationMethods, wholeFederationRpc } from "../lan-served-methods.ts";
-import { read, readAll } from "./repo-files.ts";
+import { readAll } from "./repo-files.ts";
 import { SPELLED } from "./write-routes.ts";
 
 /**
@@ -34,7 +35,7 @@ export function auditLanAdmittedSet(repoRoot: string): string[] {
   const errors: string[] = [];
   const word = SPELLED[admitted.length];
   for (const [rel, text] of [
-    ["docs/SECURITY-INVARIANTS.md", read(repoRoot, "docs/SECURITY-INVARIANTS.md")],
+    ["docs/SECURITY-INVARIANTS.md", readDocSet(repoRoot, "docs/SECURITY-INVARIANTS.md")],
     ["packages/gateway/src/ipc/lan-rpc.ts", lan],
   ] as const) {
     // The specific false claim, in either of the two phrasings it appeared in.

@@ -1,6 +1,7 @@
 /** The HTTP write surface (I13): every doc that states its route count or lists its routes. */
 
-import { read, readAll } from "./repo-files.ts";
+import { readDocSet } from "../doc-sets.ts";
+import { readAll } from "./repo-files.ts";
 
 /**
  * Spelled-out forms used for counts, so "twelve entries" can be checked.
@@ -116,7 +117,7 @@ export function auditWriteRouteSurface(repoRoot: string): string[] {
 
   const word = SPELLED[routes.length];
   for (const { rel, enumerates } of WRITE_SURFACE_DOCS) {
-    const text = read(repoRoot, rel);
+    const text = readDocSet(repoRoot, rel);
     // A stated count, spelled or numeric, must match — but ONLY where the sentence is about this
     // allowlist. Scanning the whole document flags "Eleven entries" in the I7 section, which
     // counts renderer-allowlist additions and has nothing to do with write routes. Attributing
@@ -168,14 +169,16 @@ export function auditWriteRouteSurface(repoRoot: string): string[] {
  * complete while it is two entries short. Measured: with whole-file scope, deleting both new
  * routes from the code block left this gate green.
  *
- * Everywhere else the whole file, since `SECURITY-INVARIANTS.md` enumerates them inline in two
- * places.
+ * For `SECURITY-INVARIANTS.md` it is the page of I13, so a route that only another page names counts as missing. Everywhere
+ * else, and for an invariant document that is still one file, the whole text.
  */
 function enumerationScope(rel: string, text: string): string {
   if (rel.endsWith("nimbus-http-write-surface.md")) {
     const m = /WRITE_ROUTE_ALLOWLIST[^=]*=\s*Object\.freeze\(\[([\s\S]*?)\]\s*\)/.exec(text);
     return m?.[1] ?? text;
   }
+  if (rel.endsWith("SECURITY-INVARIANTS.md"))
+    return /^# I13\b[\s\S]*?(?=^# |$(?![\s\S]))/m.exec(text)?.[0] ?? text;
   if (!rel.endsWith("cli/gateway.md")) return text;
   const start = text.indexOf("**Write endpoints**");
   if (start === -1) return text;
