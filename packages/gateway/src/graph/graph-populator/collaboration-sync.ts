@@ -18,9 +18,22 @@ import {
   upsertRepoEntityFor,
   upsertWorkspaceEntityFor,
 } from "./entities.ts";
-import { findCommitEntityIds, findIssueEntityIds, findMondayItemEntityIds } from "./ref-lookup.ts";
+import {
+  findAzureTicketEntityIds,
+  findCommitEntityIds,
+  findIssueEntityIds,
+  findMondayItemEntityIds,
+} from "./ref-lookup.ts";
 import { clearOutgoingRelationsOfType, clearRelationsTouchingEntity } from "./relations.ts";
 import type { IndexedItemGraphInput } from "./types.ts";
+
+/** The numbers of the tickets Azure DevOps itself joined with a pull request; other code hosts name none. */
+function joinedAzureTickets(row: IndexedItemGraphInput): number[] {
+  // lane-census: scope=pr service=azure_devops
+  const numbers = row.metadata["work_items"];
+  if (row.service !== "azure_devops" || !Array.isArray(numbers)) return [];
+  return numbers.filter((n): n is number => typeof n === "number");
+}
 
 export function syncPrGraph(db: Database, row: IndexedItemGraphInput, now: number): void {
   const repoFull = repoPathFromMetadata(row.metadata);
@@ -62,6 +75,7 @@ export function syncPrGraph(db: Database, row: IndexedItemGraphInput, now: numbe
   for (const issueId of [
     ...findIssueEntityIds(db, row.service, repoFull, extractIssueRefs(text)),
     ...findMondayItemEntityIds(db, extractMondayItemRefs(text, cut)),
+    ...findAzureTicketEntityIds(db, joinedAzureTickets(row)),
   ]) {
     upsertGraphRelation(db, prEntityId, issueId, "resolves", now);
   }

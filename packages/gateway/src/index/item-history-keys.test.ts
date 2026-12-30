@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { gitlabMrMetadata } from "../connectors/_lib/gitlab/events.ts";
 import { upsertTicket } from "../connectors/azure-devops/item-row.ts";
+import { listedPr } from "../connectors/azure-devops/pull-request-row.ts";
+import { COMPLETED, PULL_REQUEST } from "../connectors/azure-devops/testing/pull-request.ts";
 import { mapBigeyeIssueToItem } from "../connectors/bigeye-dq-mapping.ts";
 import { bitbucketPrMetadata } from "../connectors/bitbucket-sync.ts";
 import {
@@ -105,6 +107,8 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
       { id: 1, state: "MERGED", created_on: "2026-11-11T08:00:00Z" },
       "Dev",
     ),
+  "azure_devops:pr": async () =>
+    listedPr({ ...PULL_REQUEST, ...COMPLETED }, { org: "acme", now: 1 })?.meta ?? {},
   "github:issue": async () => {
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "github");

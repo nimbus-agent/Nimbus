@@ -24,6 +24,7 @@
       },
       {
         "service": "azure_devops",
+        "type": "issue",
         "requiredMetaVersion": 2
       },
       {
@@ -42,6 +43,11 @@
       },
       {
         "service": "gitlab",
+        "type": "pr",
+        "requiredMetaVersion": 3
+      },
+      {
+        "service": "azure_devops",
         "type": "pr",
         "requiredMetaVersion": 3
       },
@@ -168,6 +174,39 @@
           },
           "modifiedAtTracksChange": true,
           "sourceAt": []
+        }
+      ],
+      [
+        "azure_devops:pr",
+        {
+          "keys": [
+            {
+              "key": "state"
+            },
+            {
+              "key": "merged"
+            },
+            {
+              "key": "draft"
+            }
+          ],
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": false,
+          "sourceAt": [
+            {
+              "key": "state",
+              "newValue": "merged",
+              "metadataKey": "merged_at"
+            },
+            {
+              "key": "merged",
+              "newValue": "true",
+              "metadataKey": "merged_at"
+            }
+          ]
         }
       ],
       [

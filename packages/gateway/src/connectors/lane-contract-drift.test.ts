@@ -7,6 +7,8 @@ import { describe, expect, test } from "bun:test";
 
 import { gitlabMrMetadata } from "./_lib/gitlab/events.ts";
 import { gitlabPipelineMetadata } from "./_lib/gitlab/pipelines.ts";
+import { listedPr } from "./azure-devops/pull-request-row.ts";
+import { COMPLETED, PULL_REQUEST } from "./azure-devops/testing/pull-request.ts";
 import { bitbucketPrMetadata } from "./bitbucket-sync.ts";
 import { CANONICAL_CI_RUN_KEYS, CI_RUN_EMITTED_KEYS } from "./ci-run-meta.ts";
 import { circleciPipelineMetadata } from "./circleci-sync.ts";
@@ -79,6 +81,10 @@ describe("pr emitted keys == table", () => {
       "x",
     );
     expect(prKeys(m)).toEqual(new Set(PR_EMITTED_KEYS.bitbucket));
+  });
+  test("azure_devops", () => {
+    const m = listedPr({ ...PULL_REQUEST, ...COMPLETED }, { org: "acme", now: 1 })?.meta;
+    expect(prKeys(m ?? {})).toEqual(new Set(PR_EMITTED_KEYS.azure_devops));
   });
   test("gitlab", () => {
     const opened = gitlabMrMetadata(

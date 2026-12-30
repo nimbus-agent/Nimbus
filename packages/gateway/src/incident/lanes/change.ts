@@ -27,7 +27,7 @@ function forgeGap(cfg: ServiceConfig): GapNote | null {
   if (nonGithub.length === 0) return null;
   return gap(
     "missing_relation_emit",
-    `The pull request behind a deployment is found only on GitHub: ${nonGithub.join(" and ")} writes no merge-commit link, so a deployment of such a repository gets no pull request here and its absence says nothing about whether a change shipped.`,
+    `The pull request behind a deployment is found only on GitHub and Azure DevOps: ${nonGithub.join(" and ")} writes no merge-commit link, so a deployment of such a repository gets no pull request here and its absence says nothing about whether a change shipped.`,
   );
 }
 

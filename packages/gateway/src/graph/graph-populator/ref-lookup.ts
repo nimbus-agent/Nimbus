@@ -64,7 +64,9 @@ export function findIssueEntityIds(
 ): string[] {
   const ids: string[] = [];
 
-  if (repoFull !== undefined) {
+  // In Azure DevOps a bare #12 is a ticket of the organization, whatever the repository.
+  const ownNumbers = service === "azure_devops" ? refs.numeric : [];
+  if (repoFull !== undefined && ownNumbers.length === 0) {
     for (const n of refs.numeric) {
       const indexedId = findIssueByIndexedExternalId(db, service, repoFull, n);
       if (indexedId !== undefined) {
@@ -108,12 +110,12 @@ export function findIssueEntityIds(
     if (row?.id !== undefined) ids.push(row.id);
   }
 
-  ids.push(...findAzureTicketEntityIds(db, refs.azureTickets));
+  ids.push(...findAzureTicketEntityIds(db, [...refs.azureTickets, ...ownNumbers]));
   return Array.from(new Set(ids));
 }
 
 /** The indexed Azure DevOps tickets of these numbers: a number is unique in the connected organization. */
-function findAzureTicketEntityIds(db: Database, numbers: readonly number[]): string[] {
+export function findAzureTicketEntityIds(db: Database, numbers: readonly number[]): string[] {
   return numbers.flatMap((n) => {
     const row = db
       .query("SELECT id FROM graph_entity WHERE type = 'issue' AND external_id = ?")

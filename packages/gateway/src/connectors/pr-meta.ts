@@ -1,5 +1,5 @@
 /**
- * The `pr` metadata contract shared by every forge writer (GitHub, Bitbucket, GitLab). Same rules
+ * The `pr` metadata contract shared by every forge writer (GitHub, Bitbucket, GitLab, Azure Repos). Same rules
  * as `ci-run-meta.ts`: canonical keys only for readers, omission over guessing, exact-match
  * normalization, colliding raw keys stripped by the builder.
  *
@@ -15,7 +15,7 @@
  */
 export const PR_META_VERSION = 3;
 
-export type PrService = "github" | "bitbucket" | "gitlab";
+export type PrService = "github" | "bitbucket" | "gitlab" | "azure_devops";
 
 export type PrState = "open" | "merged" | "closed" | "unknown";
 
@@ -65,6 +65,7 @@ export const PR_EMITTED_KEYS: Readonly<Record<PrService, ReadonlySet<CanonicalPr
     "meta_v",
   ]),
   gitlab: new Set<CanonicalPrKey>(CANONICAL_PR_KEYS),
+  azure_devops: new Set<CanonicalPrKey>(CANONICAL_PR_KEYS),
 };
 
 export type PrFields = {
@@ -119,6 +120,16 @@ const GITLAB_MR_STATE: Readonly<Record<string, PrState>> = {
 /** The MR resource's own `state` (the `fetchOne` path). */
 export function normalizeGitlabMrState(state: string | undefined): PrState | undefined {
   return lookup(GITLAB_MR_STATE, state);
+}
+
+const AZURE_PR_STATUS: Readonly<Record<string, PrState>> = {
+  active: "open",
+  completed: "merged",
+  abandoned: "closed",
+};
+
+export function normalizeAzurePrState(status: string | undefined): PrState | undefined {
+  return lookup(AZURE_PR_STATUS, status);
 }
 
 const GITLAB_EVENT_TRANSITION: Readonly<Record<string, PrState>> = {

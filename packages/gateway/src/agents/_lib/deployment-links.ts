@@ -136,7 +136,7 @@ export function selectChangesForDeployments(
 /**
  * The pull request a deployment shipped, or `null` when none is known.
  *
- * Only the GitHub connector records a merge commit, so on GitLab and Bitbucket this is always `null` and says
+ * Only GitHub and Azure DevOps give a merge commit, so on GitLab and Bitbucket this is always `null` and says
  * nothing about whether a change shipped. `prServices` are the forges of the service's repositories; they bound
  * the match by row, which has no other evidence that the two belong together.
  */
