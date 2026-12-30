@@ -65,6 +65,8 @@ function deploymentOf(row: DeploymentRow): OncallDeployment {
   };
 }
 
+const SUCCEEDED = " AND d.conclusion = 'success'";
+
 const marksFor = (values: readonly string[]): string => values.map(() => "?").join(",");
 
 /**
@@ -83,6 +85,7 @@ export function selectLastDeploymentBefore(
   nimbusServiceId: string,
   environments: readonly string[],
   beforeMs: number,
+  { onlySuccessful = false }: { readonly onlySuccessful?: boolean } = {},
 ): OncallDeployment | null {
   if (environments.length === 0) return null;
   const row = db
@@ -92,7 +95,7 @@ export function selectLastDeploymentBefore(
          LEFT JOIN item i ON i.id = d.id
         WHERE d.nimbus_service_id = ?
           AND d.environment IN (${marksFor(environments)})
-          AND d.started_at_ms < ?
+          AND d.started_at_ms < ?${onlySuccessful ? SUCCEEDED : ""}
         ORDER BY d.started_at_ms DESC, d.id ASC
         LIMIT 1`,
     )
@@ -106,6 +109,8 @@ export type DeploymentWindow = {
   /** Not in the window. */
   readonly beforeMs: number;
   readonly limit: number;
+  /** Leaves out what was reported as failed, cancelled or still running. */
+  readonly onlySuccessful?: boolean;
 };
 
 export type DeploymentOfService = OncallDeployment & {
@@ -119,12 +124,12 @@ export function selectDeploymentsBetween(
   db: Database,
   serviceIds: readonly string[],
   environments: readonly string[],
-  { fromMs, beforeMs, limit }: DeploymentWindow,
+  { fromMs, beforeMs, limit, onlySuccessful = false }: DeploymentWindow,
 ): { readonly rows: readonly DeploymentOfService[]; readonly total: number } {
   if (serviceIds.length === 0 || environments.length === 0) return { rows: [], total: 0 };
   const where = `d.nimbus_service_id IN (${marksFor(serviceIds)})
           AND d.environment IN (${marksFor(environments)})
-          AND d.started_at_ms >= ? AND d.started_at_ms < ?`;
+          AND d.started_at_ms >= ? AND d.started_at_ms < ?${onlySuccessful ? SUCCEEDED : ""}`;
   const args = [...serviceIds, ...environments, fromMs, beforeMs];
   const { total } = db
     .query(`SELECT COUNT(*) AS total FROM deployment_items d WHERE ${where}`)

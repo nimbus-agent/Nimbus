@@ -150,6 +150,13 @@ describe("an earlier commit deployed again", () => {
     expect(undone()).toEqual([]);
   });
 
+  test("not by a commit that had failed before: it was never there", () => {
+    const attempt = deploy(-300, { sha: OLD_SHA });
+    db.run("UPDATE deployment_items SET conclusion = 'failure' WHERE id = ?", [attempt]);
+    deploy(90, { sha: OLD_SHA });
+    expect(undone()).toEqual([]);
+  });
+
   test("the same commit twice before it, then again after it, undoes nothing", () => {
     deploy(-300, { sha: SHA });
     deploy(90, { sha: SHA });

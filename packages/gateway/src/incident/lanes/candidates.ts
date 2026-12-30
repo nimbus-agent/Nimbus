@@ -6,7 +6,8 @@
 
 import type { Database } from "bun:sqlite";
 import {
-  selectChangeForDeployment,
+  type LinkedChange,
+  selectChangesForDeployments,
   selectCiRunForDeployment,
 } from "../../agents/_lib/deployment-links.ts";
 import {
@@ -17,12 +18,15 @@ import { distinctPrServiceColumns, type ServiceConfig } from "../../metrics/dora
 import { reasonsFor } from "../candidate-reasons.ts";
 import type { CandidateList, ChangeCandidate, GapNote } from "../incident-record-types.ts";
 import { selectNewErrors } from "../new-errors.ts";
+import { sameRevision } from "../same-revision.ts";
 import { codeUnitCompare, gap } from "./caps.ts";
 import { ciViewOf, deploymentViewOf, MINUTE_MS, prViewOf } from "./change-views.ts";
 
 /** Of the service itself, and again of its dependencies together. */
 export const CANDIDATES_PER_GROUP = 5;
 const ERRORS_PER_CANDIDATE = 3;
+/** The same commit within this time is one rollout reported in parts (regions, a matrix), not a second one. */
+const ROLLOUT_MS = 10 * MINUTE_MS;
 
 export type CandidatesInput = {
   readonly cfg: ServiceConfig;
@@ -75,14 +79,46 @@ function dependenciesOf(input: CandidatesInput): {
 const newestFirst = (a: Found, b: Found): number =>
   b.row.startedAtMs - a.row.startedAtMs || codeUnitCompare(a.row.id, b.row.id);
 
+/** Looked up together for all services with the same forges: a pull request is found by reading them all. */
+function changesOf(db: Database, listed: readonly Found[]): ReadonlyMap<string, LinkedChange> {
+  const byForges = Map.groupBy(listed, (f) => distinctPrServiceColumns(f.cfg.repos).join(","));
+  return new Map(
+    [...byForges.values()].flatMap((group) => {
+      const forges = distinctPrServiceColumns(group[0]?.cfg.repos ?? []);
+      return [
+        ...selectChangesForDeployments(
+          db,
+          group.map((f) => f.row),
+          forges,
+        ),
+      ];
+    }),
+  );
+}
+
+/** What was live in its environment before it. The other parts of the same rollout are not. */
+function replacedBy(db: Database, serviceId: string, row: Row): ReturnType<typeof lastSuccessful> {
+  const before = lastSuccessful(db, serviceId, row, row.startedAtMs);
+  const rolloutFrom = row.startedAtMs - ROLLOUT_MS;
+  const samePart =
+    before !== null && before.startedAtMs > rolloutFrom && sameRevision(before.sha, row.sha);
+  return samePart ? lastSuccessful(db, serviceId, row, rolloutFrom) : before;
+}
+
+const lastSuccessful = (db: Database, serviceId: string, row: Row, beforeMs: number) =>
+  selectLastDeploymentBefore(db, serviceId, [row.environment], beforeMs, { onlySuccessful: true });
+
 function candidateOf(
   db: Database,
   { cfg, row, siblings }: Found,
   input: CandidatesInput,
+  changes: ReadonlyMap<string, LinkedChange>,
 ): ChangeCandidate {
   const { openedAtMs, triggerItemId } = input;
   // Newest first, and the newest ones are all there: the last that started later is the next one.
-  const next = siblings.findLast((s) => s.startedAtMs > row.startedAtMs);
+  const later = siblings.filter((s) => s.startedAtMs > row.startedAtMs);
+  // One that failed did not replace this one, so new errors may still be of either.
+  const next = later.findLast((s) => s.conclusion === "success");
   const deployment = deploymentViewOf(row, openedAtMs);
   const ci = ciViewOf(selectCiRunForDeployment(db, row));
   return {
@@ -90,13 +126,13 @@ function candidateOf(
     service: cfg.serviceId,
     deployment,
     runIdKnown: row.externalId?.startsWith(`${row.provider}:run-`) ?? false,
-    pr: prViewOf(selectChangeForDeployment(db, row, distinctPrServiceColumns(cfg.repos))),
+    pr: prViewOf(changes.get(row.id) ?? null),
     ci,
     reasons: reasonsFor({
       openedAtMs,
       deployment,
-      newest: next === undefined,
-      before: selectLastDeploymentBefore(db, cfg.serviceId, [row.environment], row.startedAtMs),
+      newest: later.length === 0,
+      before: replacedBy(db, cfg.serviceId, row),
       ci,
       errors: selectNewErrors(db, {
         projects: cfg.sentryProjects,
@@ -133,7 +169,9 @@ export function candidatesOf(
     .flatMap((o) => o.found)
     .sort(newestFirst)
     .slice(0, CANDIDATES_PER_GROUP);
-  const items = [...own.found, ...nearest].map((f) => candidateOf(db, f, input));
+  const listed = [...own.found, ...nearest];
+  const changes = changesOf(db, listed);
+  const items = listed.map((f) => candidateOf(db, f, input, changes));
   return {
     list: {
       items,

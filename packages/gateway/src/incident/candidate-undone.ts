@@ -52,6 +52,7 @@ function redeploymentOf(db: Database, service: string, dep: CandidateDeployment)
     fromMs: 0,
     beforeMs: dep.startedAtMs,
     limit: DEPLOYMENTS_READ,
+    onlySuccessful: true,
   }).rows.filter((d) => !sameRevision(d.sha, dep.sha));
   if (before.length === 0) return [];
   const later = db

@@ -2005,28 +2005,28 @@
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/incident/candidate-undone.ts",
-      "line": 86
+      "line": 87
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/incident/candidate-undone.ts",
-      "line": 107
+      "line": 108
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/incident/candidate-undone.ts",
-      "line": 104
+      "line": 105
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/incident/candidate-undone.ts",
-      "line": 105
+      "line": 106
     },
     {
       "table": "item",
@@ -2068,7 +2068,7 @@
       "kind": "type",
       "value": "application",
       "file": "packages/gateway/src/incident/proposals.ts",
-      "line": 242
+      "line": 243
     },
     {
       "table": "item",
@@ -4161,42 +4161,42 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 97
+      "line": 101
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 100
+      "line": 99
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 130
+      "line": 156
     },
     {
       "table": "graph_relation",
       "kind": "type",
       "value": "built_by",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 132
+      "line": 158
     },
     {
       "table": "item",
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 146
+      "line": 172
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 180
+      "line": 206
     },
     {
       "table": "item",
@@ -4987,14 +4987,14 @@
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 241
+      "line": 246
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 244
+      "line": 249
     },
     {
       "table": "graph_entity",
@@ -9928,7 +9928,7 @@
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 100,
+      "line": 99,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -9939,7 +9939,7 @@
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
-      "line": 180,
+      "line": 206,
       "matchState": "unmatched"
     },
     {

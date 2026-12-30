@@ -91,7 +91,10 @@ test("nothing found, worked out now, and what could not be read", () => {
   const list = { items: [], ownTotal: 0, dependencyTotal: 0 };
   const gaps = [{ category: "missing_relation_emit" as const, detail: "NOT-READ" }];
   const text = renderCandidates(buildRecordCandidates({ status: "worked_out_now", list, gaps }));
-  expect(text).toContain("_No deployment started in the window before the alert._");
+  expect(text).toContain("_The index holds no deployment of that window now._");
+  expect(renderCandidates(buildRecordCandidates({ list }))).toContain(
+    "_No deployment started in the window before the alert._",
+  );
   expect(text).toContain("worked out now, not when the incident opened");
   expect(text).toContain("_Note: NOT-READ_");
   expect(text).not.toContain("###");

@@ -27,8 +27,11 @@ export function reversibilityText(p: IncidentProposal): string {
 }
 
 function reasonsOf(ev: NonNullable<IncidentProposal["evidence"]>): string[] {
-  const ran = ev.ranBefore === true ? ["Nimbus ran this rollback here before"] : [];
-  return [...ran, ...(ev.reasons ?? []).map((r) => safeText(r, 200))];
+  const ran =
+    ev.ranBefore === true ? ["Nimbus ran a rollback of this application here before"] : [];
+  const reasons = (ev.reasons ?? []).map((r) => safeText(r, 200));
+  const limit = reasons.length === 0 ? [] : ["Timing only, not a proven cause."];
+  return [...ran, ...reasons, ...limit];
 }
 
 function inputText(input: unknown): string {

@@ -167,11 +167,24 @@ function timelineSection(b: IncidentPostmortemBrief): string {
   ]);
 }
 
+/** False when an older record names a deployment that its list, worked out from today's index, does not hold. */
+function namesItsDeployment({ candidates, record }: IncidentPostmortemBrief): boolean {
+  if (candidates === null) return false;
+  if (candidates.status === "stored") return true;
+  const { deployment } = record.change;
+  if (deployment === null) return true;
+  return (
+    candidates.status === "worked_out_now" &&
+    candidates.list.items.some((c) => c.deployment.id === deployment.id)
+  );
+}
+
 function candidateSection(b: IncidentPostmortemBrief): string {
   return block(POSTMORTEM_CANDIDATES_HEADING, [
     "_Candidates from the index, for the owner to confirm or discard. None is a proven cause._",
     "",
-    ...(b.candidates === null ? changeLines(b.record.change) : candidateLines(b.candidates)),
+    ...(b.candidates === null ? [] : candidateLines(b.candidates)),
+    ...(namesItsDeployment(b) ? [] : changeLines(b.record.change)),
     "",
     `- Root cause: ${POSTMORTEM_PLACEHOLDER}`,
   ]);

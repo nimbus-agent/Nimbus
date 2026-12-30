@@ -84,24 +84,53 @@ function linkedPullRequest(db: Database, deploymentId: string): ItemRow | null {
     .get(entityIdOf(deploymentId)) as ItemRow | null;
 }
 
-function pullRequestByMergeCommit(
+/** By commit. Reads every pull request once, however many commits are asked for. */
+function pullRequestsByMergeCommit(
   db: Database,
-  sha: string,
+  shas: readonly string[],
   prServices: readonly string[],
-): ItemRow | null {
-  if (sha === "" || prServices.length === 0) return null;
-  return db
+): ReadonlyMap<string, ItemRow> {
+  if (shas.length === 0 || prServices.length === 0) return new Map();
+  const rows = db
     .query(
-      `SELECT ${ITEM_COLUMNS}
-         FROM item i
-        WHERE i.type = 'pr'
-          AND i.service IN (${prServices.map(() => "?").join(",")})
-          AND json_valid(i.metadata)
-          AND json_extract(i.metadata, '$.merge_commit_sha') = ?
-        ORDER BY i.id ASC
-        LIMIT 1`,
+      `SELECT * FROM (
+         SELECT ${ITEM_COLUMNS},
+                CASE WHEN json_valid(i.metadata)
+                     THEN json_extract(i.metadata, '$.merge_commit_sha') END AS sha
+           FROM item i
+          WHERE i.type = 'pr'
+            AND i.service IN (${prServices.map(() => "?").join(",")}))
+        WHERE sha IN (${shas.map(() => "?").join(",")})
+        ORDER BY id DESC`,
     )
-    .get(...prServices, sha) as ItemRow | null;
+    .all(...prServices, ...shas) as (ItemRow & { sha: string })[];
+  // Of several with one commit the first by id counts: it comes last here.
+  return new Map(rows.map((r) => [r.sha, r]));
+}
+
+type Shipped = Pick<OncallDeployment, "id" | "sha">;
+
+/** The pull request of each deployment, by deployment id; one without any is left out. */
+export function selectChangesForDeployments(
+  db: Database,
+  deployments: readonly Shipped[],
+  prServices: readonly string[],
+): ReadonlyMap<string, LinkedChange> {
+  const out = new Map<string, LinkedChange>();
+  const unlinked: Shipped[] = [];
+  for (const d of deployments) {
+    const linked = linkedPullRequest(db, d.id);
+    if (linked !== null) {
+      out.set(d.id, { change: toChange(linked), rule: "graph:deployed+merged_as" });
+    } else if (d.sha !== "") unlinked.push(d);
+  }
+  const shas = [...new Set(unlinked.map((d) => d.sha))];
+  const matched = pullRequestsByMergeCommit(db, shas, prServices);
+  for (const d of unlinked) {
+    const row = matched.get(d.sha);
+    if (row !== undefined) out.set(d.id, { change: toChange(row), rule: "merge_commit_sha" });
+  }
+  return out;
 }
 
 /**
@@ -113,13 +142,10 @@ function pullRequestByMergeCommit(
  */
 export function selectChangeForDeployment(
   db: Database,
-  deployment: Pick<OncallDeployment, "id" | "sha">,
+  deployment: Shipped,
   prServices: readonly string[],
 ): LinkedChange | null {
-  const linked = linkedPullRequest(db, deployment.id);
-  if (linked !== null) return { change: toChange(linked), rule: "graph:deployed+merged_as" };
-  const matched = pullRequestByMergeCommit(db, deployment.sha, prServices);
-  return matched === null ? null : { change: toChange(matched), rule: "merge_commit_sha" };
+  return selectChangesForDeployments(db, [deployment], prServices).get(deployment.id) ?? null;
 }
 
 function linkedCiRun(db: Database, deploymentId: string): ItemRow | null {

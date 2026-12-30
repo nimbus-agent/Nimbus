@@ -131,6 +131,10 @@ describe("rollback of the correlated deploy (Argo CD)", () => {
     claimProposal(d, id, "act_1", 6);
     finishProposal(d, id, "executed", 7);
     expect(ran()).toEqual([undefined, true]);
+    d.run("UPDATE incident_proposal SET undo_status = 'undone' WHERE id = ?", [id]);
+    expect(ran()).toEqual([undefined, undefined]);
+    d.run("UPDATE incident_proposal SET undo_status = NULL WHERE id = ?", [id]);
+    expect(ran()).toEqual([undefined, true]);
     d.run("UPDATE incident_proposal SET input_json = 'damaged' WHERE id = ?", [id]);
     expect(ran()).toEqual([undefined, undefined]);
   });

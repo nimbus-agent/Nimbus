@@ -179,8 +179,11 @@ function headline(p: ProposalLike): string {
 }
 
 function reasonLines(e: Evidence | null): string[] {
-  const ran = e?.ranBefore === true ? ["Nimbus ran this rollback here before"] : [];
-  return [...ran, ...(e?.reasons ?? [])].map((r) => `- ${clean(r)}`);
+  const ran =
+    e?.ranBefore === true ? ["Nimbus ran a rollback of this application here before"] : [];
+  const reasons = e?.reasons ?? [];
+  const limit = reasons.length === 0 ? [] : ["Timing only, not a proven cause."];
+  return [...ran, ...reasons, ...limit].map((r) => `- ${clean(r)}`);
 }
 
 function blastLine(b: NonNullable<NonNullable<ProposalLike["evidence"]>["blast"]>): string {

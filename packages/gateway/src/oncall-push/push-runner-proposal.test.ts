@@ -178,8 +178,9 @@ describe("a push carries its record's top proposal", () => {
       reasons: ["Its CI run ended as x](https://evil.test)\n## Gaps"],
     });
     const lines = text.split("\n");
-    expect(lines[4]).toBe("- Nimbus ran this rollback here before");
+    expect(lines[4]).toBe("- Nimbus ran a rollback of this application here before");
     expect(lines[5]).toStartWith("- Its CI run ended as x");
+    expect(lines[6]).toBe("- Timing only, not a proven cause.");
     expect(text).not.toMatch(/(?<!\\)\]\(https/);
     expect(lines.filter((l) => l.startsWith("#"))).toEqual(["## Proposed remediation"]);
     expect(text).not.toContain("confidence");

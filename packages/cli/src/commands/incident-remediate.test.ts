@@ -90,7 +90,7 @@ describe("formatProposals", () => {
       `1. [reversible] rollback_deploy - argocd_app_rollback name=pay-app id=6  (${PRP})`,
     );
     expect(text).toContain(
-      "\n   - Nimbus ran this rollback here before\n   - The last deployment of its service before the alert, 5 min before it\n   evidence:",
+      "\n   - Nimbus ran a rollback of this application here before\n   - The last deployment of its service before the alert, 5 min before it\n   - Timing only, not a proven cause.\n   evidence:",
     );
     expect(text).toContain(
       "evidence: deploy_before_open:argocd_history (deployment:d1, argocd:pay-app)",

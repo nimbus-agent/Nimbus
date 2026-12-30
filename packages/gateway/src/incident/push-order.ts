@@ -1,4 +1,4 @@
-/** Which open proposal a push carries. A fixed order, not a score: what was run here before comes first. */
+/** Which open proposal a push carries. A fixed order, not a score: an application rolled back here before comes first. */
 
 import type { ProposalEvidence } from "./proposals.ts";
 

@@ -198,6 +198,7 @@ function rolledBackBefore(db: Database, input: DeriveInput, app: string): boolea
       .query(
         `SELECT 1 AS n FROM incident_proposal p JOIN ${OUTAGE_RECORDS} r ON r.id = p.record_id
           WHERE r.service = ? AND p.kind = 'rollback_deploy' AND p.status = 'executed' AND p.record_id <> ?
+            AND (p.undo_status IS NULL OR p.undo_status <> 'undone')
             AND CASE WHEN json_valid(p.input_json) THEN json_extract(p.input_json, '$.name') END = ?
           LIMIT 1`,
       )

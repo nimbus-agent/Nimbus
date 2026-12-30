@@ -68,6 +68,11 @@ const error = (minute: number, project = "payments-api"): string =>
     firstSeenMs: T0 + minute * MIN,
   });
 
+const failed = (id: string): string => {
+  db.run("UPDATE deployment_items SET conclusion = 'failure' WHERE id = ?", [id]);
+  return id;
+};
+
 describe("which deployments are listed", () => {
   test("the service's own ones and its dependency's, each newest first", () => {
     const [a, b] = [deploy(10), deploy(20)];
@@ -184,6 +189,19 @@ describe("the reasons", () => {
     expect(codes(again)).toContain("same_commit_as_before");
   });
 
+  test("the same commit as one that failed is no reason: it goes live for the first time", () => {
+    failed(deploy(-500, { sha: SHA }));
+    const first = deploy(5, { sha: SHA });
+    expect(codes(first)).not.toContain("same_commit_as_before");
+  });
+
+  test("two parts of one rollout are compared with what was there before it", () => {
+    deploy(-500, { sha: "d".repeat(40) });
+    const parts = [deploy(5, { sha: SHA }), deploy(6, { sha: SHA }), deploy(14, { sha: SHA })];
+    for (const id of parts) expect(codes(id)).not.toContain("same_commit_as_before");
+    expect(codes(deploy(30, { sha: SHA }))).toContain("same_commit_as_before");
+  });
+
   test("the same commit in another environment is no reason", () => {
     deploy(4, { sha: SHA, environment: "staging" });
     const first = deploy(5, { sha: SHA });
@@ -209,6 +227,13 @@ describe("the reasons", () => {
       [a, [early]],
       [x, [other]],
     ]);
+  });
+
+  test("a deployment that failed ends nothing: the errors after it are listed under both", () => {
+    const [a, b] = [deploy(10), failed(deploy(30))];
+    error(40);
+    for (const id of [a, b]) expect(codes(id)).toContain("new_errors_after_start");
+    expect(codes(a)).toContain("earlier_in_window");
   });
 
   test("the alert itself is no new error, and three are named of all that began", () => {

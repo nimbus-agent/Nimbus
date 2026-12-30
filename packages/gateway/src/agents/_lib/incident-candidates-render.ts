@@ -17,7 +17,10 @@ import { hardenedTitleLink } from "./render.ts";
 
 export const CANDIDATES_HEADING = "## Deployments that may matter";
 
-const ONLY_TIMING = "Timing only, not a proven cause.";
+export const ONLY_TIMING = "Timing only, not a proven cause.";
+const NONE_THEN = "_No deployment started in the window before the alert._";
+/** The settings or the rows may have changed since: the record itself can still name one. */
+const NONE_NOW = "_The index holds no deployment of that window now._";
 
 const undoneOf = (read: RecordCandidates, c: ChangeCandidate): readonly Undone[] =>
   read.undone[c.deployment.id] ?? [];
@@ -100,7 +103,7 @@ export function candidateLines(read: RecordCandidates | CandidatesUnavailable): 
   const anyUndone = items.some((c) => undoneOf(read, c).length > 0);
   return [
     ...(ownTotal + dependencyTotal === 0
-      ? ["_No deployment started in the window before the alert._", ""]
+      ? [read.status === "stored" ? NONE_THEN : NONE_NOW, ""]
       : []),
     ...under("More than timing", read, later),
     ...under(

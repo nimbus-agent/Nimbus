@@ -62,8 +62,9 @@ describe("IncidentProposals", () => {
     ).toBeInTheDocument();
     const reasons = screen.getByRole("list", { name: "Reasons" }).querySelectorAll("li");
     expect([...reasons].map((r) => r.textContent)).toEqual([
-      "Nimbus ran this rollback here before",
+      "Nimbus ran a rollback of this application here before",
       "The last deployment of its service before the alert, 5 min before it",
+      "Timing only, not a proven cause.",
     ]);
     const region = document.body.textContent ?? "";
     expect(region).not.toMatch(/confidence|40|deploy-before-alert/i);

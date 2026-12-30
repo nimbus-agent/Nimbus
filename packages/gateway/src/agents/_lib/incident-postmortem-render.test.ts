@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { buildCandidate, buildRecordCandidates } from "../../incident/__fixtures__/candidates.ts";
 import { buildPostmortemFixture } from "../../incident/__fixtures__/postmortem-brief.ts";
 import {
   POSTMORTEM_CANDIDATES_HEADING,
@@ -62,6 +63,28 @@ describe("renderIncidentPostmortem", () => {
     expect(md).toContain("None is a proven cause");
     const hits = md.split("\n").filter((l) => /root cause/i.test(l));
     expect(hits).toEqual(["- Root cause: _To be completed by the owner._"]);
+  });
+
+  test("an older record's own deployment is named when the list cannot hold it", () => {
+    const base = buildPostmortemFixture();
+    const deployment = buildCandidate("gone", 12).deployment;
+    const change = {
+      ...base.record.change,
+      deployment: { ...deployment, title: "STORED", rule: "last_deployment_before_open" as const },
+    };
+    const md = (candidates: typeof base.candidates): string =>
+      renderIncidentPostmortem({ ...base, record: { ...base.record, change }, candidates });
+    const list = { items: [], ownTotal: 0, dependencyTotal: 0 };
+    const unread = md({ status: "unavailable" });
+    expect(unread).toContain("STORED");
+    expect(unread).toContain("could not be worked out");
+    expect(md(buildRecordCandidates({ status: "worked_out_now", list }))).toContain("STORED");
+    // On the list, or stored without it: named once, or not at all.
+    const item = { ...buildCandidate("gone", 12), deployment: change.deployment };
+    const listed = { items: [item], ownTotal: 1, dependencyTotal: 0 };
+    const named = md(buildRecordCandidates({ status: "worked_out_now", list: listed }));
+    expect(named.split("STORED")).toHaveLength(2);
+    expect(md(buildRecordCandidates({ list }))).not.toContain("STORED");
   });
 
   test("the impact window states open, resolution and duration, and says so when the resolution is unknown", () => {

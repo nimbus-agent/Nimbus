@@ -15,6 +15,7 @@ import {
 } from "../../incident/__fixtures__/index-writers.ts";
 import {
   selectChangeForDeployment,
+  selectChangesForDeployments,
   selectCiRunForDeployment,
   whyNoCiRun,
 } from "./deployment-links.ts";
@@ -198,4 +199,30 @@ describe("why there is no CI run", () => {
     expect(selectCiRunForDeployment(d, deployment)).toBeNull();
     expect(whyNoCiRun(d, deployment)).toBe("not_indexed");
   });
+});
+
+test("the pull requests of several deployments in one go: each as it would be found alone", () => {
+  const d = index();
+  const other = "e".repeat(40);
+  writeMergedPr(d, resolver, { sha: SHA });
+  const linked = writeDeployment(d, resolver, { sha: SHA, runId: "linked" });
+  dbRun(d, "UPDATE item SET metadata = json_set(metadata, '$.merge_commit_sha', 'gone')");
+  // Two of one commit: the first by id counts, as alone.
+  writeMergedPr(d, resolver, { number: 602, sha: other });
+  writeMergedPr(d, resolver, { number: 601, sha: other });
+  const deployments = [
+    { id: linked, sha: SHA },
+    { id: "deployment:a", sha: other },
+    { id: "deployment:b", sha: other },
+    { id: "deployment:none", sha: "f".repeat(40) },
+    { id: "deployment:no-commit", sha: "" },
+  ];
+  const found = selectChangesForDeployments(d, deployments, ["github"]);
+  expect([...found.keys()].sort()).toEqual(["deployment:a", "deployment:b", linked].sort());
+  expect(found.get(linked)?.rule).toBe("graph:deployed+merged_as");
+  for (const x of deployments) {
+    expect(found.get(x.id) ?? null).toEqual(selectChangeForDeployment(d, x, ["github"]));
+  }
+  expect(selectChangesForDeployments(d, deployments, []).size).toBe(1);
+  expect(selectChangesForDeployments(d, [], ["github"]).size).toBe(0);
 });

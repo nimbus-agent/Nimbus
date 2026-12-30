@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { ONLY_TIMING } from "../agents/_lib/incident-candidates-render.ts";
 import { renderCascadeSection } from "../agents/_lib/incident-render.ts";
 import type { OncallIncident } from "../agents/_lib/oncall-types.ts";
 import { hardenedPlain } from "../agents/_lib/render.ts";
@@ -201,7 +202,7 @@ function pushedLabel(p: PushedProposal): string {
     : p.reversibility;
 }
 
-const RAN_BEFORE = "Nimbus ran this rollback here before";
+const RAN_BEFORE = "Nimbus ran a rollback of this application here before";
 const REASON_MAX = 200;
 
 /**
@@ -211,7 +212,12 @@ const REASON_MAX = 200;
  */
 export function proposalSection(incidentId: string, p: PushedProposal): string {
   const label = pushedLabel(p);
-  const why = [...(p.ranBefore === true ? [RAN_BEFORE] : []), ...(p.reasons ?? [])];
+  const reasons = p.reasons ?? [];
+  const why = [
+    ...(p.ranBefore === true ? [RAN_BEFORE] : []),
+    ...reasons,
+    ...(reasons.length === 0 ? [] : [ONLY_TIMING]),
+  ];
   return [
     "## Proposed remediation",
     "",
