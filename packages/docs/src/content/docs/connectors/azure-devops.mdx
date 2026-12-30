@@ -50,7 +50,7 @@ The next sync uses the new list. Tickets of a project that is no longer on it le
 - **Search:** `nimbus query --service azure_devops --type issue`, or ask in words: "Which open Azure DevOps tickets are assigned to me?"
 - **Your work:** your open tickets are in `nimbus standup`, the [morning briefing](/user-guide/morning-briefing/) and the on-call handoff, and Nimbus warns once about each that is due soon.
 - **Before a big piece of work:** `nimbus pre-mortem "AB#123"` compares a ticket that has child tickets with similar past ones. Keep the quotes: `#` starts a comment in most shells.
-- **Pull requests:** a pull request that says `AB#123`, or the ticket's address, in its title or first 512 characters is linked to the ticket. Commits are not linked. For pull requests that were indexed before the ticket, run `nimbus index regraph` once.
+- **Pull requests:** a pull request that says `AB#123` in its title or first 512 characters is linked to the ticket. The ticket's address alone does not link it, and commits are not linked. For pull requests that were indexed before the ticket, run `nimbus index regraph` once.
 
 ## When something is missing
 

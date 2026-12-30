@@ -15,28 +15,39 @@ const MAX_PAGES = 100;
 
 const lower = (name: string): string => name.toLowerCase();
 
+function projectOf(row: Record<string, unknown>): AdoProject {
+  const id = stringField(row, "id") ?? "";
+  const name = stringField(row, "name") ?? "";
+  if (id === "" || name === "") throw unexpectedAnswer(WHAT);
+  return { id, name };
+}
+
+/** One page, and the mark of the next one; an empty mark: there is none. */
+async function readPage(
+  ask: AdoAsk,
+  mark: string,
+): Promise<{ readonly projects: AdoProject[]; readonly next: string }> {
+  const { data, continuationToken } = await ask(WHAT, {
+    path: ["_apis", "projects"],
+    query: { $top: String(PER_PAGE), ...(mark === "" ? {} : { continuationToken: mark }) },
+  });
+  if (!Array.isArray(data["value"])) throw unexpectedAnswer(WHAT);
+  return {
+    projects: extractRecords(data, "value").map(projectOf),
+    next: continuationToken ?? "",
+  };
+}
+
 /** The whole list, or an error: a part of it would look as if the other projects were gone. */
 async function listProjects(ask: AdoAsk): Promise<AdoProject[]> {
   const found: AdoProject[] = [];
-  let mark: string | null = null;
+  let mark = "";
   for (let page = 0; page < MAX_PAGES; page++) {
-    const { data, continuationToken } = await ask(WHAT, {
-      path: ["_apis", "projects"],
-      query: {
-        $top: String(PER_PAGE),
-        ...(mark === null ? {} : { continuationToken: mark }),
-      },
-    });
-    if (!Array.isArray(data["value"])) throw unexpectedAnswer(WHAT);
-    for (const row of extractRecords(data, "value")) {
-      const id = stringField(row, "id") ?? "";
-      const name = stringField(row, "name") ?? "";
-      if (id === "" || name === "") throw unexpectedAnswer(WHAT);
-      found.push({ id, name });
-    }
-    if (continuationToken === null || continuationToken === "") return found;
-    if (continuationToken === mark) throw unexpectedAnswer(WHAT);
-    mark = continuationToken;
+    const { projects, next } = await readPage(ask, mark);
+    found.push(...projects);
+    if (next === "") return found;
+    if (next === mark) throw unexpectedAnswer(WHAT);
+    mark = next;
   }
   throw unexpectedAnswer(WHAT);
 }

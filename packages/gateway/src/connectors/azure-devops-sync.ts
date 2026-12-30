@@ -76,6 +76,14 @@ function stopped(err: unknown, state: AdoCursor): unknown {
   return err instanceof SyncRequestFailedError ? roundFailed(err.message, resumeCursor) : err;
 }
 
+/** Whether every project was read; if not, the next run goes on. */
+async function readRound(run: AdoRun, projects: readonly string[] | null): Promise<boolean> {
+  await refreshProjects(run, projects);
+  const finished = await readChanges(run);
+  if (finished) await askMine(run);
+  return finished;
+}
+
 export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
   const { config, fetch, now = Date.now } = deps;
   const memory: TypesMemory = new Map();
@@ -103,14 +111,9 @@ export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
     }
     if (ctx.forced === true) memory.clear();
     const run = new AdoRun({ ctx, creds: signedIn, state, now, memory, fetch, signal });
-    let finished: boolean;
-    try {
-      await refreshProjects(run, setting.config.projects);
-      finished = await readChanges(run);
-      if (finished) await askMine(run);
-    } catch (err) {
+    const finished = await readRound(run, setting.config.projects).catch((err: unknown) => {
       throw stopped(err, state);
-    }
+    });
     replaceMyWork(run, signedIn.userId);
     return {
       cursor: encodeCursor(state),

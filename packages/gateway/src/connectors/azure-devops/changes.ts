@@ -123,6 +123,20 @@ function noteTrouble(err: unknown, project: ProjectState): SyncRequestFailedErro
   return err;
 }
 
+/** What went wrong with this project: `null` when it was read, or when it may not be. */
+async function tryProject(
+  run: AdoRun,
+  project: ProjectState,
+): Promise<SyncRequestFailedError | null | "unfinished"> {
+  try {
+    if (!(await readProject(run, project))) return "unfinished";
+    project.trouble = undefined;
+    return null;
+  } catch (err) {
+    return noteTrouble(err, project);
+  }
+}
+
 function failRound(run: AdoRun, failure: SyncRequestFailedError | null): never {
   const { message } = failure ?? mayNotRead(WHAT, "tickets");
   throw roundFailed(message, encodeCursor(run.state));
@@ -137,17 +151,11 @@ export async function readChanges(run: AdoRun): Promise<boolean> {
   if (projects.every((p) => p.done)) for (const p of projects) p.done = false;
   let inARow = 0;
   let first: SyncRequestFailedError | null = null;
-  for (const project of projects) {
-    if (project.done) continue;
-    try {
-      if (!(await readProject(run, project))) return false;
-      project.trouble = undefined;
-      inARow = 0;
-    } catch (err) {
-      const failure = noteTrouble(err, project);
-      inARow = failure === null ? 0 : inARow + 1;
-      first ??= failure;
-    }
+  for (const project of projects.filter((p) => !p.done)) {
+    const read = await tryProject(run, project);
+    if (read === "unfinished") return false;
+    inARow = read === null ? 0 : inARow + 1;
+    first ??= read;
     project.done = true;
     if (inARow === FAILURES_IN_A_ROW) failRound(run, first);
   }
