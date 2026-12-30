@@ -2,7 +2,7 @@
 
 Delivery metrics, a scorecard for each service, a check before a deployment and a record after it. Part of the [Nimbus CLI reference](../cli-reference.md), which lists every command, the flags they share, the exit codes and the environment variables.
 
-DORA metrics, pre-deploy checks, and post-deploy annotation — answered from the local index without an external API call. All three commands target a stable `<service-id>` you choose (e.g. `payment-service`); the underlying repo URNs (`<provider>:<owner>/<repo>`) and PagerDuty service ids are configured per-service in `[metrics.dora.<service-id>]` / `[ci.service.<service-id>]` blocks in `nimbus.toml`.
+DORA metrics, pre-deploy checks, and post-deploy annotation — answered from the local index without an external API call. All three commands target a stable `<service-id>` you choose (e.g. `payment-service`); the underlying repo URNs (`<provider>:<owner>/<repo>`, for Azure Repos `azure_devops:<organization>/<project>/<repository>`) and PagerDuty service ids are configured per-service in `[metrics.dora.<service-id>]` / `[ci.service.<service-id>]` blocks in `nimbus.toml`.
 
 ## `nimbus metrics dora`
 
@@ -47,7 +47,7 @@ nimbus stats pr-merges --service payment-service --window 90d --bucket 1w --json
 | `lead-time` | median lead time for changes | wraps the DORA calculator, unchanged — windows on `item.modified_at`, **last touch** for the `pr` rows it reads |
 | `change-failure-rate` | share of deploys that failed or caused an incident | wraps the DORA calculator, unchanged — incidents are read by when they opened |
 | `mttr` | median incident-resolution time | wraps the DORA calculator, unchanged — same `modified_at` windowing, plus DORA's `synced_at` fallback for an incident with no `opened_at_ms`; sparse buckets are common — see below |
-| `pr-merges` | PRs merged, by `metadata.merged_at` | GitHub and GitLab counted; Bitbucket records no merge time — see below |
+| `pr-merges` | PRs merged, by `metadata.merged_at` | GitHub, GitLab and Azure Repos counted; Bitbucket records no merge time — see below |
 | `incidents-opened` | incidents opened, by `metadata.opened_at_ms` | excludes incidents with no `opened_at_ms`, reported via an `incidents_missing_opened_at` gap |
 
 **Options:**
@@ -83,8 +83,8 @@ Five things worth knowing before reading the output:
   always complete rather than truncated at the last calendar boundary. The accepted cost: the
   same command run on different days covers a different absolute span each time, so two runs
   are not directly comparable point-for-point.
-- **`pr-merges` counts GitHub and GitLab; Bitbucket never records a merge time.** GitHub and
-  GitLab MRs carry the `merged_at` timestamp this metric buckets on (a GitLab MR merged before
+- **`pr-merges` counts GitHub, GitLab and Azure Repos; Bitbucket never records a merge time.** They
+  carry the `merged_at` timestamp this metric buckets on (a GitLab MR merged before
   the synced event window has none); `bitbucket-sync.ts` writes nothing, because the Bitbucket
   API records no merge time. A service bound to a GitLab or Bitbucket repo gets an
   `incomplete_merge_data` gap alongside its count; `github_only_merge_data` is no longer
@@ -123,6 +123,8 @@ nimbus deploy preflight --service payment-service --target-ref release/v2.14 --m
 | `--json` | Machine-readable JSON output |
 
 **Exit codes:** `0` = ok (or `warn` mode with findings); `1` = `block` mode triggered or usage error; `2` = infrastructure failure (gateway not running, IPC error, malformed envelope).
+
+**What a number may miss is said in words.** For a service with a repository in Azure Repos, a line beginning `Note: Azure DevOps:` stands below the output of `nimbus metrics dora`, `nimbus stats` and `nimbus deploy preflight` when its pull requests could not all be read: the token lacks Code (Read), the project failed, is not read or belongs to another organization, or there are more than 1,000 open ones. In `--json` and over HTTP it is the optional `note` of the lead time, of each bucket and of the `merge_conflicts` check. It changes no verdict.
 
 **CI that cannot be evaluated is a gap, never a verdict change.** Jenkins records no branch, CircleCI no pass/fail signal (an errored pipeline still counts as a failure) and Bitbucket no CI runs at all, so for a service whose CI lives there the `failing_ci_runs` check reports a `ci_not_evaluable` gap beside its count. The count and the verdict are computed exactly as before; the gap only says the zero may mean "could not be checked".
 

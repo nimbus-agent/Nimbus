@@ -1,28 +1,30 @@
 ---
 title: Azure DevOps
-description: Index the tickets of your Azure DevOps organization. Read-only.
+description: Index the tickets and pull requests of your Azure DevOps organization. Read-only.
 ---
 
-The Azure DevOps connector reads the tickets ("work items") of one organization on `dev.azure.com` into the local index. They then count in the same places as Jira's and Linear's tickets: search, the morning briefing, the stand-up, the pre-mortem, deadline notices and the on-call handoff. It only reads; it changes nothing in Azure DevOps.
+The Azure DevOps connector reads the tickets ("work items") and the pull requests of one organization on `dev.azure.com` into the local index. Tickets then count in the same places as Jira's and Linear's tickets: search, the morning briefing, the stand-up, the pre-mortem, deadline notices and the on-call handoff. Pull requests count in the stand-up, the changelog, the delivery metrics, the check before a deployment and the incident records. It only reads; it changes nothing in Azure DevOps.
 
-Pull requests and builds are not read yet. Azure DevOps Server, installed on a company's own machines, is not supported.
+Builds are not read yet. Azure DevOps Server, installed on a company's own machines, is not supported.
 
 ---
 
 ## What's indexed
 
 - **Service id:** `azure_devops`
-- **Item types:** `issue`
+- **Item types:** `issue`, `pr`, `reviewer_state`
 
 One item stands for one ticket: its number and title, type, state, project, parent, due date, who made it and who it is assigned to, and its text (the description, the steps to reproduce a bug and the acceptance criteria). Comments, attachments and your own custom fields are not read. Types that Azure DevOps keeps off its boards, such as test cases, are left out.
 
 The first time, Nimbus reads what changed in the last 30 days, and the open tickets assigned to you, however old (up to 200 in each project). After that it asks every 15 minutes what changed. A ticket that was deleted, or moved to a project Nimbus does not read, leaves the index.
 
+A `pr` item stands for one pull request: its title and text, state, branches, author, labels, whether it is a draft, whether it conflicts with its target branch, the merge commit, and the tickets linked to it in Azure DevOps. Each vote of a reviewer is a `reviewer_state` item. Comments on the code and the list of changed files are not read. Nimbus reads every open pull request (up to 1,000 in the organization) and, the first time, those closed in the last 30 days. After that it looks every 15 minutes at the open ones and at what was closed since. One that was deleted together with its repository leaves the index.
+
 ## Authenticate
 
 1. Open `https://dev.azure.com/<organization>/_usersSettings/tokens` and make a new token.
 2. Choose this one organization, not "all accessible organizations": Microsoft ends such tokens on 27 January 2027.
-3. Give it the rights **Work Items (Read)** and **Project and Team (Read)**. Azure DevOps shows the second one after "Show all scopes".
+3. Give it the rights **Work Items (Read)**, **Project and Team (Read)** and, for pull requests, **Code (Read)**. Azure DevOps shows the second one after "Show all scopes".
 
 ```bash
 nimbus connector auth azure_devops --org <organization> --token <token>
@@ -30,7 +32,7 @@ nimbus connector auth azure_devops --org <organization> --token <token>
 
 `--org` takes the name or an address: `acme`, `https://dev.azure.com/acme` or `https://acme.visualstudio.com`. To keep the token out of your shell's history, use the environment instead: `NIMBUS_AZURE_DEVOPS_ORG` and `NIMBUS_AZURE_DEVOPS_TOKEN`. In the desktop app, open **Settings → Connectors → Connect another service**.
 
-Before it stores anything, Nimbus asks Azure DevOps who the token belongs to, and whether it may read tickets and list the projects. If an answer is no, nothing is stored. The organization, your user id and the token are kept in the Vault under `azure_devops.*`. Signing in with another organization or as another user starts the reading over.
+Before it stores anything, Nimbus asks Azure DevOps who the token belongs to, and whether it may read tickets, list the projects and read code. If it may not read tickets or list the projects, nothing is stored. Without Code (Read) you are signed in, and Nimbus says that it will read no pull requests. The organization, your user id and the token are kept in the Vault under `azure_devops.*`. Signing in with another organization or as another user starts the reading over.
 
 One organization can be connected at a time.
 
@@ -43,22 +45,28 @@ Without a setting, Nimbus reads every project the token can see. To read only so
 projects = ["Payments", "Web Shop"]   # at most 200
 ```
 
-The next sync uses the new list. Tickets of a project that is no longer on it leave the index. If the setting has a mistake, Nimbus reads nothing and removes nothing until it is corrected, and the reports say so.
+The next sync uses the new list. Tickets and pull requests of a project that is no longer on it leave the index. If the setting has a mistake, Nimbus reads nothing and removes nothing until it is corrected, and the reports say so.
 
 ## What you can do with it
 
 - **Search:** `nimbus query --service azure_devops --type issue`, or ask in words: "Which open Azure DevOps tickets are assigned to me?"
 - **Your work:** your open tickets are in `nimbus standup`, the [morning briefing](/user-guide/morning-briefing/) and the on-call handoff, and Nimbus warns once about each that is due soon.
 - **Before a big piece of work:** `nimbus pre-mortem "AB#123"` compares a ticket that has child tickets with similar past ones. Keep the quotes: `#` starts a comment in most shells.
-- **Pull requests:** a pull request that says `AB#123` in its title or first 512 characters is linked to the ticket. The ticket's address alone does not link it, and commits are not linked. For pull requests that were indexed before the ticket, run `nimbus index regraph` once.
+- **Your services:** name a repository in `[ci.service.<id>]` or `[metrics.dora.<id>]` as `azure_devops:<organization>/<project>/<repository>`. Its pull requests then count in `nimbus metrics dora` (lead time), `nimbus stats pr-merges`, `nimbus deploy preflight` (merge conflicts), `nimbus changelog --service`, and in the record of an incident after a deployment. Spaces may stay as they are or be written `%20`; upper and lower case do not matter.
+- **Before a review:** `nimbus pre-review <address>` works for a pull request here, without its check of the areas you touch, because the changed files are not read.
+- **Links to tickets:** a pull request in Azure Repos is linked to the tickets Azure DevOps lists on it, and to those its text names as `#123`. A pull request on another host that says `AB#123` in its title or first 512 characters is linked to the ticket. The ticket's address alone does not link it, and commits are not linked. For pull requests that were indexed before the ticket, run `nimbus index regraph` once.
 
 ## When something is missing
 
-`nimbus connector status azure_devops` shows the organization, how many projects are read, which ones the token may not read (`projectsNotAllowed`), which could not be read last time (`projectsFailed`), and which names in your setting were not found (`projectsNotFound`). The briefing, the stand-up and the pre-mortem say it too, also while the first reading is still going on. The on-call handoff and `nimbus ask` do not say it.
+`nimbus connector status azure_devops` shows the organization, how many projects are read, which ones the token may not read (`projectsNotAllowed`), which could not be read last time (`projectsFailed`), and which names in your setting were not found (`projectsNotFound`). Under `pullRequests` it says the same of the pull requests, whether the token may read code at all (`refused`), and whether there are more open ones than Nimbus reads (`openCapped`). The briefing, the stand-up and the pre-mortem say it too, also while the first reading is still going on. The stand-up, the changelog, the excellence report, the delivery metrics and the check before a deployment say it of pull requests; for one service only when it has a repository in Azure Repos. The on-call handoff and `nimbus ask` do not say it.
 
 ## Limits
 
 - At most 200 open tickets assigned to you are asked for in each project, the last changed first. The sync still finds older ones when they change.
+- At most 1,000 open pull requests are read; when there are more, the reports say so.
+- A vote has the time at which Nimbus first saw it, because Azure DevOps does not give one. Nimbus has no list of reviews that wait for you here.
+- A closed pull request keeps the project's or repository's old name after a rename.
+- Findings of security scanners are not matched to repositories in Azure Repos.
 - A ticket's due date is a day. For somebody more than 12 hours ahead of UTC it can be shown one day early.
 - Azure DevOps does not report it when only a ticket's parent changes. A ticket assigned to you gets its new parent within a day, any other one with its next change.
 - In the "Agile" process a user story has a finish date and no due date. Nimbus reads due dates and target dates, not finish dates.
@@ -70,6 +78,7 @@ The next sync uses the new list. Tickets of a project that is no longer on it le
 | "Azure DevOps did not accept this token" | The token is mistyped, expired, or made for another organization. Make a new one. |
 | "The token may not read tickets" | Add the right **Work Items (Read)** to it. |
 | "The token may not list the projects" | Add the right **Project and Team (Read)** to it. |
+| "This token does not seem to have the right Code (Read)" | You are signed in. For pull requests, add **Code (Read)** and sign in again. |
 | "Azure DevOps knows no organization called …" | Use the first part behind `https://dev.azure.com/`. |
 
 ## See also
