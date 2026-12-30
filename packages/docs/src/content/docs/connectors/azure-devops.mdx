@@ -1,9 +1,9 @@
 ---
 title: Azure DevOps
-description: Index the tickets, pull requests and builds of your Azure DevOps organization. Read-only.
+description: Index the tickets, pull requests and builds of your Azure DevOps organization, and change tickets with your approval.
 ---
 
-The Azure DevOps connector reads the tickets ("work items"), the pull requests and the builds of one organization on `dev.azure.com` into the local index. Tickets then count in the same places as Jira's and Linear's tickets: search, the morning briefing, the stand-up, the pre-mortem, deadline notices and the on-call handoff. Pull requests count in the stand-up, the changelog, the delivery metrics, the check before a deployment and the incident records. Builds count as deployments and as failing checks, also for code on GitHub. It only reads; it changes nothing in Azure DevOps.
+The Azure DevOps connector reads the tickets ("work items"), the pull requests and the builds of one organization on `dev.azure.com` into the local index. Tickets then count in the same places as Jira's and Linear's tickets: search, the morning briefing, the stand-up, the pre-mortem, deadline notices and the on-call handoff. Pull requests count in the stand-up, the changelog, the delivery metrics, the check before a deployment and the incident records. Builds count as deployments and as failing checks, also for code on GitHub. It can also create and change tickets, [each time only after you approve it](#change-tickets). Everything else in Azure DevOps it only reads.
 
 Azure DevOps Server, installed on a company's own machines, is not supported.
 
@@ -26,7 +26,7 @@ A `ci_run` item stands for one build of Azure Pipelines: the pipeline's name and
 
 1. Open `https://dev.azure.com/<organization>/_usersSettings/tokens` and make a new token.
 2. Choose this one organization, not "all accessible organizations": Microsoft ends such tokens on 27 January 2027.
-3. Give it the rights **Work Items (Read)**, **Project and Team (Read)** and also **Code (Read)** for pull requests and **Build (Read)** for builds. Azure DevOps shows the second one after "Show all scopes".
+3. Give it the rights **Work Items (Read)**, **Project and Team (Read)** and also **Code (Read)** for pull requests and **Build (Read)** for builds. Azure DevOps shows the second one after "Show all scopes". To [change tickets](#change-tickets) through Nimbus, choose **Work Items (Read & write)** instead of Read.
 
 ```bash
 nimbus connector auth azure_devops --org <organization> --token <token>
@@ -79,6 +79,33 @@ The next sync uses the new list. Tickets, pull requests and builds of a project 
 - Azure DevOps does not report it when only a ticket's parent changes. A ticket assigned to you gets its new parent within a day, any other one with its next change.
 - In the "Agile" process a user story has a finish date and no due date. Nimbus reads due dates and target dates, not finish dates.
 
+## Change tickets
+
+With the right **Work Items (Read & write)**, Nimbus can do five things in the projects it reads:
+
+| Change | What it does |
+|---|---|
+| Create a ticket | With a project, a type, a title and a description |
+| Comment on a ticket | Adds one comment |
+| Change the text | Replaces the title, the description or both. For a bug, the description means its steps to reproduce |
+| Set the state | One of the states its type has in that project |
+| Assign it | To one person, or to nobody |
+
+Nothing is sent before you approve it. The question shows the ticket as it is now: its type, number and title, its project, and what the change would replace. If somebody changes the ticket while the question is open, nothing is changed: a new title, text, state or person is sent only for the version you saw.
+
+You can use the changes in [your own workflows](/user-guide/workflows/). To let the model propose them in `nimbus ask`, switch them on once:
+
+```bash
+nimbus connector writes enable azure_devops --wave 2
+```
+
+- A person is assigned by the address they sign in with. The model may name only somebody Nimbus knows from Azure DevOps.
+- There is no undo for a change made in a workflow or by the model: change the ticket again. Only a change that Nimbus proposed for an incident, and you ran with `nimbus incident remediate`, can be taken back with `nimbus incident undo`. Nimbus deletes nothing in Azure DevOps.
+- A mention in a text notifies that person, as if you had typed it there.
+- Links, parents, due dates, tags and attachments cannot be changed, and a change cannot be approved from a chat.
+- A comment does not depend on the version of the ticket: it is added even if the ticket changed meanwhile.
+- With a mistake in the `[azure_devops]` section, no ticket can be changed until it is corrected.
+
 ## Troubleshooting
 
 | What you see | What to do |
@@ -86,6 +113,7 @@ The next sync uses the new list. Tickets, pull requests and builds of a project 
 | "Azure DevOps did not accept this token" | The token is mistyped, expired, or made for another organization. Make a new one. |
 | "The token may not read tickets" | Add the right **Work Items (Read)** to it. |
 | "The token may not list the projects" | Add the right **Project and Team (Read)** to it. |
+| "Azure DevOps did not accept the token: sign in again; nothing was changed" | The token was made for reading only, or expired. Make one with **Work Items (Read & write)** and sign in again. |
 | "Nimbus could not read pull requests with this token" | You are signed in. For pull requests, add **Code (Read)** and sign in again. If the token has it, its owner has no access to the code of the project that is named. |
 | "Nimbus could not read builds with this token" | The same, for **Build (Read)**. |
 | "Azure DevOps knows no organization called …" | Use the first part behind `https://dev.azure.com/`. |

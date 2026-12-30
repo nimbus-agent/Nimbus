@@ -263,7 +263,7 @@ an item naming it; the column's settings were not seen on a real account.
 ## Azure DevOps
 
 The gateway reads tickets, pull requests and builds itself (`packages/gateway/src/connectors/azure-devops-sync.ts` and the folder
-beside it); there is no MCP connector yet, so nothing is written. Every request goes through
+beside it); the MCP connector of `@nimbus-dev/connectors` 0.41.0 changes tickets (below). Every request of the gateway goes through
 `azure-devops/request.ts`: the host is fixed to `https://dev.azure.com`, each path part is encoded, and no
 redirect is followed. Azure DevOps answers a bad token with a redirect to its sign-in page, so a redirect, a
 401 and a 203 all mean "sign in again", and an answer that is no JSON is a failure, never an empty list.
@@ -317,6 +317,19 @@ sign-in never leaves one organization's token beside another's name. `connector.
 **Opening one item.** `fetch-one.ts` takes the address of a ticket, a pull request or a build on `dev.azure.com` or `<organization>.visualstudio.com`,
 only in the stored organization and only in a listed project; any other organization is `unsupported_url`, before an
 egress row.
+
+**Writes.** Five Wave 2 rows (`connector-writes/azure-devops-rows.ts`) with the doors and consent of Jira's: create,
+comment, title and description, state, assignee. Their readers (`azure-devops-readers.ts`) read the ticket for the
+prompt, or the project's types for a create. The three changes declare `pinAs` (`engine/pinned-state.ts`): the revision
+the prompt was made from goes into the call as `revision`, a field no caller may set (`engine/gateway-fields.ts`), and
+Azure DevOps refuses the change when the ticket is at another one. The gateway's second read finds that first.
+`connectors/azure-devops-dispatch.ts` runs only these rows' tools and reports a change whose reply is not `confirmed`
+as a failure. A model or an outside agent may assign only an address of a person the index knows from Azure DevOps
+(`model-write-refusals/azure-assignee.ts`), and its texts are scanned for remote content as Markdown and as HTML.
+The connector runs on its own slot, `mesh:azure_devops` (`lazy-mesh/connector-spawns/azure-devops.ts`), and is given the
+projects of `[azure_devops]` at its start, which it holds every call to: another list or another sign-in replaces the child, a
+broken section lets none run and the log says why. Checked against a real organization on 2026-12-30: each write,
+the declared inverse of a state, a text and an assignment, and a ticket changed while the prompt was open.
 
 **In the reports.** Tickets are `issue` rows of the shared tracker shape (`trackers/registry.ts`), and a person has
 an `azure_devops_id` (schema **V129**). `agents/_lib/azure-gaps.ts` turns what the cursor says into the gap

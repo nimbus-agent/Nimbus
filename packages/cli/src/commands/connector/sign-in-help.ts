@@ -31,7 +31,7 @@ export const FLAG_SIGN_IN_HELP: Readonly<Record<FlagSignInService, string>> = {
   linear: `Linear: use --token or env NIMBUS_LINEAR_API_KEY (linear.api_key).`,
   monday: `monday.com (monday): use --token or env NIMBUS_MONDAY_API_TOKEN (a personal API token; it can do everything its user can).`,
   azure_devops: `Azure DevOps (azure_devops): --org <organization> --token <personal access token>, or env NIMBUS_AZURE_DEVOPS_ORG, NIMBUS_AZURE_DEVOPS_TOKEN.
-  Make the token for that one organization, with the rights Work Items (Read) and Project and Team (Read), and also Code (Read) for pull requests and Build (Read) for builds, at https://dev.azure.com/<organization>/_usersSettings/tokens. Azure DevOps Server is not supported.`,
+  Make the token for that one organization, with the rights Work Items (Read) and Project and Team (Read), and also Code (Read) for pull requests and Build (Read) for builds, at https://dev.azure.com/<organization>/_usersSettings/tokens. To change tickets, each time with your approval, give it Work Items (Read & write) instead. Azure DevOps Server is not supported.`,
   jira: `Jira: use --username (Atlassian email), --token (API token), --api-base https://your-domain.atlassian.net
   or env NIMBUS_JIRA_EMAIL, NIMBUS_JIRA_API_TOKEN, NIMBUS_JIRA_BASE_URL (jira.email, jira.api_token, jira.base_url).
   --cloud-id <uuid> (or env NIMBUS_JIRA_CLOUD_ID; vault key jira.cloud_id): your Atlassian cloud id, needed by the Jira Service Management alert tools
