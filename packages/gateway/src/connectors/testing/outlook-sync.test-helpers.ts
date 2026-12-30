@@ -2,18 +2,26 @@ import { requestUrlString } from "../../testing/bun-test-support.ts";
 
 export type FetchInput = string | URL | Request;
 
+const EMPTY_STREAMS = [
+  "/calendarView/",
+  "/mailFolders/sentitems/",
+  "/mailFolders/archive/",
+  "/me?",
+];
+
 /**
- * Mail-focused tests answer EVERY url with a message page. Since MB2b the syncable also asks for the
- * calendar, and a message page read as events would overwrite the mail rows, so the calendar request
- * gets an empty (settled) page here. Calendar behaviour has its own tests.
+ * Inbox-focused tests answer EVERY url with a message page. The syncable also asks for the calendar,
+ * for Sent and Archive and for the owner's address, and a message page read there would write the
+ * rows again, so those requests get an empty (settled) page here. Each has its own tests.
  */
-export function withEmptyCalendar(inner: typeof fetch): typeof fetch {
+export function inboxOnly(inner: typeof fetch): typeof fetch {
   return (async (input: FetchInput, init?: RequestInit) => {
-    if (requestUrlString(input).includes("/calendarView/")) {
+    const url = requestUrlString(input);
+    if (EMPTY_STREAMS.some((part) => url.includes(part))) {
       return new Response(
         JSON.stringify({
           value: [],
-          "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/calendarView/delta?token=end",
+          "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/other/delta?token=end",
         }),
         { status: 200 },
       );
