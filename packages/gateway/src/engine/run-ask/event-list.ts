@@ -1,22 +1,13 @@
 import type { Database } from "bun:sqlite";
 import type { LocalIndex } from "../../index/local-index.ts";
 import { serviceCondition } from "../../index/service-filter.ts";
-import { givenContextItem } from "../answer-guard/given-items.ts";
 import { type AskedEvent, askedEvent, type Clock } from "../asked-event.ts";
 import { stateCondition } from "../asked-state.ts";
-import { stripInternalRankField } from "../context-fairness.ts";
-import { wrapToolOutput } from "../tool-output-envelope.ts";
-import { buildCandidatePool, summarizeDiscardedTail } from "./candidate-pool.ts";
 import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 import { LOCAL_CONTEXT_TOTAL_PROBE_LIMIT } from "./context-selection.ts";
-import { AHEAD_MS, contextTime, eventKey, nowNote, withTimes } from "./item-times.ts";
+import { AHEAD_MS, contextTime, eventKey } from "./item-times.ts";
+import { type ListAnswer, listContext } from "./list-context.ts";
 import { inRepository, itemsOfRepository, repositorySlugs } from "./listed-items.ts";
-import {
-  LIST_ONLY_NOTE,
-  type LocalIndexedContext,
-  NO_SEARCH,
-  resolveLocalContextItemLimit,
-} from "./local-context.ts";
 
 /**
  * "Which pull requests were merged in the last week?" read from the stored time of that event. The other lists are
@@ -136,15 +127,13 @@ function lineOf(event: AskedEvent, found: Found, clock: Clock): string {
   const from = event.fromMs === undefined ? undefined : contextTime(event.fromMs, clock.zone);
   const to = event.toMs === undefined ? undefined : contextTime(event.toMs, clock.zone);
   const until = to === undefined ? "" : ` and before ${to}`;
+  const inSpan = counted(found.total, `indexed ${state}`, event.noun);
   const span =
     from === undefined
       ? `The newest ${state}${event.noun} by their time of ${DONE[event.word]}`
-      : `${counted(found.total, `indexed ${state}`, event.noun)} ${event.word} since ${from}${until} (${clock.zone})`;
-  const missing = counted(
-    found.untimed,
-    `${event.word === "merged" || event.word === "resolved" ? `${event.word} ` : ""}${state}`,
-    event.noun,
-  );
+      : `${inSpan} ${event.word} since ${from}${until} (${clock.zone})`;
+  const behind = event.word === "merged" || event.word === "resolved" ? `${event.word} ` : "";
+  const missing = counted(found.untimed, `${behind}${state}`, event.noun);
   const verbs = found.untimed === 1 ? ["holds", "is"] : ["hold", "are"];
   const untimed =
     found.untimed === 0
@@ -153,19 +142,13 @@ function lineOf(event: AskedEvent, found: Found, clock: Clock): string {
   return `_${span}.${untimed}_`;
 }
 
-export type EventAnswer = {
-  /** Undefined when nothing is in the span. */
-  readonly context: LocalIndexedContext | undefined;
-  readonly line: string;
-};
-
 /** The answer to a question about the time of an event; undefined when it is none, or asks for more than that. */
 export function eventAnswer(
   localIndex: LocalIndex,
   question: string,
   services: readonly string[] | undefined,
   clock: Clock,
-): EventAnswer | undefined {
+): ListAnswer | undefined {
   const db = localIndex.getDatabase();
   const slugs = repositorySlugs(question).filter(
     (slug) => itemsOfRepository(db, slug, { services }, 1).length > 0,
@@ -177,35 +160,7 @@ export function eventAnswer(
   if (event.fromMs === undefined && found.items.length === 0) return undefined;
   const line = lineOf(event, found, clock);
   if (found.items.length === 0) return { context: undefined, line };
-  const limit = resolveLocalContextItemLimit();
-  const shown = withTimes(db, found.items.slice(0, limit), clock).map((item, i) => ({
-    ...item,
-    rank: i + 1,
-  }));
-  const pool = buildCandidatePool({
-    byId: new Map(found.items.map((item) => [item.sourceId, item])),
-    passById: new Map(found.items.map((item) => [item.sourceId, { kind: "listed" }])),
-    rankedById: new Map(),
-    primary: [],
-    shownIds: new Set(shown.map((item) => item.sourceId)),
-    limit,
-  });
-  const total = event.fromMs === undefined ? shown.length : found.total;
-  return {
-    line,
-    context: {
-      text: `Indexed Nimbus context (${event.noun}, newest ${event.word} first):\n${nowNote(shown, clock)}${wrapToolOutput(
-        { service: "nimbus", tool: "localIndex.searchRanked" },
-        stripInternalRankField(shown),
-      )}`,
-      given: shown.map(givenContextItem),
-      truncation: { shown: shown.length, total, atLeast: false },
-      explain: {
-        searchTerms: "",
-        primaryRetrieval: { ...NO_SEARCH, notes: [LIST_ONLY_NOTE] },
-        pool,
-        discardedTail: summarizeDiscardedTail(pool),
-      },
-    },
-  };
+  const title = `${event.noun}, newest ${event.word} first`;
+  const total = event.fromMs === undefined ? undefined : found.total;
+  return { line, context: listContext(db, { title, items: found.items, total }, clock) };
 }

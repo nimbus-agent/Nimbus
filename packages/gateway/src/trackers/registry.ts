@@ -43,6 +43,11 @@ export type Tracker = {
    * and the frozen V74 migration pins it.
    */
   readonly sourceOrder: number;
+  /**
+   * The column of `person` with the account ids that the rows' `assignee_ids` hold, where the sync also stores the
+   * assignees' names. `null`: it stores none.
+   */
+  readonly assigneeAccount: "jira_account_id" | "linear_member_id" | null;
   /** `null`: pre-mortem has no epic for this tracker. */
   readonly epic: EpicTracker | null;
 };
@@ -59,6 +64,7 @@ export const TRACKERS: readonly Tracker[] = Object.freeze(
         snapshot: true,
         rebody: true,
         sourceOrder: 2,
+        assigneeAccount: "jira_account_id",
         epic: JIRA_TRACKER,
       },
       {
@@ -69,6 +75,7 @@ export const TRACKERS: readonly Tracker[] = Object.freeze(
         snapshot: true,
         rebody: true,
         sourceOrder: 1,
+        assigneeAccount: "linear_member_id",
         epic: LINEAR_TRACKER,
       },
       {
@@ -79,6 +86,7 @@ export const TRACKERS: readonly Tracker[] = Object.freeze(
         snapshot: true,
         rebody: true,
         sourceOrder: 4,
+        assigneeAccount: null,
         epic: MONDAY_TRACKER,
       },
       {
@@ -89,6 +97,7 @@ export const TRACKERS: readonly Tracker[] = Object.freeze(
         snapshot: true,
         rebody: false,
         sourceOrder: 3,
+        assigneeAccount: null,
         epic: null,
       },
     ] satisfies Tracker[]

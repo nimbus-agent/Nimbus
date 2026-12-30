@@ -195,3 +195,14 @@ export function questionSources(question: string): QuestionSources | undefined {
     rest: rest.replaceAll(/\s+/g, " ").trim(),
   };
 }
+
+/** Every source a question names, as a limit or not, and the question with a stop in the place of each. */
+export function namedSources(
+  question: string,
+): Pick<QuestionSources, "services" | "labels"> & { readonly text: string } {
+  let text = maskQuoted(question);
+  const mentions = mentionsIn(text);
+  for (const m of mentions.toReversed()) text = `${text.slice(0, m.start)}. ${text.slice(m.end)}`;
+  const sources = new Map(mentions.map((m) => [m.service, m.label]));
+  return { services: [...sources.keys()], labels: [...sources.values()], text };
+}
