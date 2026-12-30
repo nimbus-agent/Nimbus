@@ -68,5 +68,5 @@ const HIDDEN_RE = rangesRegExp([[0x0000, 0x0009], [0x000b, 0x001f], ...FORMAT_IN
 
 /** `s` with each hidden character as a visible escape, in lower case like those `JSON.stringify` writes. */
 export function showInvisible(s: string): string {
-  return s.replace(HIDDEN_RE, (c) => escapeCodePoint(c.codePointAt(0) ?? 0).toLowerCase());
+  return s.replace(HIDDEN_RE, (c) => escapeCodePoint(Number(c.codePointAt(0))).toLowerCase());
 }

@@ -5,7 +5,7 @@ const two = (n: number): string => String(n).padStart(2, "0");
 /** Like "Wed 2026-11-25 09:00". */
 export function localDateTime(ms: number): string {
   const d = new Date(ms);
-  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] ?? "";
+  const day = "SunMonTueWedThuFriSat".slice(d.getDay() * 3, d.getDay() * 3 + 3);
   return `${day} ${String(d.getFullYear())}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
