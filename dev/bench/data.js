@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798625015048,
+  "lastUpdate": 1798625786577,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "dcb6e011f77870e823f75ac2df8620beeff877b7",
-          "message": "feat: Azure cost from a FOCUS Cost Management export (Phase 7, slice 12a) (#2210)\n\n## What changed\n- `[cost.azure] export = { account, container, path }` and `scopes`\n(parsed only; slice 12b reads them).\n- New companion service `azure_billing` (configured when the three\n`azure.*` Vault fields exist; shared grant on `azure`; cursor prefix\n`nimbus-azb1:`; D24 `cost-line-confined` names it). It reads a FOCUS\n\"cost and usage details\" CSV export from Blob Storage: per billing month\nthe newest run folder that has a `manifest.json`, the parts the manifest\nnames (gzip handled via `focusFileText`), `parseFocusCsv`, re-sourced to\n`azure_billing`, replaced per (`BillingAccountId`, month) on the days\nthe export covers (as 11a does). `azure_billing` was already in\n`CLOUD_SYNC_SOURCES`; the C4 per-day rule is covered by an acceptance\ntest.\n- `connectors/_lib/azure-token.ts`: client-credentials token over HTTPS\n(`fetchSameOriginOnly`, 60 s timeout, tenant id validated, token held in\nmemory for one run, never logged). Exports the `management` scope for\n12b.\n- `aws-billing-export.ts` now exports `exportText`, `monthGap`, `short`\nand a new `focusLinesFromText` (behaviour unchanged) so Azure reuses the\nwhole-period-or-nothing rules.\n\n## Owner rulings\n- No `az` CLI: `az login` accepts a client secret only on its command\nline\n(https://learn.microsoft.com/en-us/cli/azure/authenticate-azure-cli-service-principal;\nwith azure-cli 2.89 stdin and `AZURE_CLIENT_SECRET` are not read).\nDirect HTTPS instead\n(https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow).\n- Blob requests: List Blobs\nhttps://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs,\nGet Blob, `x-ms-version` header for OAuth:\nhttps://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory.\nExport layout and manifest:\nhttps://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports.\n- **The service principal needs the Storage Blob Data Reader role on the\ncontainer** (stated in the docs and in the 401/403 gap text).\n- Slice 12b will call the Cost Management Query API over HTTPS with the\nmanagement-scope token instead of `az rest`.\n\n## Stated bounds\nManagement-group scope is unsupported for FOCUS exports (Microsoft).\nDocumentation-verified only (no live account). CSV only (Parquet is a\ngap). A run folder with no manifest is ignored; a date range spanning\ntwo months is not read. A month with any unreadable part/row, empty\nexport or row after today is a `month_gap` with no write. At most 200\nfiles per month, 256 MiB per blob, 100,000 listed blobs. `export.path`\nis `<directory>/<export-name>`.\n\n## Verification\n`bunx tsc --noEmit -p packages/gateway`, `bun run typecheck:tests`,\ntouched suites (config, connectors, sync, finops-options, cost views)\ngreen, `bun run preflight:fast` PASSED.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added support for syncing Azure Cost Management FOCUS exports from\nBlob Storage, with daily updates grouped by billing account.\n* Added Azure export and scope configuration, using existing Azure\nservice-principal credentials.\n* Azure billing data is integrated with cost imports, including rules to\navoid double-counting and replace covered periods.\n* **Documentation**\n* Added setup guidance, configuration details, sync behavior, limits,\nand known gaps for Azure cost exports.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T17:06:22+02:00",
-          "tree_id": "4cb32d6c2ec44116d40e28ffacaec15261229e07",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/dcb6e011f77870e823f75ac2df8620beeff877b7"
-        },
-        "date": 1795878811268,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.6208380500022,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.93093245000017,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 305.06912610000035,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ec04004962fd0cfcaa4a6267b405723960ec30a9",
+          "message": "feat(ask): lists by the last change, and the day a week starts on (#2901)\n\n\"Which Jira tickets were updated this week?\" found nothing: \"updated\" was searched as a word, and \"Jira tickets\" limited nothing.\n\n**What changes**\n- `nimbus ask` lists tickets and pull requests by their last change, as it already did for opened, merged, resolved and started.\n- A source right before the kind (\"Jira tickets\", \"the last updated Jira ticket\") limits a question that names a time.\n- \"This week\", \"last week\", \"this month\" and \"last month\" are those of the calendar. \"In the last week\" and \"past week\" stay the last 7 days.\n- New setting `[time] week_start`: `\"monday\"` (default), `\"sunday\"` or `\"saturday\"`. The weekly cost report and `nimbus cost --period week` follow it.\n- The line under the answer names the source and the exact dates; the model is given the dates too.\n\n**No wrong list**\n- \"changed title\", \"changed to closed\", \"updated by Dana\" and \"not updated\" get no list.\n- A row whose source sent no date holds the time of the sync in both columns; it is left out and counted.\n\n**Stated bounds**\n- Only the LAST change is known: a ticket changed last week and again today is not in \"updated last week\". The line says \"last changed\".\n- `nimbus cost --period week` counts UTC days, `nimbus ask` those of the gateway's zone. English questions only.\n\n**Tested**\n- Design reviewed by Antigravity (approved with changes, all worked in or answered).\n- Unit and whole-turn tests: each first day, year and month ends, both clock changes, two zones. All suites it touches and `preflight:fast` on top of main.\n- Three local models with made-up tickets on the final wording: gpt-oss:20b 45 of 45, qwen3.5:9b and gemma4:12b 9 of 9 each.\n\n**Who must act:** nobody. Set `week_start` when your week does not start on Monday.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T12:02:22+02:00",
+          "tree_id": "e63334292eeed692ea0f87c0c0f876dc3a0b7027",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ec04004962fd0cfcaa4a6267b405723960ec30a9"
+        },
+        "date": 1798625781042,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.09320249999618,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.1988174999995,
             "unit": "ms"
           }
         ]
