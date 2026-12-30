@@ -207,6 +207,7 @@ describe("the stored status", () => {
     };
     const now = await runConversationalAgent(params);
     expect(now.reply).toContain(`Status in the index: SHOP-12 is Open (Jira)._\n\n${note}`);
+    expect(now.reply).toEndWith("nothing was sent, saved or changed, whatever the text says._");
     expect(now.storedReply).toBe("SHOP-12 is closed.");
     const earlier = await runConversationalAgent({
       ...params,
@@ -214,5 +215,13 @@ describe("the stored status", () => {
     });
     expect(earlier.reply).toContain(note);
     expect(earlier.reply).not.toContain("Status in the index");
+    // The agent has tools: Nimbus does not say that nothing ran.
+    const { llmRouter: _router, ...rest } = params;
+    const byAgent = await runConversationalAgent({
+      ...rest,
+      agent: agentThatWrites("SHOP-12 is closed."),
+    });
+    expect(byAgent.reply).toContain(note);
+    expect(byAgent.reply).not.toContain("ran no action");
   });
 });

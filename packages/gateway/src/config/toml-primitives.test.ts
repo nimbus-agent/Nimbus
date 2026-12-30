@@ -137,6 +137,29 @@ describe("parseStringArray keeps a comma inside a quoted entry", () => {
     expect(() => parseStringArray('["a" "b"]')).toThrow(TypeError);
   });
 
+  test("a single-quoted element is taken as written, commas, double quotes and backslashes included", () => {
+    expect(parseStringArray(`['a, b', "c", 'say "hi"', 'C:${B}a${B}']`)).toEqual([
+      "a, b",
+      "c",
+      'say "hi"',
+      `C:${B}a${B}`,
+    ]);
+  });
+
+  test("a single quote that never closes stays in the value", () => {
+    expect(parseStringArray("['a, b]")).toEqual(["'a", "b"]);
+    expect(parseString("'a")).toBe("'a");
+    expect(parseString("'a' 'b'")).toBe("'a' 'b'");
+  });
+
+  test("a comment sign in single quotes is part of the value, an apostrophe elsewhere opens nothing", () => {
+    expect(stripComment("cwd = 'C:/a#b' # it's here")).toBe("cwd = 'C:/a#b' ");
+    expect(stripComment("name = bob's # it's")).toBe("name = bob's ");
+    expect(stripComment(`x = "it's" # y`)).toBe(`x = "it's" `);
+    expect(hasUnterminatedString(`x = 'say "hi'`)).toBe(false);
+    expect(parseString(`'C:${B}repo'`)).toBe(`C:${B}repo`);
+  });
+
   test("bare tokens and a trailing comma keep their old reading", () => {
     expect(parseStringArray("[a, b]")).toEqual(["a", "b"]);
     expect(parseStringArray('["a",]')).toEqual(["a"]);

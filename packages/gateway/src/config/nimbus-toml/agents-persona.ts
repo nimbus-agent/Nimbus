@@ -1,4 +1,4 @@
-import { parseIntDec } from "../toml-primitives.ts";
+import { parseIntDec, parseString } from "../toml-primitives.ts";
 import { forEachSectionEntry, loadTomlSection, loadTomlSectionFromConfig } from "./shared.ts";
 
 export type SynthesisMode = "off" | "local" | "allow-remote";
@@ -27,7 +27,7 @@ const SYNTHESIS_MODES: ReadonlySet<string> = new Set(["off", "local", "allow-rem
 
 function applyNimbusAgentsKey(out: NimbusAgentsToml, key: string, valRaw: string): void {
   if (key === "synthesis") {
-    const v = valRaw.trim().replace(/^"|"$/g, "");
+    const v = parseString(valRaw);
     // Unknown values fall back to the default. Never widen to "allow-remote" on a typo.
     if (SYNTHESIS_MODES.has(v)) out.synthesis = v as SynthesisMode;
     return;
@@ -88,7 +88,7 @@ function applyNimbusPersonaKey(
   valRaw: string,
   issues: PersonaIssue[] | undefined,
 ): void {
-  const v = valRaw.trim().replace(/^"|"$/g, "");
+  const v = parseString(valRaw);
   if (key === "tone") {
     if (PERSONA_TONES.has(v)) out.tone = v as PersonaTone;
     else issues?.push({ key, value: v });

@@ -51,9 +51,9 @@ function strings(label: string, raw: string): string[] {
   } catch {
     throw new TypeError(`${label} must be a one-line array of strings (got: ${shown(raw)})`);
   }
-  // This parser reads double quotes only: 'x' would keep its quotes and match nothing.
+  // A quote that is still there never closed: the value would match nothing.
   if (values.some((v) => v.startsWith("'"))) {
-    throw new TypeError(`${label}: write each value in double quotes (got: ${shown(raw)})`);
+    throw new TypeError(`${label}: write each value in quotes (got: ${shown(raw)})`);
   }
   return values;
 }

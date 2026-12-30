@@ -396,12 +396,12 @@ function appendDeterministicDisclosures<
 }
 
 /** The answer with what Nimbus itself says about its items (`AnswerGuard.notes`). */
-function withItemNotes<T extends { reply: string }>(
+function withItemNotes<T extends { reply: string; toolless: boolean }>(
   res: T,
   p: RunConversationalAgentParams,
   guard: AnswerGuard,
 ): T {
-  const notes = guard.notes(res.reply, p.pointInTime !== undefined);
+  const notes = guard.notes(res.reply, p.pointInTime !== undefined, res.toolless);
   if (notes.length === 0) return res;
   const text = `${closingFence(res.reply)}\n\n${notes.join("\n\n")}`;
   if (p.stream) p.sendChunk(text);

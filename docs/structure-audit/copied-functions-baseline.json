@@ -311,10 +311,6 @@
       "packages/gateway/src/config/nimbus-toml/shared.ts#assignBool"
     ],
     [
-      "packages/gateway/src/config/session-toml.ts#stripComment",
-      "packages/gateway/src/config/telemetry-toml.ts#stripComment"
-    ],
-    [
       "packages/gateway/src/config/toml-primitives.ts#parseBool",
       "packages/gateway/src/multimodal/multimodal-config.ts#parseBool"
     ],
