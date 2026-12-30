@@ -283,7 +283,12 @@ function handleProveByProposer(params: unknown, ctx: AuditRpcContext): ProposerP
     sinceMs,
     untilMs,
     byLabel: proposer,
-    audit: { ok: audit.ok, reason: audit.reason },
+    // With a real break the gaps are not what makes the log untrustworthy.
+    audit: {
+      ok: audit.ok,
+      reason: audit.reason,
+      gaps: audit.firstBreakAtId === undefined ? audit.gaps : undefined,
+    },
     egress: { ok: egress.ok, reason: egress.reason },
   });
 }

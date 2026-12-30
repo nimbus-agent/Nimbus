@@ -317,6 +317,20 @@ describe("10.6 a broken chain is printed, not hidden", () => {
   });
 });
 
+describe("an entry an old db repair wrote without its hashes", () => {
+  test("inside the range it is named and the rest is checked", () => {
+    const a = write(20, "email.send", "approved", linkedJson(2), head(2));
+    db.run(
+      "INSERT INTO audit_log (action_type, hitl_status, action_json, timestamp) VALUES ('db.repair', 'not_required', '{}', 25)",
+    );
+    write(30, "slack.message.post", "approved", linkedJson(2), head(2));
+    const r = replayIncident(db, recordId, verify());
+    expect(r.ok).toBe(false);
+    expect(r.verification.audit).toMatchObject({ firstBreak: null, gaps: [a.auditId + 1] });
+    expect(r.verification.audit?.verifiedRows).toBe(2);
+  });
+});
+
 describe("10.7 determinism", () => {
   test("two runs on one database serialise to the same bytes", () => {
     write(20, "jira.before.read", "not_required", linkedJson(2, { sub: true }));

@@ -4469,7 +4469,8 @@ const streamReq: JSONRPCRequest = {
 //   (cannot cancel a workflow run — see workflow.cancel above)
 
 // Audit & Integrity (Phase 4 WS3)
-// audit.verify(params: { full?, since? }) -> { ok: true, checkedCount, errors: [] }
+// audit.verify(params: { full? }) -> { ok, verifiedRows, lastVerifiedId, firstBreakAtId?, gaps?: number[], reason? }
+//   (`gaps`: `db.repair` rows written without their hashes up to 12.27.0. The walk begins a new chain behind each, as the writer did; `ok` stays false.)
 // audit.exportAll({ afterId }) -> { rows: Array<AuditEntry & { rowHash, prevHash }>, nextAfterId: number | null }  (one page, oldest first, at most 1,000 rows and about 512 KB; afterId 0 to begin; the same read as audit.export. Without afterId: a bare array of the whole log, refused above 10,000 rows)
 // audit.consentHistory(params?: { cursor?: { id }, limit? 1..100, sinceMs?, untilMs?, decision? 'approved'|'rejected'|'standing_approved' }) -> { decisions: { auditId, actionType, decision, answerSource, timestamp }[], hasMore, nextCursor: { id } | null }
 //   (Phase 8.5. Metadata only; decided rows, newest first. Answers only cli, ui or editor, -32000 ERR_AUDIT_FORBIDDEN_CLIENT otherwise, an undeclared connection included (I63).)

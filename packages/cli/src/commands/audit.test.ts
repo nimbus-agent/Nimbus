@@ -175,6 +175,37 @@ describe("runAuditVerify", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it("explains an entry without a checksum, and still fails", async () => {
+    const { client } = createMockIpcClient([
+      { ok: false, verifiedRows: 480, gaps: [236], reason: "row 236 was written by db repair" },
+    ]);
+    await runAuditVerify(client, true);
+    expect(out.stdout).toContain(
+      "[FAIL] Row 236 was written by `nimbus db repair` without its checksum (a fault of versions up to 12.27.0).",
+    );
+    expect(out.stdout).toContain("Whether entries are missing at this place cannot be proved.");
+    expect(out.stdout).toContain("The other 480 rows checked are unbroken.");
+    expect(out.stdout).not.toContain("chain break");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("names a real break behind several of them as well", async () => {
+    const gaps = [2, 4, 6, 8, 10, 12, 14];
+    const { client } = createMockIpcClient([
+      { ok: false, verifiedRows: 9, gaps, firstBreakAtId: 17, reason: "row_hash mismatch" },
+    ]);
+    await runAuditVerify(client, true);
+    expect(out.stdout).toContain("Rows 2, 4, 6, 8, 10 and 2 more were written");
+    expect(out.stdout).toContain("The other 9 rows checked before the break below are unbroken.");
+    expect(out.stdout).toContain("[FAIL] chain break at row 17: row_hash mismatch");
+  });
+
+  it("a reply that names no row does not print 'undefined'", async () => {
+    const { client } = createMockIpcClient([{ ok: false, verifiedRows: 1 }]);
+    await runAuditVerify(client, true);
+    expect(out.stdout).toContain("[FAIL] chain break: unknown");
+  });
+
   it("uses 'unknown' as fallback reason when reason is omitted", async () => {
     const { client } = createMockIpcClient([{ ok: false, verifiedRows: 2, firstBreakAtId: 3 }]);
     await runAuditVerify(client, false);
