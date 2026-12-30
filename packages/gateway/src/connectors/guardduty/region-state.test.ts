@@ -21,7 +21,7 @@ const region = (over: Partial<RegionMemory> = {}): RegionMemory => ({
   wholeMs: NOW - 2 * HOUR,
   attemptMs: NOW - 10,
   afterId: findingId(3),
-  name: "eu-west-1",
+  name: over.region ?? "eu-west-1",
   ...over,
 });
 
