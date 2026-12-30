@@ -80,7 +80,7 @@ describeWithFetchRestore("linear-sync ticket depth", () => {
     expect(meta["due_at_ms"]).toBe(Date.parse("2026-01-15"));
     expect(meta["parent_key"]).toBe("ENG-1");
     expect(meta["project_id"]).toBe("proj-9");
-    expect(meta["meta_v"]).toBe(1);
+    expect(meta["meta_v"]).toBe(2);
     expect(meta["linearId"]).toBe("uuid-1");
   });
 

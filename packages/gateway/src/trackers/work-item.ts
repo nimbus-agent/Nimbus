@@ -21,6 +21,8 @@ export type WorkItemFields = {
   readonly parentKey?: string | undefined;
   /** Linear: the project that is its epic-shaped grouping. */
   readonly projectId?: string | undefined;
+  /** The assignees' ids at the tracker; empty only when it said that there is none. Never a name. */
+  readonly assigneeIds?: readonly string[] | undefined;
 };
 
 export type WorkItemMeta = {
@@ -35,6 +37,7 @@ export type WorkItemMeta = {
   due_kind?: DueKind;
   parent_key?: string;
   project_id?: string;
+  assignee_ids?: readonly string[];
 };
 
 /**
@@ -64,6 +67,7 @@ export function workItemMetadata(f: WorkItemFields): WorkItemMeta {
     ...value("due_kind", f.dueKind),
     ...text("parent_key", f.parentKey),
     ...text("project_id", f.projectId),
+    ...value("assignee_ids", f.assigneeIds),
   };
 }
 
@@ -76,6 +80,7 @@ const SHARED = [
   "resolved_at_ms",
   "due_at_ms",
   "parent_key",
+  "assignee_ids",
 ] as const;
 
 /**

@@ -1,9 +1,9 @@
 // How Linear issue nodes become indexed rows.
 
-import type { PersonSyncHints } from "../../people/person-types.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { type WorkItemMeta, workItemMetadata } from "../../trackers/work-item.ts";
 import { msFromIso, normalizeLinearStateType } from "../ticket-depth.ts";
+import { resolveTicketPerson, type TicketUserShape, ticketAssigneeIds } from "../ticket-people.ts";
 import { asRecord, stringField } from "../unknown-record.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
@@ -13,37 +13,19 @@ function maxIso(a: string, b: string): string {
   return Date.parse(a) >= Date.parse(b) ? a : b;
 }
 
-function resolveLinearIssueAuthorId(
-  ctx: SyncContext,
-  creatorEmail: string | undefined,
-  creatorId: string | undefined,
-  creatorName: string | undefined,
-): string | null {
-  if (creatorEmail !== undefined && creatorEmail !== "") {
-    const hints: PersonSyncHints = {
-      canonicalEmail: creatorEmail,
-      displayName: creatorName ?? creatorEmail,
-    };
-    if (creatorId !== undefined) {
-      hints.linearMemberId = creatorId;
-    }
-    return ctx.resolvePerson(hints);
-  }
-  if (creatorId !== undefined && creatorId !== "") {
-    return ctx.resolvePerson({
-      linearMemberId: creatorId,
-      displayName: creatorName ?? creatorId,
-    });
-  }
-  return null;
-}
+const LINEAR_USER: TicketUserShape = {
+  account: "linearMemberId",
+  id: "id",
+  email: "email",
+  name: "name",
+};
 
 /**
  * What a Linear issue node says, for the shared ticket keys (`trackers/work-item.ts`).
  * `project_id` is Linear-only: Linear has no Epic issue type, so a project is its
  * epic-shaped grouping. `parent_key` is independent of it and both may be present.
  */
-function linearDepthMetadata(row: Record<string, unknown>): WorkItemMeta {
+function linearDepthMetadata(ctx: SyncContext, row: Record<string, unknown>): WorkItemMeta {
   const state = asRecord(row["state"]);
   const stateType = state === undefined ? undefined : stringField(state, "type");
   const parent = asRecord(row["parent"]);
@@ -60,6 +42,7 @@ function linearDepthMetadata(row: Record<string, unknown>): WorkItemMeta {
     dueAtMs: msFromIso(stringField(row, "dueDate")),
     parentKey: parent === undefined ? undefined : stringField(parent, "identifier"),
     projectId: project === undefined ? undefined : stringField(project, "id"),
+    assigneeIds: ticketAssigneeIds(ctx, row["assignee"], LINEAR_USER),
   });
 }
 
@@ -83,11 +66,7 @@ function linearUpsertSingleIssue(
   if (updatedAt !== undefined && updatedAt !== "") {
     maxUpdated = maxIso(maxUpdated, updatedAt);
   }
-  const creator = asRecord(row["creator"]);
-  const creatorId = creator === undefined ? undefined : stringField(creator, "id");
-  const creatorEmail = creator === undefined ? undefined : stringField(creator, "email");
-  const creatorName = creator === undefined ? undefined : stringField(creator, "name");
-  const authorId = resolveLinearIssueAuthorId(ctx, creatorEmail, creatorId, creatorName);
+  const authorId = resolveTicketPerson(ctx, asRecord(row["creator"]), LINEAR_USER);
   ctx.upsertItem({
     service: SERVICE_ID,
     type: "issue",
@@ -98,7 +77,7 @@ function linearUpsertSingleIssue(
     canonicalUrl: url ?? null,
     modifiedAt: Number.isFinite(modified) ? modified : syncTime,
     authorId,
-    metadata: { linearId: id, identifier, ...linearDepthMetadata(row) },
+    metadata: { linearId: id, identifier, ...linearDepthMetadata(ctx, row) },
     pinned: false,
     syncedAt: syncTime,
   });

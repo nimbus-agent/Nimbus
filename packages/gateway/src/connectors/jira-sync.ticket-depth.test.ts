@@ -79,7 +79,7 @@ describeWithFetchRestore("jira-sync ticket depth", () => {
     expect(meta["resolved_at_ms"]).toBe(Date.parse("2026-01-20T00:00:00.000Z"));
     expect(meta["due_at_ms"]).toBe(Date.parse("2026-01-15"));
     expect(meta["parent_key"]).toBe("PROJ-1");
-    expect(meta["meta_v"]).toBe(1);
+    expect(meta["meta_v"]).toBe(2);
     // Pre-existing keys survive.
     expect(meta["jiraId"]).toBe("10001");
     expect(meta["key"]).toBe("PROJ-7");
@@ -122,7 +122,7 @@ describeWithFetchRestore("jira-sync ticket depth", () => {
     expect("due_at_ms" in meta).toBe(false);
     expect("parent_key" in meta).toBe(false);
     expect(meta["status_category"]).toBe("unknown");
-    expect(meta["meta_v"]).toBe(1);
+    expect(meta["meta_v"]).toBe(2);
   });
 
   test("jira requests the depth fields from the search API", async () => {

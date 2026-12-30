@@ -260,7 +260,7 @@ describe("rebody eligibility by metadata version", () => {
     seedCompleteWithMeta(db, "jira", "PROJ-1", "issue", {
       jiraId: "1",
       key: "PROJ-1",
-      meta_v: 1,
+      meta_v: TICKET_META_VERSION,
     });
     expect(() => resolveTargetServices({ service: "jira" }, db)).toThrow(/nothing to recover/);
   });

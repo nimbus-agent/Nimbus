@@ -76,6 +76,36 @@ describe("maskOutbound", () => {
   });
 });
 
+describe("who a ticket is assigned to stays on this computer, with and without the guard", () => {
+  const metadata = { key: "S-1", assignee_ids: ["acct-7"] };
+  const left = { key: "S-1" };
+  for (const ctx of [CTX, undefined]) {
+    const name = ctx === undefined ? "without the guard" : "with it";
+    test(`a result, a notification and an error, ${name}`, () => {
+      setGuardContext(ctx);
+      expect(maskOutbound(db, { jsonrpc: "2.0", id: 1, result: { metadata } })).toEqual({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { metadata: left },
+      });
+      expect(maskOutbound(db, { jsonrpc: "2.0", method: "x", params: { metadata } })).toEqual({
+        jsonrpc: "2.0",
+        method: "x",
+        params: { metadata: left },
+      });
+      const err = maskOutbound(db, errorResponse(1, -1, "no", { metadata }));
+      expect(err).toEqual(errorResponse(1, -1, "no", { metadata: left }));
+    });
+
+    test(`an HTTP body with the metadata as the column's text, ${name}`, async () => {
+      setGuardContext(ctx);
+      const res = Response.json({ data: { metadata: JSON.stringify(metadata) } });
+      const sent = await maskHttpResponse(db, req("/v1/items/S-1"), res);
+      expect(await sent.json()).toEqual({ data: { metadata: JSON.stringify(left) } });
+    });
+  }
+});
+
 describe("ClientSession outbound transform (every frame, fail closed)", () => {
   function session(transform: (m: JsonRpcOutbound) => JsonRpcOutbound) {
     const lines: string[] = [];
@@ -258,7 +288,8 @@ describe("maskHttpResponse", () => {
   test("with no guard context the response passes unchanged", async () => {
     setGuardContext(undefined);
     const res = Response.json({ to: EMAIL });
-    expect(await maskHttpResponse(db, req("/v1/x"), res)).toBe(res);
+    const sent = await maskHttpResponse(db, req("/v1/x"), res);
+    expect([sent.status, await sent.json()]).toEqual([200, { to: EMAIL }]);
   });
 });
 

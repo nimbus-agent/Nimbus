@@ -13,6 +13,11 @@ export const ISSUE_FIELDS = `
     name
     email
   }
+  assignee {
+    id
+    name
+    email
+  }
   createdAt
   completedAt
   canceledAt

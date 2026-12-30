@@ -47,7 +47,10 @@ function captureRows(): { jira: CapturedRow[]; linear: CapturedRow[] } {
   }
 }
 
-/** `rows-before.json` was written by the mappers as they were before the shared writer. */
+/**
+ * `rows-before.json` was written by the mappers as they were before the shared writer, and changed by hand since for
+ * version 2: the assignees, and no id in the place of a hidden name.
+ */
 describe("Jira and Linear rows are unchanged by the shared writer", () => {
   test("jira", () => {
     expect(captureRows().jira).toEqual(before.jira as never);
@@ -124,6 +127,7 @@ describe("monday.com rows", () => {
             updated_at: "2026-11-02T00:00:00Z",
           },
           { id: "d", value: JSON.stringify({ date: "2026-11-03" }) },
+          { id: "o", persons_and_teams: [{ id: "7", kind: "person" }] },
         ],
       },
       {
@@ -132,13 +136,14 @@ describe("monday.com rows", () => {
         choice: {
           status: { id: "s", title: "Status", type: "status" },
           due: { id: "d", title: "Due", type: "date" },
+          owner: { id: "o", title: "Owner", type: "people" },
           longText: [],
           missing: [],
         },
       },
       SYNC_TIME,
     );
-    const own = ["board_id", "board_name", "group", "assignee_ids", "status_column", "due_column"];
+    const own = ["board_id", "board_name", "group", "status_column", "due_column"];
     const shared = Object.keys(metadata).filter((k) => !own.includes(k));
     expect(shared.sort()).toEqual([...WORK_ITEM_EMITTED_KEYS.monday].sort());
   });
@@ -157,7 +162,7 @@ describe("monday.com rows", () => {
       { id: "2", name: "Board", choice: { longText: [], missing: ["status", "owner", "due"] } },
       SYNC_TIME,
     );
-    const own = ["board_id", "board_name", "group", "assignee_ids", "status_column", "due_column"];
+    const own = ["board_id", "board_name", "group", "status_column", "due_column"];
     const allowed: readonly string[] = [...WORK_ITEM_EMITTED_KEYS.monday, ...own];
     expect(metadata["board_id"]).toBe("2");
     expect(Object.keys(metadata).filter((k) => !allowed.includes(k))).toEqual([]);

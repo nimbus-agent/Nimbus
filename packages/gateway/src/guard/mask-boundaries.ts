@@ -3,10 +3,12 @@
  * (`maskOutbound`, applied by `ClientSession.writeOutbound` through the transform `ipc/server/server.ts`
  * sets on every session) and what leaves the HTTP API (`maskHttpResponse`, the only return of the
  * `Bun.serve` `fetch` in `ipc/http-server.ts`). Both run `maskForAgent` with the guard context boot set;
- * with no context (a process that never booted the guard) they return the message unchanged.
+ * with no context (a process that never booted the guard) nothing is masked. Both also take out who a ticket is
+ * assigned to (`assignee-ids.ts`), with or without a context.
  */
 import type { Database } from "bun:sqlite";
 import type { JsonRpcErrorBody, JsonRpcOutbound } from "../ipc/jsonrpc.ts";
+import { bodyWithoutAssigneeIds, withoutAssigneeIds } from "./assignee-ids.ts";
 import { type GuardContext, getGuardContext } from "./guard-context.ts";
 import { type MaskOptions, maskForAgent, maskStringsForAgent } from "./mask.ts";
 import { replaceStrings, toJsonTree } from "./mask-json.ts";
@@ -62,7 +64,8 @@ export async function maskedHttpFetch(
  * number across them. `jsonrpc`, `id` and `method` are the protocol's and the caller's own, never masked.
  * Throws if the masker does (a DB error); the session then sends a fixed error, never this message.
  */
-export function maskOutbound(db: Database, msg: JsonRpcOutbound): JsonRpcOutbound {
+export function maskOutbound(db: Database, whole: JsonRpcOutbound): JsonRpcOutbound {
+  const msg = withoutAssigneeIds(whole);
   const ctx = getGuardContext();
   if (ctx === undefined) return msg;
   const now = Date.now();
@@ -142,14 +145,14 @@ export async function maskHttpResponse(
   res: Response,
 ): Promise<Response> {
   const ctx = getGuardContext();
-  if (ctx === undefined) return res;
   if (req.method === "HEAD" || res.body === null || BODYLESS_STATUSES.has(res.status)) return res;
   const path = new URL(req.url).pathname;
   if (UNMASKED_HTTP_PATHS.has(path) || isAdminConsoleAsset(req, path)) return res;
   const kind = isMaskedContentType(res.headers.get("content-type"));
   if (kind === undefined) return res;
   try {
-    const body = maskBody(db, ctx, await res.text(), kind, path);
+    const own = bodyWithoutAssigneeIds(await res.text());
+    const body = ctx === undefined ? own : maskBody(db, ctx, own, kind, path);
     const headers = new Headers(res.headers);
     headers.delete("content-length");
     return new Response(body, { status: res.status, statusText: res.statusText, headers });
