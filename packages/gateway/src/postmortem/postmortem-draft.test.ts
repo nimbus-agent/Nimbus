@@ -146,6 +146,10 @@ describe("draftPostmortem with a model (I31)", () => {
       expect(seen[0]).not.toContain(`\n${h}\n`);
     }
     expect(seen[0]).toContain("Do not write a `Timeline`");
+    // the deployments that may matter are in the brief, also inside its record, and not in the prompt
+    expect(brief.record.change.candidates).toBeDefined();
+    expect(brief.candidates).not.toBeNull();
+    expect(seen[0]).not.toContain('"candidates"');
   });
 
   test("a rewrite that invents its own reserved sections has them stripped", async () => {

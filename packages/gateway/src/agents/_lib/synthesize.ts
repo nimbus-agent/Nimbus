@@ -1,6 +1,7 @@
 import type { NimbusPersonaToml } from "../../config/persona.ts";
 import { wrapToolOutput } from "../../engine/tool-output-envelope.ts";
 import { contractViolations } from "./brief-contract.ts";
+import { briefForModel } from "./brief-for-model.ts";
 import { assertNeverBrief, type SynthInput } from "./brief-kinds.ts";
 import { TOOL_NAME_BY_KIND } from "./brief-tool-names.ts";
 import { renderBriefing } from "./briefing-render.ts";
@@ -317,7 +318,10 @@ async function synthesizeInner(
     };
   }
 
-  const wrapped = wrapToolOutput({ service: "nimbus", tool: toolNameFor(brief) }, brief);
+  const wrapped = wrapToolOutput(
+    { service: "nimbus", tool: toolNameFor(brief) },
+    briefForModel(brief),
+  );
   const prompt = [
     synthesisInstructionsFor(brief, opts.runner?.persona),
     "",
