@@ -368,6 +368,63 @@ const projectGitguardian: Projector = (meta) => {
   };
 };
 
+/** What Dependabot, code scanning and secret scanning say alike. */
+function githubBase(meta: Meta) {
+  const urn = str(meta, "repo_urn");
+  return {
+    ...BASE,
+    source: "github_security" as const,
+    ...severityOf("github_security", meta),
+    status: normalizeStatus("github_security", {
+      status: raw(meta, "state"),
+      resolution: raw(meta, "closed_reason"),
+    }),
+    rawStatus: str(meta, "state"),
+    repoUrn: urn === null ? null : parseForgeRepoUrn(urn),
+  };
+}
+
+const projectDependabot: Projector = (meta) => ({
+  ...githubBase(meta),
+  kind: "vuln",
+  packageKey: normalizePackage(str(meta, "ecosystem"), str(meta, "package")),
+  fixedVersion: str(meta, "fix_version"),
+  filePath: str(meta, "manifest_path"),
+  advisoryIds: advisoryIdsOf(meta),
+});
+
+/** A CVE that a scanner such as Trivy uploaded there is a vulnerability, whose package GitHub does not name. */
+const projectCodeScanning: Projector = (meta) => {
+  const base = {
+    ...githubBase(meta),
+    filePath: str(meta, "file_path"),
+    line: intOrNull(raw(meta, "line")),
+    rule: str(meta, "rule"),
+  };
+  if (str(meta, "cve_id") !== null)
+    return { ...base, kind: "vuln", advisoryIds: advisoryIdsOf(meta) };
+  return { ...base, kind: "code", dedupeKey: codeDedupeKey(base) };
+};
+
+function leakSignal(meta: Meta): string | null {
+  if (raw(meta, "validity") === "active") return "valid secret";
+  return raw(meta, "publicly_leaked") === true ? "publicly leaked secret" : null;
+}
+
+/** No dedupe key: a secret is always listed alone. The rating is Nimbus's own, so there is no raw one. */
+const projectGithubSecret: Projector = (meta) => {
+  const base = githubBase(meta);
+  return {
+    ...base,
+    kind: "secret",
+    rawSeverity: null,
+    filePath: str(meta, "file_path"),
+    line: intOrNull(raw(meta, "line")),
+    rule: str(meta, "secret_type"),
+    exploitSignal: base.status === "open" ? leakSignal(meta) : null,
+  };
+};
+
 const PROJECTORS: Readonly<Record<string, Projector>> = {
   "snyk:vulnerability": projectSnyk,
   "semgrep:finding": projectSemgrep,
@@ -376,6 +433,9 @@ const PROJECTORS: Readonly<Record<string, Projector>> = {
   "wiz:issue": projectWiz,
   "trivy:finding": projectTrivy,
   "gitguardian:secret_incident": projectGitguardian,
+  "github_security:vulnerability": projectDependabot,
+  "github_security:finding": projectCodeScanning,
+  "github_security:secret_incident": projectGithubSecret,
 };
 
 export const PROJECTED_ITEM_TYPES: readonly { service: string; type: string }[] = Object.keys(
