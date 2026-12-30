@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798668742890,
+  "lastUpdate": 1798669683512,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b30b99f68603d3a60c4c3c9a8c235cc0473cf9a5",
-          "message": "chore: release main (#2233)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.23.2</summary>\n\n##\n[11.23.2](https://github.com/nimbus-agent/Nimbus/compare/v11.23.1...v11.23.2)\n(2026-11-30)\n\n\n### Bug Fixes\n\n* **cli:** consistent --help, index list/remove, honest status and\nnot-configured messages\n([#2226](https://github.com/nimbus-agent/Nimbus/issues/2226))\n([380f333](https://github.com/nimbus-agent/Nimbus/commit/380f33307721e49bd0488b5de21ced484f320d60))\n* **gateway:** ask fails over along route_priority, says so, and names\nthe unreachable provider\n([#2228](https://github.com/nimbus-agent/Nimbus/issues/2228))\n([1644620](https://github.com/nimbus-agent/Nimbus/commit/16446203e553566e9c2a5ce3b3c10504d69b90ff))\n* **gateway:** count a sandboxed run whose exit arrives before its spawn\nevent ([#2234](https://github.com/nimbus-agent/Nimbus/issues/2234))\n([0a8ac0d](https://github.com/nimbus-agent/Nimbus/commit/0a8ac0d94e274d2bbb5124d7d82cde9a02bf2c9d))\n* **install:** stop a running gateway and replace files all-or-nothing\non Windows upgrade\n([#2225](https://github.com/nimbus-agent/Nimbus/issues/2225))\n([2e22bfa](https://github.com/nimbus-agent/Nimbus/commit/2e22bfa1f5db46f4d0137590ac2bcd08e5f4591d))\n* person-only approvals refuse with no terminal, an unanswered prompt is\naudited as no answer, readable consent details\n([#2230](https://github.com/nimbus-agent/Nimbus/issues/2230))\n([6136506](https://github.com/nimbus-agent/Nimbus/commit/6136506743aeeeec718158873546875bdb190c58))\n* refuse unknown services on DORA/preflight, bound the MCP startup\nconnect, non-overlapping FOCUS fixtures\n([#2227](https://github.com/nimbus-agent/Nimbus/issues/2227))\n([7a066e6](https://github.com/nimbus-agent/Nimbus/commit/7a066e63c71219fe963c2e8d1c4c35f8c2328d1b))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-30T08:24:46+02:00",
-          "tree_id": "2cc9c398d314c74735ddaf74a6a0f91f72c161df",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b30b99f68603d3a60c4c3c9a8c235cc0473cf9a5"
-        },
-        "date": 1796020348106,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 184.59950305,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.7370468499983,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 200.16441294999603,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8d8797637b66db7ade15e2a82d0012e65ed96c6e",
+          "message": "feat(incident): a severe GuardDuty threat opens an incident record by itself (#2933)\n\nThird of five pull requests for security findings (GitHub's alerts were #2900, GuardDuty in the reports the one before this).\n\n## What a user gets\n\nWith `[aws_security] guardduty = true`, every open threat that GuardDuty rates critical or high gets an incident record of its own, and the record closes when the threat does. A notice on the computer says how many are new and how severe the worst is, and nothing else; when there are very many, it comes at the beginning, then at most once an hour, and at the end.\n\n- `nimbus incident list --source guardduty` lists them; `nimbus incident show <id>` shows one, with the other findings of the same attack; the desktop app has them under Incidents.\n- `[incident] guardduty_severities` chooses the severities; `[]` opens none.\n\n## Who sees these records\n\nOnly the owner's command line and desktop app (new invariant **I75**, static rule **D61**). To the editor extension a threat is any other item, word for word. Handoffs, scorecards, the deploy check, the cascade, proposals, runbooks, drafts, the on-call push, the replay and the HTTP API leave them out, and no gateway event tells of one.\n\n## How\n\n- `incident/outage-records.ts` is the table without threats, and every existing reader now uses it. `incident/owner-records.ts` is the one way to all records; D61 lists who may import it.\n- `incident/threat-engine.ts` steps after each GuardDuty sync and every 2 minutes: up to 50 records whose threat changed, then up to 20 new ones, the worst first.\n- A finding that belongs to an attack sequence with a record gets none of its own. What was already old at the first read of a Region opens none until there is new activity.\n- When GuardDuty is switched off, the open records close at the gateway's next start. With `[incident] enabled = false` no new record is made and closing goes on.\n- No migration.\n\n## Stated bounds\n\nNo timeline, proposal, runbook or post-mortem for a threat. A page about the same threat is a second record. The desktop list does not refresh by itself. A threat that began longer ago than `retention_days` gets no record by itself. The finding itself stays searchable in the index, like a Wiz finding.\n\n## Tests\n\n- `i75-threat-records.test.ts`: from the sync against a stand-in GuardDuty to every kind of connection.\n- `outage-records.test.ts`: every other reader answers for a database with only a threat's record what it answers for one with none, with an ordinary record as the control.\n- The sync with the real `aws` program against a local stand-in server. **Not run against a real AWS account.**\n\n**Who must act:** nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T00:06:30+02:00",
+          "tree_id": "9bc574ca12957c4a89a491aaef1006b4a987456b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8d8797637b66db7ade15e2a82d0012e65ed96c6e"
+        },
+        "date": 1798669676171,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 300.75471350000464,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 300.64398705000315,
             "unit": "ms"
           }
         ]
