@@ -332,8 +332,8 @@ describe("jenkins_billing sync: what it fetches", () => {
     expect(stored()).toContainEqual(["a", "2026-11-02", 2, 0, false]);
     expect(stored()).toContainEqual(["b", "2026-11-02", 4, 0, false]);
     expect(gaps(r)[HOST]).toContain("a: more than 1,000 builds");
-    // The cap is not permanent: the month stays pending (its other jobs were written).
-    expect(pending(r)).toContain("2026-11");
+    // A later read reaches less far back, so another try cannot complete the month: it does not stay pending.
+    expect(pending(r)).toBeUndefined();
   });
 
   test("the job cap is a month gap for every month: no write", async () => {

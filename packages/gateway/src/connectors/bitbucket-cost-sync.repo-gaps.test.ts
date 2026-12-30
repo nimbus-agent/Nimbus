@@ -305,17 +305,83 @@ describe("bitbucket_billing sync: a listing that cannot be finished", () => {
     }
   });
 
-  test("a 5xx on one repository's pipelines writes no repository", async () => {
-    expectRetry(
-      await sync(
-        fakeBitbucket((url) => {
-          if (!url.pathname.includes("/pipelines")) return page([web, api]);
-          return url.pathname.includes("/acme/api/")
-            ? { status: 503 }
-            : page([pipe("{p1}", D1, 60)]);
-        }),
+  const named = (names: readonly string[]): Repo[] =>
+    names.map((n) => ({ uuid: `{r-${n}}`, full_name: `acme/${n}` }));
+
+  test.each([
+    ["a server error", () => ({ status: 503 })],
+    ["a body that is no listing", () => ({ status: 200, body: {} })],
+    [
+      "a request that throws",
+      () => {
+        throw new Error("socket closed");
+      },
+    ],
+  ])(
+    "%s on one repository: the other is written, and the month is read again",
+    async (_what, fail) => {
+      const seeded = await sync(
+        fakeBitbucket((url) =>
+          url.pathname.includes("/pipelines") ? page([pipe("{old}", D1, 60)]) : page([api]),
+        ),
         cfg(),
-      ),
+      );
+      const broken = fakeBitbucket((url) => {
+        if (!url.pathname.includes("/pipelines")) return page([api, web]);
+        return url.pathname.includes("/acme/api/") ? fail() : page([pipe("{p1}", D2, 120)]);
+      });
+      const r = await sync(broken, cfg(), seeded.cursor ?? null);
+      expect(stored()).toEqual([
+        ["acme/api", "2026-11-02", 1, 0, false],
+        ["acme/web", "2026-11-03", 2, 0, false],
+      ]);
+      expect(gaps(r)["acme"]).toBe(BITBUCKET_COST_GAPS.repoFailed("acme/api"));
+      expect(pending(r)).toEqual(["2026-11"]);
+      // In the next month, past its fifth day, only the pending list still asks for November.
+      const later = fakeBitbucket((url) => {
+        if (!url.pathname.includes("/pipelines")) return page([api, web]);
+        return page([pipe(url.pathname, D2, url.pathname.includes("/acme/api/") ? 600 : 120)]);
+      });
+      const next = await sync(later, cfg(), r.cursor ?? null, Date.UTC(2026, 11, 20));
+      expect(stored()).toEqual([
+        ["acme/api", "2026-11-03", 10, 0, false],
+        ["acme/web", "2026-11-03", 2, 0, false],
+      ]);
+      expect(gaps(next)).toEqual({});
+      expect(pending(next)).toBeUndefined();
+    },
+  );
+
+  test("when no repository can be read, nothing is written and nothing is claimed", async () => {
+    const down = fakeBitbucket((url) =>
+      url.pathname.includes("/pipelines") ? { status: 503 } : page([web, api]),
     );
+    expectRetry(await sync(down, cfg()));
+  });
+
+  test("three failures in a row end the asking; a repository between two failures does not", async () => {
+    const asked = async (names: string[], bad: string[]): Promise<number> => {
+      const bb = fakeBitbucket((url) => {
+        if (!url.pathname.includes("/pipelines")) return page(named(names));
+        return bad.some((b) => url.pathname.includes(`/acme/${b}/`))
+          ? { status: 503 }
+          : page([pipe(url.pathname, D1, 60)]);
+      });
+      const r = await sync(bb, cfg());
+      expect(pending(r)).toContain("2026-11");
+      return bb.calls.filter((c) => c.url.includes("/pipelines")).length;
+    };
+    expect(await asked(["a", "b", "c", "d", "e", "f"], ["b", "c", "d"])).toBe(4);
+    expect(await asked(["a", "b", "c", "d", "e", "f"], ["a", "b", "d", "e"])).toBe(6);
+  });
+
+  test("a 429 on one repository stops the workspace: nothing is written", async () => {
+    const bb = fakeBitbucket((url) => {
+      if (!url.pathname.includes("/pipelines")) return page([web, api]);
+      return url.pathname.includes("/acme/api/")
+        ? { status: 429, headers: { "retry-after": "1" } }
+        : page([pipe("{p1}", D1, 60)]);
+    });
+    expectRetry(await sync(bb, cfg()));
   });
 });

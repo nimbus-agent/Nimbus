@@ -14,6 +14,18 @@ import {
 
 const { recordingCtx } = setupConnectorAuthTests();
 
+/** The cost syncs that use a connector's credential: a sign-in registers them just before the connector. */
+const COST_SYNCS: Partial<Record<ConnectorServiceId, readonly ConnectorServiceId[]>> = {
+  gitlab: ["gitlab_billing"],
+  bitbucket: ["bitbucket_billing"],
+  jenkins: ["jenkins_billing"],
+  aws: ["aws_billing"],
+  azure: ["azure_billing"],
+  gcp: ["gcp_billing", "bigquery_jobs"],
+};
+const registrations = (id: ConnectorServiceId): string[] =>
+  [...(COST_SYNCS[id] ?? []), id].map((service) => registered(service));
+
 /**
  * The shared PAT-handler helpers (`registerAndSucceed`, `writeOrDeleteConnectorSecret`,
  * `tokenOnlyConnectorAuth`), driven through `handleConnectorAuth`. Every Vault op, credential
@@ -220,7 +232,7 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
       const before = Date.now();
       const hit = await handleConnectorAuth(recordingCtx(service, fields, seq, null, stamps));
       const after = Date.now();
-      expect(seq).toEqual([...plan, registered(service)]);
+      expect(seq).toEqual([...plan, ...registrations(service)]);
       expectStampedDuring(stamps, before, after);
       expect(hit).toEqual(success(service));
     });
@@ -244,7 +256,6 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
         "write:jenkins.base_url=https://ci.example",
         "write:jenkins.username=u",
         "write:jenkins.api_token=t",
-        registered("jenkins_billing"),
       ],
     },
     {
@@ -277,7 +288,7 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
           `egress:${service}`,
           `probe:${service}`,
           ...plan,
-          registered(service),
+          ...registrations(service),
         ]);
         expectStampedDuring(stamps, before, after);
         expect(hit).toEqual(success(service, verified));
@@ -307,7 +318,7 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
       "probe:gitlab",
       "write:gitlab.pat=t",
       "write:gitlab.api_base=",
-      registered("gitlab"),
+      ...registrations("gitlab"),
     ]);
   });
 

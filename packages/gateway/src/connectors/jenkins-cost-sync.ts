@@ -198,8 +198,8 @@ async function hostMonth(s: RunState, host: string, month: string): Promise<Cost
   const written = write(s, host, month, [...kept, ...mapped.lines]);
   if (written.kind !== "ok") return written;
   // The healthy jobs are written; the month stays PENDING until every job that failed transiently (a server error,
-  // an unreadable body, a thrown request, or a read that did not reach the month) has been read. A refusal
-  // (401/403) is permanent and does not hold it.
+  // an unreadable body or a thrown request) has been read. A refusal (401/403) or a cap is permanent and does not
+  // hold it: a held month makes every later run read further back.
   const pending = incomplete.some((r) => !r.permanent);
   return { ...written, ...(pending ? { pending } : {}), ...(note === "" ? {} : { note }) };
 }
