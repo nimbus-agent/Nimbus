@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798626290566,
+  "lastUpdate": 1798629921910,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b282017a6c28ad14957a9d112eb9cdd84201ec45",
-          "message": "feat: Jenkins agents priced from their cloud machine cost (Phase 7, slice 15) (#2215)\n\n## What changed\n- `[cost.jenkins] agent_cost = { \"<agent>\" = { provider =\n\"aws\"|\"azure\"|\"gcp\", resource = \"<glob>\" } }` (at most 100, config order\nis priority).\n- Builds on a mapped agent are stored as quantity-only lines: unpriced,\nrate key `cloud:<agent>`, tag `cloud_resource`. `rateForKey` returns\nnull for every `cloud:` key, so a re-price never prices them. Money is\nstored once, on the cloud line.\n- New pure `finops/cost-agent-split.ts` `splitAgentMachineCost`, called\ninside `gatherCostViewInput`, so products, internal, why, rules check\nand report share it. Per (day, agent, currency): build share `m/1440 x\nC`, or `m/M x C` with no idle when M > 1440; the remainder is the\nmachine's line tagged `idle = \"true\"`. Builds keep repo and tags, so\n`[[cost.rule]]` allocates them. Money in equals money out per currency\n(1e-9); stored rows never change.\n\n## Owner rulings\nD4 part B; Antigravity fix 8 (`dayMinutes` = 1,440, split inside\n`gatherCostViewInput`); spec section 8.\n\n## Stated bounds\n- A machine matched by two agents is split once for the first agent\n(config order) that has builds that day; a note says so.\n- A day with no builds leaves the cloud line whole.\n- A mapped agent's builds on a day with no matching cloud line stay as\nunpriced minutes (not dropped, so minutes are never lost) with a note;\nCost Explorer lines carry no resource id, and the note says so.\n- `agent_cost` applies when a month is synced; stored months keep their\nkeys until re-read.\n- Status docs (roadmap, CLAUDE.md, GEMINI.md) NOT updated: slices 11b,\n12a and 12b are still open.\n\n## Verification\nTouched suites, `tsc` (gateway), `typecheck:tests`, `bun run\npreflight:fast` all pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Configure up to 100 Jenkins agent-to-cloud-resource mappings for AWS,\nAzure, or GCP.\n* Matched cloud machine costs are allocated to Jenkins builds based on\nbuild minutes. Remaining daily costs are assigned to idle time when\nbuild minutes are below 1,440; higher totals are scaled across builds\nwith no idle charge.\n* The first matching agent mapping takes priority. Unmatched builds\nremain unpriced.\n* **Documentation**\n* Updated the configuration reference, architecture guide, and changelog\nwith mapping and allocation details.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T16:03:31Z",
-          "tree_id": "1f09f44ef13d40adeb890ccf80195b9b45c40271",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b282017a6c28ad14957a9d112eb9cdd84201ec45"
-        },
-        "date": 1795882442608,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 254.5472637499992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 255.36289000000178,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 244.05844694999467,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1c76a08c504198a104481f584f06240dc3d51873",
+          "message": "chore: release main (#2877)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.29.0</summary>\n\n##\n[12.29.0](https://github.com/nimbus-agent/Nimbus/compare/v12.28.0...v12.29.0)\n(2026-12-30)\n\n\n### Features\n\n* **ask:** answers know when things were opened, merged and resolved\n([#2879](https://github.com/nimbus-agent/Nimbus/issues/2879))\n([d80ee67](https://github.com/nimbus-agent/Nimbus/commit/d80ee67ceb73ab38a85b20aced11ac9de33621f9))\n* **ask:** list the tickets of a person, and say who has one\n([#2897](https://github.com/nimbus-agent/Nimbus/issues/2897))\n([ae21e39](https://github.com/nimbus-agent/Nimbus/commit/ae21e39f8b1ac45944cdb231eb890814665ec896))\n* **ask:** lists by the last change, and the day a week starts on\n([#2901](https://github.com/nimbus-agent/Nimbus/issues/2901))\n([ec04004](https://github.com/nimbus-agent/Nimbus/commit/ec04004962fd0cfcaa4a6267b405723960ec30a9))\n* **gateway:** a severe Prometheus alert opens an incident record, one\nper outage ([#2880](https://github.com/nimbus-agent/Nimbus/issues/2880))\n([e8b82e1](https://github.com/nimbus-agent/Nimbus/commit/e8b82e13aa796ae4b5dc7111edf1a415a8d0e553))\n* **gateway:** CloudWatch's alarms are indexed, and a linked one opens\nan incident record\n([#2885](https://github.com/nimbus-agent/Nimbus/issues/2885))\n([6de34e4](https://github.com/nimbus-agent/Nimbus/commit/6de34e4bf02afc8dc595a7d8d94df867fb59f5ce))\n* **gateway:** Datadog's alerts are indexed, and a severe one opens an\nincident record\n([#2883](https://github.com/nimbus-agent/Nimbus/issues/2883))\n([ea75a28](https://github.com/nimbus-agent/Nimbus/commit/ea75a28463b14adc6ec065516dd8edabb92aabbb))\n* **gateway:** Grafana's alerts are indexed, and a severe one opens an\nincident record\n([#2882](https://github.com/nimbus-agent/Nimbus/issues/2882))\n([db2d980](https://github.com/nimbus-agent/Nimbus/commit/db2d980a43557c31a57626c82dc78eea80c4d1e2))\n* **gateway:** index alerts from Prometheus and Alertmanager\n([#2872](https://github.com/nimbus-agent/Nimbus/issues/2872))\n([8494298](https://github.com/nimbus-agent/Nimbus/commit/8494298ada79074312b2bb2783ae2e5bff9638ee))\n* **index:** store who a Jira or Linear ticket is assigned to\n([#2893](https://github.com/nimbus-agent/Nimbus/issues/2893))\n([598acff](https://github.com/nimbus-agent/Nimbus/commit/598acffcca0a053b8d6fc1ea5d266021982a2079))\n* **security:** GitHub's own security alerts in `nimbus security`\n([#2900](https://github.com/nimbus-agent/Nimbus/issues/2900))\n([9afaf6d](https://github.com/nimbus-agent/Nimbus/commit/9afaf6d6f68c6f2da2e1dbcefdff1a0c4c5b8d55))\n* **sync:** see whether a running sync works or is stuck\n([#2876](https://github.com/nimbus-agent/Nimbus/issues/2876))\n([5e30d1b](https://github.com/nimbus-agent/Nimbus/commit/5e30d1b4a96d7eae195cf83b4158150024d6893b))\n\n\n### Bug Fixes\n\n* **ask:** repairs to answers about dates and to the live sync line\n([#2890](https://github.com/nimbus-agent/Nimbus/issues/2890))\n([7e59cbe](https://github.com/nimbus-agent/Nimbus/commit/7e59cbe7d58e570b4773dcf9f3b3e96e5cf48ec9))\n* **audit:** check the entries after an old db repair too\n([#2891](https://github.com/nimbus-agent/Nimbus/issues/2891))\n([088be3f](https://github.com/nimbus-agent/Nimbus/commit/088be3f92d740af81698accb88bee79dab30ac6d))\n* **deps:** tar 8.2.2 writes no file through a dangling link on Windows\n([#2886](https://github.com/nimbus-agent/Nimbus/issues/2886))\n([9441d12](https://github.com/nimbus-agent/Nimbus/commit/9441d12845086941386993bd3bf415729164bf67))\n* **deps:** zbus 5.19.2 and zvariant 5.15.2, without the accepted\nvulnerability\n([#2894](https://github.com/nimbus-agent/Nimbus/issues/2894))\n([ed4d6ad](https://github.com/nimbus-agent/Nimbus/commit/ed4d6ad9eafbfb12bb9b06f7ef09a4595342728b))\n* **team:** a team credential needs only the values its service needs\n([#2904](https://github.com/nimbus-agent/Nimbus/issues/2904))\n([3bd2dd0](https://github.com/nimbus-agent/Nimbus/commit/3bd2dd0eb3b5ea19ba39cb60938d30c37c6d2a5f))\n* **team:** every request shows up in `nimbus team listen`, and only you\ncan answer it\n([#2888](https://github.com/nimbus-agent/Nimbus/issues/2888))\n([78baf48](https://github.com/nimbus-agent/Nimbus/commit/78baf48711fa225539beb6806464424ae2ab26e3))\n* **team:** vault put asks for its approval, and a colleague's check\nruns on Windows\n([#2903](https://github.com/nimbus-agent/Nimbus/issues/2903))\n([04e8d59](https://github.com/nimbus-agent/Nimbus/commit/04e8d595bd8ca4ab230c884d9605e6943b076633))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-30T13:13:52+02:00",
+          "tree_id": "9e95fcbc5bebf0f1e4e0f0f0a7275ebde222410d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1c76a08c504198a104481f584f06240dc3d51873"
+        },
+        "date": 1798629914072,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 301.03222670000105,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 297.23517915000593,
             "unit": "ms"
           }
         ]
