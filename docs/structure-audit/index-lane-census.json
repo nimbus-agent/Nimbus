@@ -7,7 +7,7 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 863,
+    "reads": 873,
     "writes": 168,
     "unmatchedItemReads": 110,
     "totalAbsence": 52,
@@ -16,7 +16,7 @@
     "parameterizedReads": 43,
     "nonItemReads": 12,
     "unscopedReads": 10,
-    "annotationErrors": 1
+    "annotationErrors": 0
   },
   "reads": [
     {
@@ -2038,9 +2038,79 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/incident/threat-record.ts",
+      "line": 66
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "first_seen_ms",
+      "file": "packages/gateway/src/incident/threat-record.ts",
+      "line": 67
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "closed_at_ms",
+      "file": "packages/gateway/src/incident/threat-record.ts",
+      "line": 68
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "severity",
+      "file": "packages/gateway/src/incident/threat-record.ts",
+      "line": 69
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "resource_service",
       "file": "packages/gateway/src/incident/threat-record.ts",
-      "line": 145
+      "line": 144
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/incident/threat-selection.ts",
+      "line": 23
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "threat",
+      "file": "packages/gateway/src/incident/threat-selection.ts",
+      "line": 68
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "threat",
+      "file": "packages/gateway/src/incident/threat-selection.ts",
+      "line": 71
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "severity",
+      "file": "packages/gateway/src/incident/threat-selection.ts",
+      "line": 67
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "arn",
+      "file": "packages/gateway/src/incident/threat-selection.ts",
+      "line": 75
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "severity_score",
+      "file": "packages/gateway/src/incident/threat-selection.ts",
+      "line": 79
     },
     {
       "table": "item",
@@ -10138,11 +10208,5 @@
       "line": 120
     }
   ],
-  "annotationErrors": [
-    {
-      "file": "packages/gateway/src/incident/threat-record.ts",
-      "line": 65,
-      "message": "annotation covers no metadata read"
-    }
-  ]
+  "annotationErrors": []
 }

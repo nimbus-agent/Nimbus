@@ -6,6 +6,7 @@ import type { GitHistoryReader } from "../../debt/git-history.ts";
 import type { IncidentEngine } from "../../incident/incident-engine.ts";
 import type { RecordRow } from "../../incident/incident-store.ts";
 import type { Remediation } from "../../incident/remediation.ts";
+import type { ThreatEngine } from "../../incident/threat-engine.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import type { Runbooks } from "../../runbook/runbook-run.ts";
 import type { ClientKind } from "../server/client-kind.ts";
@@ -22,6 +23,8 @@ export class IncidentRpcError extends Error {
 export interface IncidentRpcCtx {
   readonly db: Database;
   readonly engine: Pick<IncidentEngine, "assembleNow">;
+  /** The records of security threats (I75), for the owner's own way in alone. */
+  readonly threats?: Pick<ThreatEngine, "assembleNow">;
   /** The declared `depends_on` of every configured service, read fresh per call (the cascade, IC4). */
   readonly dependsOn: () => ReadonlyMap<string, readonly string[]>;
   /** The declared service configs (IC9a: a service's `sentry_projects`), read fresh per call; absent = unreadable. */

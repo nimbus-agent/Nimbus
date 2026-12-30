@@ -26,7 +26,7 @@ const THREAT_ENGINE_VERSION = 1;
 
 export type AssembleThreatDeps = {
   readonly db: Database;
-  readonly loadServiceConfigs: () => ReadonlyMap<string, ServiceConfig>;
+  readonly configs: ReadonlyMap<string, ServiceConfig>;
 };
 
 type ItemRow = {
@@ -57,16 +57,16 @@ function bindingOf(tag: unknown, configs: ReadonlyMap<string, ServiceConfig>): B
   return { bound: true, service, via: "resource_tag", unboundReason: null };
 }
 
+// lane-census: scope=threat service=guardduty
 function triggerOf(
   row: ItemRow,
   service: ThreatService,
   meta: Readonly<Record<string, unknown>>,
 ): TriggerBlock {
-  // lane-census: scope=threat service=guardduty
-  const { state, severity, first_seen_ms: began, closed_at_ms: closed } = meta;
-  const beganMs = timeOf(began);
-  const closedMs = timeOf(closed);
-  const word = textOf(severity);
+  const state = textOf(meta["state"]);
+  const beganMs = timeOf(meta["first_seen_ms"]);
+  const closedMs = timeOf(meta["closed_at_ms"]);
+  const word = textOf(meta["severity"]);
   return {
     itemId: row.id,
     service,
@@ -75,7 +75,7 @@ function triggerOf(
     title: oneLine(row.title),
     url: row.url,
     status: state === "open" ? "open" : "closed",
-    statusRaw: textOf(state),
+    statusRaw: state,
     severity: word,
     severityRaw: word,
     opened: { ms: beganMs, basis: beganMs === null ? "none" : "provider" },
@@ -129,7 +129,6 @@ export function assembleThreat(
   itemId: string,
   nowMs: number,
 ): AssembleOutcome {
-  const configs = deps.loadServiceConfigs();
   const row = deps.db
     .query<ItemRow, [string]>(
       "SELECT id, service, type, external_id, title, url, metadata FROM item WHERE id = ?",
@@ -142,7 +141,7 @@ export function assembleThreat(
   const meta = parseJsonObject(row.metadata);
   if (meta === null) throw new Error(`the stored data of ${row.id} cannot be read`);
   // lane-census: scope=threat service=guardduty
-  const binding = bindingOf(meta["resource_service"], configs);
+  const binding = bindingOf(meta["resource_service"], deps.configs);
   const record = recordOf(triggerOf(row, row.service, meta), binding, nowMs);
   const result = upsertIncidentRecord(deps.db, {
     record,

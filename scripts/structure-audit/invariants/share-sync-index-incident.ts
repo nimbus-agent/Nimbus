@@ -306,7 +306,8 @@ export function checkItemHistoryConfinement(files: readonly FileEntry[]): Violat
 // D46(d) (Phase 10 IC3, incident-engine spec § 5.3): the incident record tables are written only by their store.
 // Rule `incident-record-confined`. A WRITE verb on `incident_record` or `incident_record_version` may appear only
 // in `incident/incident-store.ts` and the V100 DDL file; `upsertIncidentRecord` only there and in
-// `incident/assemble.ts` (the one assembler); `markRecordChecked` only there and in `incident/incident-engine.ts`;
+// `incident/assemble.ts` and `incident/threat-record.ts` (the assemblers of outages and of threats);
+// `markRecordChecked` only there and in `incident/incident-engine.ts`;
 // `eraseIncidentRecordsForService` and `pruneIncidentRecords` only there and in `incident/incident-erasure.ts`;
 // `eraseIncidentDataForService` only in `incident/incident-erasure.ts` (its definition) and
 // `index/service-erasure.ts` (the one list both owner erasures go through);
@@ -323,6 +324,7 @@ const D46D_STORE = `${D46D_SRC}incident/incident-store.ts`;
 const D46D_DDL = `${D46D_SRC}index/incident-record-v100-sql.ts`;
 const D46D_ASSEMBLE = `${D46D_SRC}incident/assemble.ts`;
 const D46D_ENGINE = `${D46D_SRC}incident/incident-engine.ts`;
+const D46D_THREAT = `${D46D_SRC}incident/threat-record.ts`;
 const D46D_ERASURE = `${D46D_SRC}incident/incident-erasure.ts`;
 const D46D_RETENTION = `${D46D_SRC}incident/incident-retention.ts`;
 const D46D_PUSH_STORE = `${D46D_SRC}oncall-push/push-store.ts`;
@@ -336,7 +338,7 @@ const D46D_CONFINED: readonly { readonly re: RegExp; readonly allowed: readonly 
   { re: d46dWriteRe("incident_record(?:_version)?"), allowed: [D46D_STORE, D46D_DDL] },
   { re: d46dWriteRe("pushed_brief"), allowed: [D46D_PUSH_STORE, D46D_PUSH_DDL] },
   { re: d46dWriteRe("incident_alert_decision"), allowed: [D46D_DECISION_STORE] },
-  { re: /\bupsertIncidentRecord\b/g, allowed: [D46D_STORE, D46D_ASSEMBLE] },
+  { re: /\bupsertIncidentRecord\b/g, allowed: [D46D_STORE, D46D_ASSEMBLE, D46D_THREAT] },
   { re: /\bmarkRecordChecked\b/g, allowed: [D46D_STORE, D46D_ENGINE] },
   { re: /\beraseIncidentRecordsForService\b/g, allowed: [D46D_STORE, D46D_ERASURE] },
   { re: /\bpruneIncidentRecords\b/g, allowed: [D46D_STORE, D46D_ERASURE] },

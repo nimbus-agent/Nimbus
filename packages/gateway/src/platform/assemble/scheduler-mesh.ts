@@ -47,6 +47,7 @@ import { rebuildGlossary, runGlossaryPass } from "../../glossary/glossary-extrac
 import { createGlossaryRefresher } from "../../glossary/glossary-refresh.ts";
 import { createIncidentEngine } from "../../incident/incident-engine.ts";
 import { readSyncTelemetrySeed, recordSyncScore } from "../../incident/sync-anomaly-findings.ts";
+import { isThreatService } from "../../incident/threat-sources.ts";
 import { servicesOfClass } from "../../incident/trigger-sources.ts";
 import { createIncidentScribe } from "../../incident-update/scribe.ts";
 import { recordLoadedRoots } from "../../index/loaded-roots.ts";
@@ -71,6 +72,7 @@ import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
 import { registerSupplyChainSyncable } from "./supply-chain-boot.ts";
+import { createThreatRecords } from "./threat-records-boot.ts";
 import { registerTrivySyncable, trivyShutdownOf } from "./trivy-boot.ts";
 
 /**
@@ -310,6 +312,7 @@ export async function createSchedulerWithMesh(
       // goes before the push (Phase 10 IC3): its trigger never rejects, and the push assembles its own
       // candidates on demand, so the order is a courtesy, not a dependency.
       void incidentEngine.trigger(serviceId);
+      if (isThreatService(serviceId)) void threatEngine.step("sync");
       oncallPush.trigger(serviceId);
       const at = Date.now();
       syncAnomaly.recordSample(`sync:duration_ms:${serviceId}`, durationMs, at);
@@ -351,6 +354,7 @@ export async function createSchedulerWithMesh(
     appendSyncEgress: (row) => recordSyncEgress(db, { ...row, now: Date.now() }),
     ...(syncEnabled ? {} : { syncDisabled: true }),
   });
+  const threatEngine = createThreatRecords({ db, paths, notifications, syncLogger, syncScheduler });
   const tomlRoots = loadNimbusFilesystemRootsFromConfigDir(paths.configDir);
   const registeredRoots = loadRegisteredRoots(paths.configDir);
   if (syncEnabled) {
@@ -481,6 +485,7 @@ export async function createSchedulerWithMesh(
     depsWatchRefresher,
     oncallPush,
     incidentEngine,
+    threatEngine,
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,

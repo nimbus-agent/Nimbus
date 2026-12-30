@@ -97,11 +97,18 @@ describe("the owner's context", () => {
         steps.n += 1;
       },
     } as Parameters<typeof bootIncident>[0]["incidentEngine"];
+    const threatSteps: string[] = [];
+    const threatEngine = {
+      step: async (cause) => {
+        threatSteps.push(cause);
+      },
+    } as Parameters<typeof bootIncident>[0]["threatEngine"];
     const { bindIncidentExecutor } = bootIncident({
       db: fixture.db,
       paths: fixture.paths,
       ipcOpts,
       incidentEngine,
+      threatEngine,
       sidecarStops: fixture.stops,
       oncallPush: {
         bindTopProposal: (read) => {
@@ -116,6 +123,8 @@ describe("the owner's context", () => {
     }
     const { remediation, runbooks } = ctx;
     return {
+      threatEngine,
+      threatSteps,
       ctx,
       remediation,
       runbooks,
@@ -138,10 +147,17 @@ describe("the owner's context", () => {
     }).recordId;
   }
 
+  test("the records of threats: a step at the start, a stop, and the way for the owner's commands", () => {
+    const { ctx, threatEngine, threatSteps } = boot();
+    expect(threatSteps).toEqual(["timer"]);
+    expect(fixture.stops).toHaveLength(2);
+    expect(ctx.threats).toBe(threatEngine);
+  });
+
   test("the alerts of monitoring tools are decided on from the start, with a stop", () => {
     const { steps } = boot();
     expect(steps.n).toBe(1);
-    expect(fixture.stops).toHaveLength(1);
+    expect(fixture.stops).toHaveLength(2);
   });
 
   test("until an executor is bound, a remediation, a runbook step and a live read are refused; then all three use it", async () => {

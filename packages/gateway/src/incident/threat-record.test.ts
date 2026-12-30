@@ -31,8 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const make = (n: number, nowMs = NOW) =>
-  assembleThreat({ db, loadServiceConfigs: () => configs }, threatItemId(n), nowMs);
+const make = (n: number, nowMs = NOW) => assembleThreat({ db, configs }, threatItemId(n), nowMs);
 function stored(n: number): RecordRow {
   const row = db
     .query("SELECT * FROM incident_record WHERE trigger_item_id = ?")

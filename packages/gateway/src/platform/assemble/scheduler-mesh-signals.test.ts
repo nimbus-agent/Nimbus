@@ -11,6 +11,7 @@ import {
   writePagerdutyIncident,
   writePrometheusAlert,
 } from "../../incident/__fixtures__/trigger-writers.ts";
+import { putThreat } from "../../incident/testing/threats.test-helpers.ts";
 import { insertSyncTelemetry } from "../../sync/scheduler-store.ts";
 import type { Syncable } from "../../sync/types.ts";
 
@@ -195,5 +196,54 @@ describe("createSchedulerWithMesh: ownership with service bindings", () => {
     const out = await h.out.ownershipRefresher?.run();
     expect(out).toMatchObject({ rootsTotal: 0 });
     expect(warn.mock.calls.some((c) => String(c[1]).includes("service configs"))).toBe(false);
+  });
+});
+
+describe("createSchedulerWithMesh: the records of security threats", () => {
+  const records = (h2: SchedulerHarness) =>
+    h2.db.query("SELECT trigger_item_id AS item, status FROM incident_record").all();
+
+  it("a sync of GuardDuty is followed by a step, and the timer waits while one runs", async () => {
+    h = await buildSchedulerHarness();
+    const { db, out } = h;
+    const item = putThreat(db, 1, Date.now());
+    let end = (): void => {};
+    let running = false;
+    const held: Syncable = {
+      ...spike("guardduty"),
+      sync: async (ctx, cursor) => {
+        running = true;
+        await new Promise<void>((resolve) => {
+          end = resolve;
+        });
+        return spike("guardduty").sync(ctx, cursor);
+      },
+    };
+    out.syncScheduler.register(held);
+    await h.vault.set("aws.access_key_id", "id"); // a tool without a credential is not asked
+    await h.vault.set("aws.secret_access_key", "word");
+    await h.vault.set("aws.default_region", "eu-west-1");
+    const sync = out.syncScheduler.forceSync("guardduty");
+    await until(() => running);
+    await out.threatEngine.step("timer");
+    expect(records(h)).toEqual([]);
+    end();
+    await sync;
+    await out.threatEngine.idle();
+    expect(records(h)).toEqual([{ item, status: "open" }]);
+    // One notice on this computer, and no event that would tell another program of it.
+    expect(h.toasts.map((toast) => JSON.stringify(toast)).join()).toContain(
+      "1 new security threat",
+    );
+    expect(JSON.stringify(h.events)).not.toContain("incident.assembled");
+  });
+
+  it("a sync of anything else is not", async () => {
+    h = await buildSchedulerHarness();
+    putThreat(h.db, 1, Date.now());
+    h.out.syncScheduler.register(spike("anom-probe"));
+    await h.out.syncScheduler.forceSync("anom-probe");
+    await h.out.threatEngine.idle();
+    expect(records(h)).toEqual([]);
   });
 });
