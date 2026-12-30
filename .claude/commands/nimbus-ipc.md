@@ -438,8 +438,8 @@ Operational (non-HITL) posts go only through `chatops/reply-dispatcher.ts` to a 
 | Method | Type | Description |
 |---|---|---|
 | `teamvault.list` | request | Entry + grant metadata (never secret values). **Renderer-callable** |
-| `teamvault.put` / `teamvault.delete` | request | Entry lifecycle. NOT in the Tauri allowlist (`I7`) |
-| `teamvault.grant` / `teamvault.revoke` | request | Per-peer, per-tool-id grants |
+| `teamvault.put` / `teamvault.delete` | request | Entry lifecycle; `cli`/`ui` connections only (I63). NOT in the Tauri allowlist (`I7`) |
+| `teamvault.grant` / `teamvault.revoke` | request | Per-peer, per-tool-id grants; `cli`/`ui` connections only (I63) |
 
 Team-vault secrets are **consumed** only via `federation/invoke-gate.ts` `answerFederatedInvoke` (reached by `federation.invoke`), which mints an ephemeral team-credentialed connector and returns a leak-proof result, fail-closed on a missing secret (`I19` / `D15`). The gate refuses connector writes and code-executing tools first (`I26`), and a connector the org policy's allowlist blocks after the grant check (`I22`). Never read a team secret from an RPC handler directly.
 
@@ -477,7 +477,9 @@ Team-vault secrets are **consumed** only via `federation/invoke-gate.ts` `answer
 
 ### `federation.*` — Team federation (Phase 6 Slice 1)
 
-Consent-scoped peer-to-peer federated query over the E2EE LAN channel. Over-the-wire answering goes through the `query-gate.ts` leak-proof gate (`I17`). LAN admits **only** `federation.query` / `federation.expertise`; all management methods are local/Tauri-only (`I5`), and `federation.pair` is CLI-only (out-of-band pairing code, same class as `lan.pair`).
+Consent-scoped peer-to-peer federated query over the E2EE LAN channel. Over-the-wire answering goes through the `query-gate.ts` leak-proof gate (`I17`). A colleague may call `query`, `expertise`, `auditExport`, `probe`, `policy`, `preflight`, `invoke`, `quorumRespond`, `requestApproval`, `purge`, `shareReceive` and `freeBusy` over the LAN, nothing else (`I5`); `federation.pair` is CLI-only (out-of-band pairing code, same class as `lan.pair`).
+
+**Who may call on this computer's socket** is one table, `LOCAL_CALLER_BY_METHOD` in `ipc/federation-rpc/callers.ts`, checked before a parameter is read: `any` program; `owner` = a connection that declared `cli` or `ui` (what pairs, grants or answers; else `ERR_FEDERATION_FORBIDDEN_CLIENT`); `peer` = nobody here, because only a colleague calls it and their name would be whatever the program wrote (`ERR_FEDERATION_PEER_ONLY`). A new handler does not compile without its entry. `teamvault.put` / `delete` / `grant` / `revoke`, `hitl.delegate` / `revokeDelegation` / `pendingQueue` and `lan.openPairingWindow` serve the same two kinds (I63).
 
 | Method | Type | Description |
 |---|---|---|
@@ -489,7 +491,7 @@ Consent-scoped peer-to-peer federated query over the E2EE LAN channel. Over-the-
 | `federation.namespace.grant` / `.publish` / `.revoke` | request | Per-peer namespace RBAC grants. Renderer-callable |
 | `federation.freeBusy` | request | **Over-the-wire** — a peer asks for free/busy blocks over a window (Phase 10, OR-S4-SCHED, `I17` (b)): answered only by `federation/free-busy-gate.ts` after THIS owner approves that request; the reply is `{ fromMs, blockMs, blocks }` (30-minute blocks) and nothing else. Admitted over LAN |
 | `scheduling.ask` / `scheduling.respond` | request | Owner's own request to a peer (intersects the peer's blocks with the owner's) and the owner's answer to the prompt; the WHOLE `scheduling` namespace is LAN-forbidden, `cli`/`ui` connections only (never `editor`, I63), not on the Tauri allowlist. `federation.scheduleRequest` is the prompt notification |
-| `federation.consentRespond` | request | Owner's local consent decision for an over-the-wire query (`federation.consentRequest` is a notification delivered to the renderer) |
+| `federation.consentRespond` / `.preflightRespond` / `.quorumRespond` / `.approvalRespond` | request | The local owner's answer, `{ requestId, approved }` -> `{ matched }`, to `federation.consentRequest` / `.preflightRequest` / `.quorumRequest` / `.approvalRequest`. Those notifications and `.scheduleRequest` go to `cli` and `ui` connections only, and only these may answer (I63); `hitl.pendingQueue` lists the open ones. Only `quorumRespond` is also admitted over LAN |
 | `federation.pair` | request | Mutual-approval peer pairing. **CLI-only** — transmits an out-of-band pairing code |
 
 ---
@@ -595,7 +597,7 @@ file is the authority for its method set.
 | Namespace | Methods | Handler | Notes |
 |---|---|---|---|
 | `exec.*` | `run`, `approvalRespond` | `ipc/exec-rpc.ts` | sandboxed code execution (I33); the prompt goes to `cli` and `ui` connections only, and `approvalRespond` refuses every other kind with -32000 `ERR_EXEC_FORBIDDEN_CLIENT` (I63) |
-| `computer.*` | `sessionOpen`, `act`, `sessionStatus`, `sessionClose`, `approvalRespond` | `ipc/computer-rpc.ts` | computer-use lanes (I35) |
+| `computer.*` | `sessionOpen`, `act`, `sessionStatus`, `sessionClose`, `approvalRespond` | `ipc/computer-rpc.ts` | computer-use lanes (I35); the whole namespace serves `cli` connections only, `ERR_COMPUTER_CLI_ONLY` |
 | `media.*` | `understand`, `allowRemote`, `grants.list`, `grants.revoke` | `ipc/media-rpc.ts` | multimodal pass and remote-vision grants (I37) |
 | `fleet.*` | `status`, `list`, `briefs`, `show`, `runNow`, `digest` | `ipc/fleet-rpc.ts` | overnight fleets (I38); only `briefs`/`show` are on the Tauri `ALLOWED_METHODS` (stored-brief reads) |
 | `toolgen.*` | `create`, `approvalRespond`, `save`, `saveApprovalRespond`, `list`, `invoke`, `revoke`, `credentialSet` | `ipc/toolgen-rpc.ts` | runtime tool generation (I39/I40); both prompts and both `…Respond` methods follow `exec.*`'s rule, `ERR_TOOLGEN_FORBIDDEN_CLIENT` (I63) |

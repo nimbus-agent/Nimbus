@@ -1,5 +1,5 @@
 import { sanitisePreviewText } from "../connectors/connector-writes/sanitise.ts";
-import { FORMAT_INVISIBLE_RANGES, rangesRegExp } from "../util/invisible-text.ts";
+import { showInvisible } from "../util/invisible-text.ts";
 import type { AgentProposer } from "./types.ts";
 
 /**
@@ -13,25 +13,11 @@ import type { AgentProposer } from "./types.ts";
  * here reaches the connector call.
  */
 
-// C0 controls except LF (the pretty-printed JSON's own layout newlines must survive), plus the
-// shared format/invisible table `capture-validate.ts` strips at write time.
-const INVISIBLE_RE = rangesRegExp([[0x0000, 0x0009], [0x000b, 0x001f], ...FORMAT_INVISIBLE_RANGES]);
-
-/** BMP as `\uXXXX`; astral as `\u{XXXXX}` (a 4-digit form would misrepresent the code point). */
-function escapeCodePoint(c: string): string {
-  const cp = c.codePointAt(0) ?? 0;
-  return cp > 0xffff
-    ? String.raw`\u{${cp.toString(16)}}`
-    : String.raw`\u${cp.toString(16).padStart(4, "0")}`;
-}
-
-const visible = (s: string): string => s.replace(INVISIBLE_RE, escapeCodePoint);
-
 // A one-line field must not start a new prompt line either: LF is escaped here too. `\` and `"`
-// are escaped FIRST (before `visible` adds its own backslashes), so a quoted label cannot close
-// its quotes and fake the text that follows it.
+// are escaped FIRST (before `showInvisible` adds its own backslashes), so a quoted label cannot
+// close its quotes and fake the text that follows it.
 const visibleLine = (s: string): string =>
-  visible(s.replaceAll("\\", String.raw`\\`).replaceAll('"', String.raw`\"`)).replaceAll(
+  showInvisible(s.replaceAll("\\", String.raw`\\`).replaceAll('"', String.raw`\"`)).replaceAll(
     "\n",
     String.raw`\u000a`,
   );
@@ -61,7 +47,7 @@ export function agentVerbatimInputLines(input: unknown): string[] {
   // `String` so an input JSON cannot encode (undefined) still shows something, never nothing.
   return [
     "Input (verbatim, exactly what will be sent):",
-    visible(String(JSON.stringify(input, null, 2))),
+    showInvisible(String(JSON.stringify(input, null, 2))),
   ];
 }
 

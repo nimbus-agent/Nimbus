@@ -49,7 +49,7 @@ function rpcCtxOf(fx: FixtureCtx): ComputerRpcCtx {
 }
 
 function dispatch(method: string, params: unknown, fx: FixtureCtx, clientId = CLIENT) {
-  return dispatchComputerRpc(method, params, rpcCtxOf(fx), clientId);
+  return dispatchComputerRpc(method, params, rpcCtxOf(fx), { clientId, kind: "cli" });
 }
 
 type Seen = {

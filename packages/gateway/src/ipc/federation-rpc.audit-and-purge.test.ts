@@ -15,7 +15,12 @@ import { encodeBase64 } from "../util/base64.ts";
 import { generateEd25519Keypair } from "../util/ed25519.ts";
 import { dispatchFederationRpc, type FederationRpcContext } from "./federation-rpc.ts";
 import { generateBoxKeypair } from "./lan-crypto.ts";
-import { setupFederationRpcTests } from "./testing/federation-rpc.test-helpers.ts";
+import {
+  asColleague,
+  COLLEAGUE,
+  OWNER,
+  setupFederationRpcTests,
+} from "./testing/federation-rpc.test-helpers.ts";
 
 const fixture = setupFederationRpcTests();
 const { ctx } = fixture;
@@ -27,6 +32,7 @@ test("federation.policy returns the persisted bundle and null when none is store
   const policyCtx: FederationRpcContext = {
     db: policyDb,
     consentTimeoutMs: 1000,
+    caller: COLLEAGUE,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(policyIndex),
@@ -68,6 +74,7 @@ function purgeCtx(
   return {
     db: fixture.db,
     consentTimeoutMs: 1000,
+    caller: COLLEAGUE,
     notify: (method, params) => fixture.notes.push({ method, params }),
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(fixture.index),
@@ -251,6 +258,7 @@ test("team.auditMerged merges a reachable peer's slice OVER THE WIRE (extractAud
   ): FederationRpcContext => ({
     db: ctxDb,
     consentTimeoutMs: 1000,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(ctxIndex),
@@ -370,7 +378,7 @@ test("federation.auditExport over the wire is consent-gated (no_grant without a 
   const res = await dispatchFederationRpc(
     "federation.auditExport",
     { peerId: "stranger", namespace: "ns-ax", purpose: "audit", sinceMs: 0 },
-    ctx(),
+    asColleague(ctx()),
   );
   expect(res.kind).toBe("hit");
   if (res.kind === "hit") {
@@ -396,7 +404,7 @@ test("federation.auditExport returns the metadata-only slice for a standing gran
   const res = await dispatchFederationRpc(
     "federation.auditExport",
     { peerId: "peer:grantee", namespace: "ns-ax2", purpose: "audit" },
-    c,
+    asColleague(c),
   );
   expect(res.kind).toBe("hit");
   if (res.kind === "hit") {
@@ -417,6 +425,7 @@ test("federation.purge APPROVE: no deletePurgeContributions → deletedCount 0 (
   const noDeleteCtx: FederationRpcContext = {
     db: fixture.db,
     consentTimeoutMs: 1000,
+    caller: COLLEAGUE,
     notify: (method, params) => fixture.notes.push({ method, params }),
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(fixture.index),

@@ -8,6 +8,7 @@ import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { dispatchFederationRpc, type FederationRpcContext } from "./federation-rpc.ts";
 import { type BoxKeypair, generateBoxKeypair } from "./lan-crypto.ts";
 import { LanServer } from "./lan-server.ts";
+import { asColleague, OWNER } from "./testing/federation-rpc.test-helpers.ts";
 import { fakePairing } from "./testing/pairing-fakes.ts";
 
 /**
@@ -40,6 +41,7 @@ function baseCtx(db: Database, index: LocalIndex): FederationRpcContext {
   return {
     db,
     consentTimeoutMs: 1000,
+    caller: OWNER,
     notify: () => {},
     discovery: { list: async () => [] } as unknown as FederationRpcContext["discovery"],
     pairing: new PeerPairing(index),
@@ -256,7 +258,7 @@ describe("types narrowing", () => {
       const out = await dispatchFederationRpc(
         "federation.query",
         { peerId: "peer:q", namespace: "gh", purpose: "p", ...extra },
-        ctx,
+        asColleague(ctx),
       );
       const v = hitValue<{ kind: string; response: { items: Array<{ title: string }> } }>(out);
       expect(v.kind).toBe("ok");
@@ -290,11 +292,15 @@ describe("the identity guard reaches the answering gates", () => {
     };
     const params = { namespace: "n", ref: "HEAD", purpose: "x", peerId: "peer:a" };
 
-    const refused = await dispatchFederationRpc("federation.preflight", params, {
-      ...baseCtx(db, index),
-      preflight,
-      identityGuard: INVALID_OPERATOR,
-    });
+    const refused = await dispatchFederationRpc(
+      "federation.preflight",
+      params,
+      asColleague({
+        ...baseCtx(db, index),
+        preflight,
+        identityGuard: INVALID_OPERATOR,
+      }),
+    );
     expect(hitValue<unknown>(refused)).toEqual({ kind: "error", error: "no_grant" });
     expect(approvals).toBe(0);
     expect(ran).toEqual([]);
@@ -303,7 +309,7 @@ describe("the identity guard reaches the answering gates", () => {
     const served = await dispatchFederationRpc(
       "federation.preflight",
       { ...params, changedSurface: "src/a.ts" },
-      { ...baseCtx(db, index), preflight },
+      asColleague({ ...baseCtx(db, index), preflight }),
     );
     expect(hitValue<{ kind: string }>(served).kind).toBe("ok");
     expect(ran).toEqual([{ ref: "HEAD", changedSurface: [] }]);
@@ -318,7 +324,7 @@ describe("the identity guard reaches the answering gates", () => {
     const out = await dispatchFederationRpc(
       "federation.invoke",
       { peerId: "peer:abc", entry: "prod-aws", toolId: "aws.ec2.instance.stop", purpose: "x" },
-      {
+      asColleague({
         ...baseCtx(db, index),
         identityGuard: INVALID_OPERATOR,
         teamVault: {
@@ -329,7 +335,7 @@ describe("the identity guard reaches the answering gates", () => {
           },
           isConnectorAllowed: () => true,
         },
-      },
+      }),
     );
     expect(hitValue<unknown>(out)).toEqual({ kind: "error", error: "no_grant" });
     expect(runs).toBe(0);
@@ -359,19 +365,20 @@ describe("federation.invoke — the quorum a rule demands", () => {
       },
     };
     // The coordinator broadcasts each request; answer it the way an approver's gateway would.
-    quorumCoordinator.setBroadcast((requestId) => {
+    quorumCoordinator.setBroadcast((_method, vote) => {
+      const { requestId } = vote as { requestId: string };
       queueMicrotask(() => {
         void dispatchFederationRpc(
           "federation.quorumRespond",
           { requestId, peerId: "peer:approver", approved: approve },
-          ctx,
+          asColleague(ctx),
         );
       });
     });
     const out = await dispatchFederationRpc(
       "federation.invoke",
       { peerId: "peer:abc", entry: "prod-aws", toolId: "aws.ec2.instance.stop", purpose: "x" },
-      ctx,
+      asColleague(ctx),
     );
     return { value: hitValue<unknown>(out), runs };
   }

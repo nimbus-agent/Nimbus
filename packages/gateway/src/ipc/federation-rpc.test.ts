@@ -8,7 +8,11 @@ import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import type { FederationRpcContext } from "./federation-rpc.ts";
 import { dispatchFederationRpc } from "./federation-rpc.ts";
 import { generateBoxKeypair } from "./lan-crypto.ts";
-import { setupFederationRpcTests } from "./testing/federation-rpc.test-helpers.ts";
+import {
+  asColleague,
+  OWNER,
+  setupFederationRpcTests,
+} from "./testing/federation-rpc.test-helpers.ts";
 
 const { ctx } = setupFederationRpcTests();
 
@@ -42,7 +46,7 @@ test("federation.query with no grant returns the no_grant error shape (wrapped i
   const res = await dispatchFederationRpc(
     "federation.query",
     { peerId: "stranger", namespace: "ns", purpose: "x" },
-    ctx(),
+    asColleague(ctx()),
   );
   expect(res.kind).toBe("hit");
   if (res.kind === "hit") {
@@ -56,7 +60,7 @@ test("federation.expertise returns a content-free rank", async () => {
   const res = await dispatchFederationRpc(
     "federation.expertise",
     { query: "auth bug", purpose: "who-knows" },
-    ctx(),
+    asColleague(ctx()),
   );
   expect(res.kind).toBe("hit");
   if (res.kind === "hit") {
@@ -118,7 +122,7 @@ test("federation.query with a non-standing grant and no broker response times ou
   const res = await dispatchFederationRpc(
     "federation.query",
     { peerId: "peer-consent-1", namespace: "ns-consent", purpose: "review" },
-    c,
+    asColleague(c),
   );
   expect(res.kind).toBe("hit");
   if (res.kind === "hit") {
@@ -196,7 +200,7 @@ test("federation.query blocks then unblocks on consent approve via the broker", 
   const out = await dispatchFederationRpc(
     "federation.query",
     { peerId: "peer:z", namespace: "ns-c7", purpose: "p" },
-    c,
+    asColleague(c),
   );
   // Approved → answered (possibly empty items, but a hit not a wire error)
   expect(out.kind).toBe("hit");
@@ -238,6 +242,7 @@ test("federation.ask: unknown peer (absent from index) rejects ERR_UNKNOWN_PEER 
   const askCtx: FederationRpcContext = {
     db: emptyDb,
     consentTimeoutMs: 200,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(emptyIndex),
@@ -281,7 +286,7 @@ test("federation.query: identityGuard defined — identity spread executes (line
   const res = await dispatchFederationRpc(
     "federation.query",
     { peerId: "peer:idguard", namespace: "ns-idguard", purpose: "p" },
-    c,
+    asColleague(c),
   );
   expect(res.kind).toBe("hit");
 });
@@ -302,7 +307,7 @@ test("federation.auditExport: identityGuard defined — identity spread executes
   const res = await dispatchFederationRpc(
     "federation.auditExport",
     { peerId: "peer:axidguard", namespace: "ns-ax-idguard", purpose: "audit" },
-    c,
+    asColleague(c),
   );
   expect(res.kind).toBe("hit");
 });
@@ -320,7 +325,7 @@ test("federation.invoke: no teamVault rejects ERR_TEAMVAULT_UNAVAILABLE (line 40
     dispatchFederationRpc(
       "federation.invoke",
       { peerId: "p", entry: "e", toolId: "t", purpose: "q" },
-      ctx(), // ctx() has no teamVault
+      asColleague(ctx()), // ctx() has no teamVault
     ),
   ).rejects.toThrow(/ERR_TEAMVAULT_UNAVAILABLE/);
 });
@@ -350,7 +355,7 @@ test("federation.approvalRespond: non-boolean rejected; boolean + unknown id ret
   // Boolean arm — unknown requestId → matched:false:
   const res = await dispatchFederationRpc(
     "federation.approvalRespond",
-    { requestId: "unknown-req", peerId: "p", approved: true },
+    { requestId: "unknown-req", approved: true },
     ctx(),
   );
   expect(res.kind).toBe("hit");

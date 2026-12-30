@@ -34,6 +34,7 @@ import { dispatchFederationRpc } from "../../../src/ipc/federation-rpc.ts";
 import { sendFederatedOverWire } from "../../../src/ipc/lan-client.ts";
 import { generateBoxKeypair } from "../../../src/ipc/lan-crypto.ts";
 import { generatePairingCode } from "../../../src/ipc/lan-pairing.ts";
+import { OWNER } from "../../../src/ipc/testing/federation-rpc.test-helpers.ts";
 
 /** Same formula as federation-server.ts / peer-pairing.ts: first 8 bytes of the box pubkey, hex. */
 const peerIdFor = (pub: Uint8Array): string => `peer:${bytesToHex(pub.subarray(0, 8))}`;
@@ -112,6 +113,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
   const bCtx: FederationRpcContext = {
     db: bDb,
     consentTimeoutMs: 100,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(bIndex),
@@ -127,6 +129,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
     const aDiscCtx: FederationRpcContext = {
       db: aDb,
       consentTimeoutMs: 100,
+      caller: OWNER,
       notify: () => {},
       discovery: new InMemoryDiscoveryProvider([
         { instanceName: "gw-b", host: "127.0.0.1", port: bPort },

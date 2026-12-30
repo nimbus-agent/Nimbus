@@ -121,7 +121,7 @@ describe("fanOutProbe — an answer it cannot use is a gap, never clear", () => 
     const injected = await probeWith(() => ({ kind: "error", error: "denied\n\n## Idle" }));
     expect(injected.gaps[0]?.detail).toBe("peer Alice: denied ## Idle");
     const long = await probeWith(() => ({ kind: "error", error: "x".repeat(500) }));
-    expect(long.gaps[0]?.detail).toBe(`peer Alice: ${"x".repeat(80)}…`);
+    expect(long.gaps[0]?.detail).toBe(`peer Alice: ${"x".repeat(79)}…`);
   });
 
   it.each([
@@ -187,7 +187,7 @@ describe("fanOutProbe — an answer it cannot use is a gap, never clear", () => 
     const long = await probeWith(() => {
       throw new Error("y".repeat(1000));
     });
-    expect(long.gaps[0]?.detail).toBe(`peer Alice: ${"y".repeat(300)}…`);
+    expect(long.gaps[0]?.detail).toBe(`peer Alice: ${"y".repeat(299)}…`);
   });
 
   it("a teammate that paired with us, with no address, is a gap — and is not asked", async () => {

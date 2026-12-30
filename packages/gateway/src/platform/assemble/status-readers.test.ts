@@ -3,7 +3,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { NimbusIdentityToml, NimbusScimToml } from "../../config/nimbus-toml.ts";
 import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
 import { transitionHealth } from "../../connectors/health.ts";
-import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
+import {
+  RAISE_TEAM_REQUEST,
+  resetTeamRequests,
+} from "../../federation/testing/team-requests.test-helpers.ts";
 import { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import { fakeVault } from "../../identity/testing/identity-test-helpers.ts";
 import { LocalIndex } from "../../index/local-index.ts";
@@ -166,22 +169,13 @@ describe("buildStatusReaders", () => {
     expect(readers.audit()).toEqual({ chainLength: 0, lastHash: "", appendRate1h: 0 });
   });
 
-  test("hitl counts the delegated broker's open requests and stubs quorum at zero", () => {
+  test("hitl counts the votes and everything else that colleagues wait for", () => {
     const readers = readersFor(freshIndex());
-    const before = readers.hitl();
-    expect(before.pendingQuorum).toBe(0);
-    const pending = delegatedApprovalBroker.request({ prompt: "status-readers test" }, 60_000);
-    try {
-      expect(readers.hitl().pendingApprovals).toBe(before.pendingApprovals + 1);
-    } finally {
-      const id = delegatedApprovalBroker
-        .listPending()
-        .find((p) => p.prompt === "status-readers test")?.requestId;
-      if (id !== undefined) delegatedApprovalBroker.respond(id, "peer", false);
-    }
-    return pending.then(() => {
-      expect(readers.hitl().pendingApprovals).toBe(before.pendingApprovals);
-    });
+    expect(readers.hitl()).toEqual({ pendingApprovals: 0, pendingQuorum: 0 });
+    for (const raise of Object.values(RAISE_TEAM_REQUEST)) void raise(60_000);
+    expect(readers.hitl()).toEqual({ pendingApprovals: 4, pendingQuorum: 1 });
+    resetTeamRequests();
+    expect(readers.hitl()).toEqual({ pendingApprovals: 0, pendingQuorum: 0 });
   });
 
   describe("identity", () => {

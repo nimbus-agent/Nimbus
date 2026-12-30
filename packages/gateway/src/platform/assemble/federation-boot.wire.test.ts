@@ -12,11 +12,13 @@ import { join } from "node:path";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import nacl from "tweetnacl";
 import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
+import { quorumCoordinator } from "../../engine/quorum/quorum-singleton.ts";
 import { federationConsent } from "../../federation/consent-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../federation/federation-identity.ts";
 import { buildFederationLanServer } from "../../federation/federation-server.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
+import { RAISE_TEAM_REQUEST, VOTE } from "../../federation/testing/team-requests.test-helpers.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
@@ -29,6 +31,7 @@ import {
   insertReceivedShare,
   listReceivedShares,
 } from "../../share/share-inbox-store.ts";
+import { TeamVaultStore } from "../../teamvault/team-vault-store.ts";
 import {
   type FederationWire,
   type IdentityRef,
@@ -59,6 +62,21 @@ function signedShare(): ShareFile {
     toolCalls: [],
   };
   return buildShareFile(body, Buffer.from(seed).toString("base64"), pubkeyB64);
+}
+
+/** B's identity boots after its federation did, with a sign-in that is valid now. */
+function signIn(): IdentityStore {
+  const store = new IdentityStore(w.db);
+  store.upsertSession({
+    issuer: ISSUER,
+    externalId: "ext-1",
+    email: null,
+    validatedAt: 1,
+    expiresAt: Date.now() + 60_000,
+    status: "active",
+  });
+  w.holder.current = { store, issuer: ISSUER, graceSeconds: 0 } as unknown as IdentityRef;
+  return store;
 }
 
 async function until(cond: () => boolean): Promise<void> {
@@ -93,12 +111,12 @@ describe("share receive (inert, signature-checked)", () => {
 describe("delegated approval (I20): this gateway answers an owner's routed request", () => {
   test("the local person's answer through the broker is what the owner gets back, and it is audited", async () => {
     await w.bootB();
-    await w.pairA();
-    const prompts: string[] = [];
+    const peerId = await w.pairA();
+    const questions: unknown[] = [];
     let answer = true;
-    delegatedApprovalBroker.setBroadcast((requestId, prompt) => {
-      prompts.push(prompt);
-      delegatedApprovalBroker.respond(requestId, "peer:local", answer);
+    delegatedApprovalBroker.setBroadcast((_method, question) => {
+      questions.push(question);
+      delegatedApprovalBroker.respond((question as { requestId: string }).requestId, answer);
     });
     expect(
       await w.call("federation.requestApproval", { actionType: "slack.message.post" }),
@@ -113,11 +131,105 @@ describe("delegated approval (I20): this gateway answers an owner's routed reque
       approved: false,
       outcome: "answered",
     });
-    expect(prompts).toEqual([
-      "Approve delegated action: slack.message.post?",
-      "Approve delegated action: slack.message.post?",
-    ]);
+    const question = { source: "delegated", peerId, actionType: "slack.message.post" };
+    expect(questions).toMatchObject([question, question]);
     expect(w.auditTypes("hitl.delegate.answered")).toHaveLength(2);
+  });
+
+  test("while the sign-in here is invalid nobody is asked, and the owner is not told why", async () => {
+    await w.bootB(true);
+    await w.pairA();
+    let asked = 0;
+    delegatedApprovalBroker.setBroadcast((_method, question) => {
+      asked += 1;
+      delegatedApprovalBroker.respond((question as { requestId: string }).requestId, true);
+    });
+    const ask = () => w.call("federation.requestApproval", { actionType: "slack.message.post" });
+    const refused = "ERR_DELEGATE_UNAVAILABLE: this gateway cannot decide for you now";
+    await expect(ask()).rejects.toThrow(refused); // the identity has not booted yet
+    const store = signIn();
+    expect(await ask()).toEqual({ approved: true, outcome: "answered" });
+    store.setSessionStatus(ISSUER, "expired");
+    await expect(ask()).rejects.toThrow(refused);
+    expect(asked).toBe(1);
+  });
+});
+
+describe("a shared tool (I19)", () => {
+  const TOOL = "github_pr_list";
+  const invoke = () =>
+    w.call("federation.invoke", { entry: "prod", toolId: TOOL, purpose: "release", args: {} });
+
+  beforeEach(async () => {
+    await w.bootB();
+    const peerId = await w.pairA();
+    const vault = new TeamVaultStore(w.db);
+    vault.createEntry("prod", "github", "owner");
+    vault.grant("prod", peerId, TOOL);
+  });
+
+  test("without the entry's own secret no connector is started", async () => {
+    await expect(invoke()).rejects.toThrow('entry "prod" is missing required secret for github');
+    expect(w.auditTypes("teamvault.invoke")).toEqual([]);
+  });
+
+  test("the org policy's list of connectors is read at each call (I22)", async () => {
+    w.blocked.add("github");
+    expect(await invoke()).toEqual({ kind: "error", error: "no_grant" });
+    expect(w.auditTypes("teamvault.invoke")).toEqual(["teamvault.invoke.connector_blocked"]);
+    w.blocked.clear();
+    await expect(invoke()).rejects.toThrow("is missing required secret"); // past the list again
+  });
+
+  test("a rule for the tool in the enforced policy asks for votes first (I21)", async () => {
+    let votes = 0;
+    quorumCoordinator.setBroadcast((_method, vote) => {
+      votes += 1;
+      quorumCoordinator.respond((vote as { requestId: string }).requestId, "self", false);
+    });
+    w.quorum.set(TOOL, { approvers: 2, windowSeconds: 5 });
+    expect(await invoke()).toEqual({ kind: "error", error: "quorum_denied" });
+    expect(votes).toBe(1);
+    w.quorum.clear();
+    await expect(invoke()).rejects.toThrow("is missing required secret");
+    expect(votes).toBe(1);
+  });
+});
+
+describe("who a colleague can answer as", () => {
+  test("a vote counts under the name the connection proved, also when it is sent as `self`", async () => {
+    await w.bootB();
+    await w.pairA();
+    const vote = quorumCoordinator.collect({ ...VOTE, approversNeeded: 2 }, { ms: 5_000 });
+    const [requestId = "none"] = quorumCoordinator.pendingIds();
+    quorumCoordinator.respond(requestId, "self", true);
+    expect(
+      await w.call("federation.quorumRespond", { requestId, approved: true, peerId: "self" }),
+    ).toEqual({ ok: true, matched: true });
+    // Two people: this gateway's own and the colleague. As a second `self` it would be one.
+    expect((await vote).outcome).toBe("approved");
+  });
+
+  test("the questions put to this gateway's own person take no answer from the network", async () => {
+    await w.bootB();
+    await w.pairA();
+    const preflight = RAISE_TEAM_REQUEST["federation.preflightRequest"]?.(5_000);
+    const decision = RAISE_TEAM_REQUEST["federation.approvalRequest"]?.(5_000);
+    const [requestId = "none"] = preflightConsent.pendingIds();
+    const [decisionId = "none"] = delegatedApprovalBroker.pendingIds();
+    for (const [method, id] of [
+      ["federation.preflightRespond", requestId],
+      ["federation.approvalRespond", decisionId],
+    ] as const) {
+      await expect(w.call(method, { requestId: id, approved: true })).rejects.toThrow(
+        /not callable over LAN/,
+      );
+    }
+    // Both still wait for the person here.
+    expect(preflightConsent.respond(requestId, false)).toBe(true);
+    expect(delegatedApprovalBroker.respond(decisionId, false)).toBe(true);
+    expect(await preflight).toBe("denied");
+    expect(await decision).toBe("denied");
   });
 });
 
@@ -233,17 +345,7 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
     expect(await ask()).toEqual({ kind: "error", error: "no_grant" });
     expect(approvals).toEqual([]);
 
-    // The identity boots after federation did; the guard reads the w.holder per call.
-    const store = new IdentityStore(w.db);
-    store.upsertSession({
-      issuer: ISSUER,
-      externalId: "ext-1",
-      email: null,
-      validatedAt: 1,
-      expiresAt: Date.now() + 60_000,
-      status: "active",
-    });
-    w.holder.current = { store, issuer: ISSUER, graceSeconds: 0 } as unknown as IdentityRef;
+    const store = signIn(); // the guard reads the holder at each call
     expect(await ask()).toEqual({ kind: "error", error: "denied" });
     expect(approvals).toHaveLength(1);
 

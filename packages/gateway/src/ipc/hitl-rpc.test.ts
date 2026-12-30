@@ -1,5 +1,10 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
+import { waitingTeamRequests } from "../federation/team-requests.ts";
+import {
+  RAISE_TEAM_REQUEST,
+  resetTeamRequests,
+} from "../federation/testing/team-requests.test-helpers.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { dispatchHitlRpc, type HitlRpcContext } from "./hitl-rpc.ts";
 
@@ -71,16 +76,17 @@ describe("hitl-rpc", () => {
     }
   });
 
-  // line 77: hitl.pendingQueue body
-  it("pendingQueue returns an empty array when no delegated approvals are in flight", async () => {
+  it("pendingQueue lists what colleagues asked and nobody has answered yet", async () => {
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 35);
-    const result = await dispatchHitlRpc("hitl.pendingQueue", {}, ctx(db));
-    expect(result.kind).toBe("hit");
-    if (result.kind === "hit") {
-      const { pending } = result.value as { pending: unknown[] };
-      expect(Array.isArray(pending)).toBe(true);
-      expect(pending).toHaveLength(0);
+    const queue = () => dispatchHitlRpc("hitl.pendingQueue", {}, ctx(db));
+    expect(await queue()).toEqual({ kind: "hit", value: { requests: [] } });
+    try {
+      for (const raise of Object.values(RAISE_TEAM_REQUEST)) void raise(60_000);
+      const requests = waitingTeamRequests();
+      expect(requests).toHaveLength(5);
+      expect(await queue()).toEqual({ kind: "hit", value: { requests } });
+    } finally {
+      resetTeamRequests();
     }
   });
 

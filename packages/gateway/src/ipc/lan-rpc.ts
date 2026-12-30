@@ -242,7 +242,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   // This is a DENYLIST, so the admitted set is "every served handler minus what is listed here"
   // and it GROWS whenever a handler is added to federation-rpc.ts. Until 2026-08-16 this comment
   // named only the first two answering methods — true when written, wrong by eleven by the time
-  // anyone read it again. The real admitted set is fourteen, including invoke, preflight, purge,
+  // anyone read it again. The real admitted set is twelve, including invoke, preflight, purge,
   // shareReceive and freeBusy, each with its own gate
   // (see the notes further down). `audit:status-drift` now derives the set and fails if this
   // comment or the I17 section claims a smaller one, because prose was the only place it was
@@ -253,7 +253,12 @@ const FORBIDDEN_OVER_LAN = new Set([
   "federation.namespace.publish",
   "federation.namespace.grant",
   "federation.namespace.revoke",
-  "federation.consentRespond", // local/Tauri-only owner action — never answerable over the wire
+  // The answers to what this gateway asks its OWN person; from a colleague one of them would be that
+  // colleague's yes to their own request. A delegate's answer travels as the result of
+  // federation.requestApproval instead.
+  "federation.consentRespond",
+  "federation.preflightRespond",
+  "federation.approvalRespond",
   "federation.ask", // local-only asker entrypoint (sends over the wire to a peer); not answerable
   "federation.askExpertise", // local-only asker entrypoint; not answerable
   "federation.askInvoke", // local-only asker entrypoint (Slice 2 team-vault invoke); not answerable
@@ -263,11 +268,12 @@ const FORBIDDEN_OVER_LAN = new Set([
   // erase a user's contributions). It is HITL-gated inside the handler (the local operator must
   // approve via the consent broker before anything is deleted), so it is safe over the wire.
   // Team Vault + multi-user/quorum HITL (Slice 2). The management surfaces are local/CLI/Tauri-only;
-  // only the wire methods federation.invoke / federation.quorumRespond / federation.approvalRespond /
-  // federation.requestApproval are answerable over the wire (federation.invoke gated by I19 RBAC +
-  // quorum; federation.requestApproval is the delegate answering an owner's routed HITL approval —
-  // it forces the owner peerId from the authenticated session (I17/R1), audits its own decision, and
-  // returns only { approved }, never secret material; the owner re-checks delegate authority via I20).
+  // only the wire methods federation.invoke / federation.quorumRespond / federation.requestApproval
+  // are answerable over the wire (federation.invoke gated by I19 RBAC + quorum; a vote counts as the
+  // colleague whom the authenticated session names (I21); federation.requestApproval is the delegate
+  // answering an owner's routed HITL approval — it forces the owner peerId from the authenticated
+  // session (I17/R1), audits its own decision, and returns only { approved, outcome }, never secret
+  // material; the owner re-checks delegate authority via I20).
   // `scheduling.*` (Phase 10, OR-S4-SCHED, I17 (b)): the WHOLE namespace. `scheduling.ask` is the local asker
   // entrypoint (it sends `federation.freeBusy` to a peer) and `scheduling.respond` is the LOCAL owner answering a
   // free/busy prompt: admitting it over the wire would let a paired peer approve its own request. The answering

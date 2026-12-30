@@ -39,14 +39,14 @@ describe("I18 — IdP token validation is intrinsic + tokens are Vault-only", ()
     expect(rpc).toMatch(/identity:\s*ctx\.identityGuard/);
   });
 
-  test("the OVER-THE-WIRE federation path is given an identity guard, not just local IPC", async () => {
-    // The gap this closes. `ctx.identity` reaches a federated gate from exactly two producers:
-    // `ipc/server/dispatchers.ts` (local IPC) and `federation/federation-server.ts` (the LAN wire,
-    // fed by `buildFederationLanServer`'s options in `platform/assemble/federation-boot.ts`). Only the first wired
-    // it. So `undefined?.enabled === true` was false on every peer-facing answer and the check
+  test("the OVER-THE-WIRE federation path is given an identity guard, and it is the only producer", async () => {
+    // `ctx.identity` reaches a federated gate from one producer: `federation/federation-server.ts`
+    // (the LAN wire, fed by `buildFederationLanServer`'s options in
+    // `platform/assemble/federation-boot.ts`). Until 2026-08-16 only the local socket's dispatcher
+    // had it, so `undefined?.enabled === true` was false on every peer-facing answer and the check
     // never ran — a deprovisioned operator's gateway kept serving `federation.query`,
-    // `auditExport`, `invoke` and `preflight` instead of failing closed. The guard fired only for
-    // the owner querying their own machine, which is the one case it is not needed for.
+    // `auditExport`, `invoke` and `preflight` instead of failing closed.
+    const rpc = await read("packages/gateway/src/ipc/federation-rpc.ts");
     const assemble = await read("packages/gateway/src/platform/assemble/federation-boot.ts");
     // The LAN server's options object must carry it...
     expect(assemble).toMatch(/identityGuard:\s*\{\s*\n\s*enabled:\s*true,/);
@@ -56,8 +56,17 @@ describe("I18 — IdP token validation is intrinsic + tokens are Vault-only", ()
     const validity = await read("packages/gateway/src/platform/assemble/operator-validity.ts");
     expect(validity).toContain("return isOperatorValid(store, issuer,");
 
+    // The local socket answers no colleague's method, whatever name a program writes there, so it has
+    // nothing to guard: `ipc/federation-rpc/callers.ts` refuses all of them.
     const dispatchers = await read("packages/gateway/src/ipc/server/dispatchers/core-rpcs.ts");
-    expect(dispatchers).toContain("identityGuard");
+    expect(dispatchers).not.toContain("identityGuard");
+    const callers = await read("packages/gateway/src/ipc/federation-rpc/callers.ts");
+    for (const method of ["query", "auditExport", "invoke", "preflight", "requestApproval"]) {
+      expect(callers).toContain(`"federation.${method}": "peer",`);
+    }
+    expect(rpc).toMatch(
+      /ctx: FederationRpcContext,\n\): Promise<RpcMissOrHit> \{\n\s*requireFederationCaller\(method, ctx\.caller\);/,
+    );
   });
 
   test("the ONLY place an ID token is validated is identity/verifier.ts", async () => {

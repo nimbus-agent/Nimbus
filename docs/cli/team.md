@@ -49,7 +49,7 @@ nimbus team namespace revoke incidents peer:aabbcc
 
 ### `nimbus team query <ns> <peerId> "<purpose>"`
 
-Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it. If the grant has no standing consent, the peer's owner is asked first, so the command may wait for them (see [How long each side waits](#how-long-each-side-waits)).
+Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds each item's title, kind, date, id (which can be a file path) and at most the first 280 characters of its text, which for a short item is all of it. If the grant has no standing consent, the peer's owner is asked first, so the command may wait for them (see [How long each side waits](#how-long-each-side-waits)).
 
 ```bash
 nimbus team query incidents peer:aabbcc "open P1 incidents this week"
@@ -72,13 +72,37 @@ nimbus team schedule peer:aabbcc --from 2026-11-25T09:00 --to 2026-11-25T17:00 -
 nimbus team schedule peer:aabbcc --from now --to +3d --duration 30 --json
 ```
 
-### `nimbus team consent <requestId> approve|deny` · `nimbus team listen`
+### `nimbus team listen`
 
-`consent` replies to an inbound federated-query consent request — the host owner remains the consent authority. `listen` runs the foreground listener that surfaces inbound consent requests as they arrive, and, since Phase 10, an inbound free/busy request from a peer (`Peer <id> asks when you are free between <time> and <time>. It learns only which 30-minute blocks are busy ... Approve?`): answer it at the prompt; Esc leaves it to time out, which the peer sees as a refusal. `listen` declares itself the owner's CLI, so its approval counts as a person's.
+Shows what colleagues ask you, one question at a time, and takes your answer. Leave it running in a terminal, because each question waits only for a limited time. A system notification says that one is waiting ([`nimbus notifications`](./gateway.md#nimbus-notifications)), but only this command shows it; the desktop app has no screen for these questions yet. A question that was already waiting when you start it is shown too. If team federation is off, it says so; then only questions from the chat bot can come.
+
+```bash
+nimbus team listen
+```
+
+| What arrives | What a yes does | Answer it without `listen` |
+|---|---|---|
+| A colleague wants to read a shared namespace (`nimbus team query`, `nimbus team audit`) | Shares every item in it (title, up to 280 characters of text, kind, date and id, which can be a file path) and the list of past team requests. Yes and no are remembered for this colleague and namespace until the gateway restarts. | `nimbus team consent <requestId> approve\|deny` |
+| A colleague wants you to erase what one of their users contributed (`nimbus team purge`) | Takes back every namespace grant of this colleague and sends them a signed record. | the same |
+| A colleague wants a preflight check (`nimbus preflight`) | Runs the command that your own `nimbus.toml` names, in the folder it names; both are shown. The colleague learns whether it passed, its exit code, or that it ran out of time; its output stays here. | `nimbus preflight approve\|deny <requestId>` |
+| A colleague asks when you are free (`nimbus team schedule`) | Tells them which 30-minute blocks are busy. | not possible |
+| A colleague wants to run a tool with a team credential, and your rule says that people must approve it (`nimbus team invoke`) | Counts as your vote. All inputs of the tool are shown. | `nimbus team approve\|deny <requestId>` |
+| A colleague who delegated to you wants you to decide for them (`nimbus team delegate`) | Lets the action run on their computer. You see its type, not its content. | the same |
+| The chat bot has an action that needs you | Lets it run. | the same |
+
+- **No** is preselected. An answer given within half a second after a question appears does not count and the question stays, so a key meant for something else answers nothing.
+- Each question says until when it waits, and closes by itself then, or when it is answered in another window, or when whoever asked is gone. Nothing is sent, and your silence is not recorded as a no (see [How long each side waits](#how-long-each-side-waits)).
+- While one question is shown, the others wait behind it; the one that ends first comes next. Esc leaves a question open and prints how to answer it later. Ctrl+C at a question does the same; while no question is shown, it ends the program.
+- `listen` ends with exit code `1` when the connection to the gateway is lost.
+
+Only the terminal and the desktop app can answer, and only in your own name (invariant `I63`). Another program on this computer is not shown the questions, and its answers are refused. The gateway goes by what a program says it is, which is a claim and not proof.
+
+### `nimbus team consent <requestId> approve|deny`
+
+Answers one request to read a namespace, or to erase a user's contributions, by its id. `nimbus team listen` prints the id when you leave a question open. Exit code `1` when no such request waits (already answered, timed out, or whoever asked is gone).
 
 ```bash
 nimbus team consent req:1234 approve
-nimbus team listen
 ```
 
 ### Team Vault
@@ -127,7 +151,7 @@ nimbus team vault list
 
 ### `nimbus team invoke <peerId> <entry> <toolId> --purpose "<why>" [--args <json>]`
 
-Ask a peer to invoke a granted tool against one of their team-vault entries on your behalf. The peer's gateway runs the tool with team-scoped credentials and returns a leak-proof result (invariant `I19`). `--args` accepts a JSON object of tool arguments. `<toolId>` is the `<server>_<tool>` key the peer granted (see `nimbus team vault grant` above). A connector write is always refused (invariant `I26`), as is a connector tool that runs caller-directed code on the peer's machine (such as `iac_iac_terraform_plan`), and either refusal looks the same as a missing grant. If the peer's gateway has a rule that several people must approve this tool, the command waits for them (see [How long each side waits](#how-long-each-side-waits)).
+Ask a peer to invoke a granted tool against one of their team-vault entries on your behalf. The peer's gateway runs the tool with team-scoped credentials and returns a leak-proof result (invariant `I19`). `--args` accepts a JSON object of tool arguments. `<toolId>` is the `<server>_<tool>` key the peer granted (see `nimbus team vault grant` above). A connector write is always refused (invariant `I26`), as is a connector tool that runs caller-directed code on the peer's machine (such as `iac_iac_terraform_plan`), and either refusal looks the same as a missing grant. If the peer's gateway has a rule that people must approve this tool, the command waits for them (see [How long each side waits](#how-long-each-side-waits)). They are shown all of `--args`, so more than 8,000 characters of it is refused (`inputs_too_long`) before anybody is asked.
 
 ```bash
 nimbus team invoke peer:aabbcc prod-stripe stripe_stripe_search --purpose "find order 1234's invoice" --args '{"query":"1234"}'
@@ -151,14 +175,16 @@ List the active HITL delegations (JSON).
 nimbus team delegations
 ```
 
-### `nimbus team approve <requestId> [--as <peerId>]` / `nimbus team deny <requestId> [--as <peerId>]`
+### `nimbus team approve <requestId>` / `nimbus team deny <requestId>`
 
-Approve or deny a pending federated approval — a delegated approval or a quorum vote. `--as <peerId>` casts the decision as a specific peer identity (defaults to `self`). Quorum counts only distinct authenticated peers and is deny-fail-closed (invariant `I21`).
+Answers one vote, or one decision for a colleague or for the chat bot, by its id ([`nimbus team listen`](#nimbus-team-listen) shows them with everything they are about). Exit code `1` when no such request waits (already answered, timed out, or whoever asked is gone). Your answer counts in your own name only, so `--as` with any other name is refused.
 
 ```bash
 nimbus team approve req:1234
-nimbus team deny req:1234 --as peer:aabbcc
+nimbus team deny req:1234
 ```
+
+**A rule that needs several people.** `[hitl.quorum."<tool>"]` in `nimbus.toml` says how many different people (`approvers`) must say yes within `window_seconds`; one no ends the vote (invariant `I21`). With `approvers = 1` your own answer decides. **Colleagues cannot vote from their own computers yet**, because no Nimbus program sends their vote. So a rule that needs two or more people is met by nobody today: the time runs out and the tool does not run.
 
 ### How long each side waits
 
@@ -223,7 +249,7 @@ Traffic between two gateways is E2E encrypted in a Noise `IK` session (X25519, A
 
 A gateway that cannot open a peer's first message, or does not know the sender, closes without a reply (no oracle); the caller then reports "no reply: the peer may have been re-paired or reset (run `nimbus team pair` again), or it runs a version from before LAN forward secrecy ... (upgrade that peer to the same release or newer)". A connection that does not finish its handshake within 10 seconds is closed.
 
-A set of exfiltration- and management-class methods is forbidden over LAN regardless of peer grants (`FORBIDDEN_OVER_LAN` in `packages/gateway/src/ipc/lan-rpc.ts`, invariant I5) — forbidden namespaces include (but are not limited to) `vault.*`, `updater.*`, `lan.*`, `profile.*`, `audit.*`, `data.*`, `security.*`, `chatops.*`, `tribal.*`, `team.*`, `teamvault.*`, `hitl.*`, `identity.*`, and `scim.*`, plus the full-method forbids `connector.addMcp`, the `extension.*` management methods, `index.reembed` / `index.reembedCancel`, the federation management/asker methods (`federation.discover` / `pair` / `peers` / `namespace.*` / `consentRespond` / `ask*`), and the share owner-action chokepoints `share.create` / `share.prune` / `share.approvalRespond` (the I27 outbound-publish gate). The answering methods `federation.query` / `federation.expertise` / `federation.invoke` (gated by I17 / I19) stay admitted. The read-only share methods (`share.verify` / `list` / `get` / `pubkey`) are not on the list either, but a paired machine cannot call them: the LAN server answers `federation.*` methods only.
+A set of exfiltration- and management-class methods is forbidden over LAN regardless of peer grants (`FORBIDDEN_OVER_LAN` in `packages/gateway/src/ipc/lan-rpc.ts`, invariant I5) — forbidden namespaces include (but are not limited to) `vault.*`, `updater.*`, `lan.*`, `profile.*`, `audit.*`, `data.*`, `security.*`, `chatops.*`, `tribal.*`, `team.*`, `teamvault.*`, `hitl.*`, `identity.*`, and `scim.*`, plus the full-method forbids `connector.addMcp`, the `extension.*` management methods, `index.reembed` / `index.reembedCancel`, the federation management/asker methods (`federation.discover` / `pair` / `peers` / `namespace.*` / `ask*`), your own answers to what colleagues ask (`federation.consentRespond` / `preflightRespond` / `approvalRespond`), and the share owner-action chokepoints `share.create` / `share.prune` / `share.approvalRespond` (the I27 outbound-publish gate). The answering methods `federation.query` / `federation.expertise` / `federation.invoke` (gated by I17 / I19) stay admitted. The read-only share methods (`share.verify` / `list` / `get` / `pubkey`) are not on the list either, but a paired machine cannot call them: the LAN server answers `federation.*` methods only.
 
 ### `nimbus lan status`
 

@@ -1,23 +1,18 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
 import { OWNER_ONLY_AGENT_METHODS } from "../../../agents/_lib/owner-only-agents.ts";
 import { getLayeredConfig } from "../../../config/layered-config.ts";
-import {
-  loadNimbusPreflightFromConfigDir,
-  loadNimbusSecurityFromConfigDir,
-} from "../../../config/nimbus-toml.ts";
+import { loadNimbusSecurityFromConfigDir } from "../../../config/nimbus-toml.ts";
 import { readConnectorSecret } from "../../../connectors/connector-vault.ts";
 import { githubHostFromVault } from "../../../connectors/github-host.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
-import { NamespaceStore } from "../../../federation/namespace-store.ts";
-import { preflightConsent } from "../../../federation/preflight-consent-broker.ts";
-import { appendPreflightAudit, defaultRunCommand } from "../../../federation/preflight-gate.ts";
+import { EMPTY_DISCOVERY, EMPTY_PEER_PAIRING } from "../../../federation/federation-server.ts";
 import { writeScimBearer } from "../../../identity/identity-vault.ts";
-import { isOperatorValid } from "../../../identity/verifier.ts";
 import { excellenceCarriesSecurity } from "../../_lib/excellence-security-caller.ts";
+import { requireListedCaller } from "../../_lib/owner-answer.ts";
 import { AgentsRpcError, dispatchAgentsRpc } from "../../agents-rpc.ts";
 import { AuditRpcError, dispatchAuditRpc } from "../../audit-rpc.ts";
 import { dispatchFederationRpc, FederationRpcError } from "../../federation-rpc.ts";
-import { dispatchHitlRpc, HitlRpcError } from "../../hitl-rpc.ts";
+import { dispatchHitlRpc, HITL_CALLER_BY_METHOD, HitlRpcError } from "../../hitl-rpc.ts";
 import {
   dispatchIdentityRpc,
   type IdentityRpcContext,
@@ -30,7 +25,11 @@ import {
   SECURITY_TRIAGE_METHOD,
   SecurityTriageRpcError,
 } from "../../security-triage-rpc.ts";
-import { dispatchTeamVaultRpc, TeamVaultRpcError } from "../../teamvault-rpc.ts";
+import {
+  dispatchTeamVaultRpc,
+  TEAMVAULT_CALLER_BY_METHOD,
+  TeamVaultRpcError,
+} from "../../teamvault-rpc.ts";
 import {
   DESKTOP_CHECK_REQUESTED_NOTIFICATION,
   dispatchUpdaterRpc,
@@ -296,26 +295,31 @@ export async function tryDispatchSecurityTriageRpc(
   return phase4RpcSkipped;
 }
 
+/**
+ * The federation methods a program on THIS computer may call. What only a paired colleague may call
+ * (`ipc/federation-rpc/callers.ts`) is refused here, so what serves a colleague — the team vault, the
+ * preflight command, the sign-in check — is wired in `platform/assemble/federation-boot.ts` alone.
+ */
 export async function tryDispatchFederationRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   const index = ctx.options.localIndex;
-  const discovery = ctx.options.federationDiscovery;
-  const pairing = ctx.options.federationPairing;
+  // The chat bot asks its question through the delegate's broker, also with federation off.
+  const always = method === "federation.approvalRespond";
+  const discovery = ctx.options.federationDiscovery ?? (always ? EMPTY_DISCOVERY : undefined);
+  const pairing = ctx.options.federationPairing ?? (always ? EMPTY_PEER_PAIRING : undefined);
   // Federation needs the index + its long-lived services; skip cleanly if not configured.
   if (index === undefined || discovery === undefined || pairing === undefined) {
     return phase4RpcSkipped;
   }
-  const idStore = ctx.options.identityStore;
-  const idIssuer = ctx.options.identityIssuer;
-  const idGrace = ctx.options.identityGraceSeconds ?? 0;
-  const consentTimeoutMs = (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000;
   try {
     const out = await dispatchFederationRpc(method, params, {
       db: index.getDatabase(),
-      consentTimeoutMs,
+      consentTimeoutMs: (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000,
+      caller: { via: "local", kind: ctx.getClientKind(clientId) },
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
       discovery,
       pairing,
@@ -323,32 +327,6 @@ export async function tryDispatchFederationRpc(
       ...(ctx.options.federationIdentity === undefined
         ? {}
         : { selfIdentity: ctx.options.federationIdentity }),
-      ...(ctx.options.teamVault === undefined ? {} : { teamVault: ctx.options.teamVault }),
-      ...(idStore !== undefined && idIssuer !== undefined
-        ? {
-            identityGuard: {
-              enabled: true,
-              isOperatorValid: () => isOperatorValid(idStore, idIssuer, Date.now(), idGrace),
-            },
-          }
-        : {}),
-      // I24 (Slice 6b): serve inbound preflights only when a config dir exists (the command comes
-      // from local nimbus.toml). The command runs behind the LOCAL owner's HITL approval.
-      ...(ctx.options.configDir === undefined
-        ? {}
-        : {
-            preflight: {
-              isPeerGranted: (ns: string, peerId: string) =>
-                new NamespaceStore(index.getDatabase()).getActiveGrant(ns, peerId) !== undefined,
-              resolveCommand: (ns: string) =>
-                loadNimbusPreflightFromConfigDir(ctx.options.configDir as string).get(ns),
-              requestApproval: (input, end) =>
-                preflightConsent.requestVerdict(input, end.ms, end.gone),
-              approvalWindowMs: consentTimeoutMs,
-              runCommand: defaultRunCommand,
-              audit: (e) => appendPreflightAudit(index.getDatabase(), e),
-            },
-          }),
       // Share forwarding (Slice 8d): asker-side deps for federation.shareForward (local-only, I5).
       // Absent → ERR_SHARE_FORWARD_UNAVAILABLE (fail-closed).
       ...(ctx.options.federationForwardShareDeps === undefined
@@ -377,6 +355,14 @@ export async function tryDispatchTeamVaultRpc(
   if (!method.startsWith("teamvault.")) return phase4RpcSkipped;
   const index = ctx.options.localIndex;
   if (index === undefined) return phase4RpcSkipped;
+  // I63: before the approval below, so a refused program cannot even raise that prompt.
+  requireListedCaller(
+    TEAMVAULT_CALLER_BY_METHOD,
+    ctx.getClientKind(clientId),
+    method,
+    "ERR_TEAMVAULT_FORBIDDEN_CLIENT",
+    RpcMethodError,
+  );
   // I2: HITL-gate the secret-writing methods before any vault write (mirrors dispatchVaultGated).
   if (method === "teamvault.put" || method === "teamvault.delete") {
     const toolExecutor = buildGateOnlyExecutor(
@@ -410,10 +396,18 @@ export async function tryDispatchHitlRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (!method.startsWith("hitl.")) return phase4RpcSkipped;
   const index = ctx.options.localIndex;
   if (index === undefined) return phase4RpcSkipped;
+  requireListedCaller(
+    HITL_CALLER_BY_METHOD,
+    ctx.getClientKind(clientId),
+    method,
+    "ERR_HITL_FORBIDDEN_CLIENT",
+    RpcMethodError,
+  );
   try {
     const out = await dispatchHitlRpc(method, params, { db: index.getDatabase() });
     if (out.kind === "hit") return out.value;

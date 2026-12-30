@@ -2,9 +2,9 @@
 // for its free/busy blocks and print the slots both calendars leave free (Phase 10, OR-S4-SCHED,
 // I17 (b)). The peer's owner approves each request on their side, so this command can wait for them.
 // Only 30-minute free/busy blocks cross the wire: no titles, attendees, places or calendar names.
-import { confirm, isCancel } from "@clack/prompts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { localDateTime } from "../lib/local-time.ts";
 import { SCHEDULE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
@@ -89,16 +89,6 @@ const ERROR_TEXT: Readonly<Record<string, string>> = {
   malformed_reply: "The peer sent an answer this version does not understand.",
 };
 
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-function local(ms: number): string {
-  const d = new Date(ms);
-  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] ?? "";
-  return `${day} ${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export function renderSchedule(reply: AskReply): string {
   if (reply.kind === "error") {
     const text = ERROR_TEXT[reply.error] ?? `Refused: ${reply.error}`;
@@ -109,8 +99,8 @@ export function renderSchedule(reply: AskReply): string {
   }
   const shown = reply.slots.slice(0, MAX_SLOTS_SHOWN);
   const lines = shown.map((s) => {
-    const start = local(s.startMs);
-    const end = local(s.endMs);
+    const start = localDateTime(s.startMs);
+    const end = localDateTime(s.endMs);
     // Same local date: end time only. A run that crosses midnight keeps its full end date.
     return `  ${start} - ${end.slice(4, 14) === start.slice(4, 14) ? end.slice(-5) : end}`;
   });
@@ -181,69 +171,4 @@ export async function runTeamSchedule(
     code = 1;
   }
   if (code !== 0) process.exitCode = code;
-}
-
-// ---- the owner's side: answer a peer's request in `nimbus team listen` ---------------------------
-
-type PromptFn = (opts: { message: string }) => Promise<boolean | symbol>;
-
-/** Strips anything that could forge a second line or move the cursor from a peer-supplied string. */
-function plain(s: string): string {
-  return Array.from(s)
-    .filter((ch) => ch >= " " && ch !== "\u007f")
-    .join("")
-    .slice(0, 64);
-}
-
-export function scheduleRequestMessage(p: Record<string, unknown>): string | undefined {
-  if (typeof p["requestId"] !== "string") return undefined;
-  const peer = typeof p["peerId"] === "string" ? plain(p["peerId"]) : "?";
-  const from = typeof p["fromMs"] === "number" ? local(p["fromMs"]) : "?";
-  const to = typeof p["toMs"] === "number" ? local(p["toMs"]) : "?";
-  return `Peer ${peer} asks when you are free between ${from} and ${to}. It learns only which 30-minute blocks are busy (no titles, attendees or places). Approve?`;
-}
-
-/**
- * One inbound free/busy request: ask the person, answer as a human. Esc leaves it to time out (the
- * peer then gets the same refusal as a denial).
- */
-export async function handleScheduleRequest(
-  client: { call(method: string, params?: unknown): Promise<unknown> },
-  params: unknown,
-  prompt: PromptFn,
-  cancelled: (v: unknown) => boolean,
-): Promise<void> {
-  if (typeof params !== "object" || params === null) return;
-  const p = params as Record<string, unknown>;
-  const message = scheduleRequestMessage(p);
-  if (message === undefined) return;
-  const ok = await prompt({ message });
-  if (cancelled(ok)) return;
-  try {
-    // The interactive prompt at this terminal is a person answering.
-    await client.call("scheduling.respond", {
-      requestId: p["requestId"],
-      approved: ok === true,
-      answerSource: "human",
-    });
-  } catch (e) {
-    process.stderr.write(
-      `Error sending the scheduling decision: ${e instanceof Error ? e.message : String(e)}\n`,
-    );
-  }
-}
-
-/** Registers the free/busy prompt on a connection (used by `nimbus team listen`). */
-export function registerScheduleListener(client: IPCClient, prompt: PromptFn = confirm): void {
-  // One prompt at a time: overlapping prompts share stdin, so one keypress would answer all of them.
-  let queue: Promise<void> = Promise.resolve();
-  client.onNotification("federation.scheduleRequest", (params: unknown) => {
-    queue = queue
-      .then(() => handleScheduleRequest(client, params, prompt, isCancel))
-      .catch((e: unknown) => {
-        process.stderr.write(
-          `Error handling a scheduling request: ${e instanceof Error ? e.message : String(e)}\n`,
-        );
-      });
-  });
 }

@@ -1,10 +1,18 @@
 import { ConsentBroker } from "../util/consent-broker.ts";
 
+/** What the owner is shown before a colleague's request runs the command from this computer. */
 export interface PreflightApprovalInput {
   readonly peerId: string;
   readonly namespace: string;
   readonly ref: string;
+  /** The first names of what changed; the command gets all of them. */
+  readonly changedSurface: readonly string[];
+  readonly changedCount: number;
+  /** The colleague's own words. */
   readonly purpose: string;
+  /** From this computer's configuration, never from the colleague, who is not told either of them. */
+  readonly command: string;
+  readonly cwd: string;
 }
 
 /**

@@ -22,6 +22,15 @@ export interface PreflightRunnerDeps {
   readonly now?: () => number;
 }
 
+/**
+ * The folder the command runs in. It is OWNER-controlled local config (never caller-supplied), so this
+ * is a foot-gun guard, not a caller boundary: an absolute path, so that the sandbox policy grants a
+ * concrete root, never the gateway process's incidental cwd or a surprising relative path.
+ */
+export function preflightFolder(cfg: PreflightCommandConfig): string {
+  return isAbsolute(cfg.cwd) ? cfg.cwd : resolvePath(cfg.cwd);
+}
+
 /** Minimal policy that grants the sandbox ONLY the configured cwd (no network, no other roots). */
 function preflightPolicy(cwd: string): SandboxPolicy {
   return {
@@ -61,10 +70,7 @@ export async function runPreflightCommand(
   const elapsed = () => now() - start;
   try {
     const runner = await (deps.createRunner ?? createSandboxRunner)();
-    // cwd is OWNER-controlled local config (never caller-supplied), so this is a foot-gun guard,
-    // not a caller boundary: normalize to an absolute path so the sandbox policy grants a
-    // concrete root, never the gateway process's incidental cwd or a surprising relative path.
-    const cwd = isAbsolute(cfg.cwd) ? cfg.cwd : resolvePath(cfg.cwd);
+    const cwd = preflightFolder(cfg);
     const env: Record<string, string> = {
       NIMBUS_PREFLIGHT_REF: params.ref,
       NIMBUS_PREFLIGHT_SURFACE: params.changedSurface.join(","),

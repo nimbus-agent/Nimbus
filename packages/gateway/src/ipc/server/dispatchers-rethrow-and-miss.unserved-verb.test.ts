@@ -53,7 +53,7 @@ describe("an unserved verb inside a namespace is declined, not answered", () => 
     expect(await tryDispatchTeamVaultRpc(ctx, "teamvault.notAVerb", {}, "c1")).toBe(
       phase4RpcSkipped,
     );
-    expect(await tryDispatchHitlRpc(ctx, "hitl.notAVerb", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchHitlRpc(ctx, "hitl.notAVerb", {}, "c")).toBe(phase4RpcSkipped);
   });
 
   test("metrics.* and deploy.* fall through to their OWN sentinels", async () => {

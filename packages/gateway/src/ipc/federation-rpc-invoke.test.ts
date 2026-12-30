@@ -21,6 +21,7 @@ import { teamVaultKey } from "../teamvault/team-vault-keys.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { dispatchFederationRpc, type FederationRpcContext } from "./federation-rpc.ts";
+import { COLLEAGUE } from "./testing/federation-rpc.test-helpers.ts";
 
 const PEER = "peer:abc";
 
@@ -28,6 +29,7 @@ function ctx(db: Database): FederationRpcContext {
   return {
     db,
     consentTimeoutMs: 1000,
+    caller: COLLEAGUE,
     notify: () => {},
     discovery: { list: async () => [] } as never,
     pairing: { listPeers: () => [] } as never,
@@ -210,6 +212,7 @@ describe("federation.invoke over a real-shaped session: the peer names the liste
     return {
       db,
       consentTimeoutMs: 1000,
+      caller: COLLEAGUE,
       notify: () => {},
       discovery: { list: async () => [] } as never,
       pairing: { listPeers: () => [] } as never,

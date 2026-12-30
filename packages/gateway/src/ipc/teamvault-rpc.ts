@@ -3,7 +3,24 @@ import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-man
 import { normaliseGithubApiBase } from "../connectors/github-api-base.ts";
 import { teamVaultKey } from "../teamvault/team-vault-keys.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
-import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import {
+  dispatchByMethod,
+  type RpcMethodHandler,
+  type RpcMissOrHit,
+} from "./_lib/dispatch-by-method.ts";
+import type { CallerByMethod } from "./_lib/owner-answer.ts";
+
+/**
+ * Who on this computer may call what (I63). All but the list decide who can use a team credential: a
+ * grant is a yes given in advance.
+ */
+export const TEAMVAULT_CALLER_BY_METHOD = {
+  "teamvault.put": "owner",
+  "teamvault.delete": "owner",
+  "teamvault.grant": "owner",
+  "teamvault.revoke": "owner",
+  "teamvault.list": "any",
+} as const satisfies CallerByMethod;
 
 export class TeamVaultRpcError extends Error {
   readonly rpcCode: number;
@@ -140,5 +157,8 @@ export async function dispatchTeamVaultRpc(
     "teamvault.list": () => {
       return { entries: store.listEntries() };
     },
-  });
+  } satisfies Record<
+    keyof typeof TEAMVAULT_CALLER_BY_METHOD,
+    RpcMethodHandler<TeamVaultRpcContext>
+  >);
 }

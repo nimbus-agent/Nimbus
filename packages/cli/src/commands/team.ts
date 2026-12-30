@@ -5,19 +5,14 @@ import { createIpcClient } from "../lib/rpc-timeouts.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { parseTeamArgs } from "./team/args.ts";
 import { requestTimeoutFor } from "./team/ask-person.ts";
-import { runConsentListener } from "./team/consent.ts";
 import { runTeamFederationRpc } from "./team/federation-rpc.ts";
+import { listenForRequests } from "./team/listen.ts";
 import type { TeamClient, TeamCommand, TeamRpcClient } from "./team/types.ts";
 import { runTeamVaultRpc } from "./team/vault-rpc.ts";
 
 export { parseTeamArgs } from "./team/args.ts";
-export {
-  handleConsentNotification,
-  registerConsentListener,
-  runConsentListener,
-} from "./team/consent.ts";
 export { renderAuditTable, runTeamFederationRpc } from "./team/federation-rpc.ts";
-export type { ConfirmPrompt, TeamClient, TeamCommand, TeamRpcClient } from "./team/types.ts";
+export type { TeamClient, TeamCommand, TeamRpcClient } from "./team/types.ts";
 export { runTeamVaultRpc } from "./team/vault-rpc.ts";
 
 /**
@@ -36,10 +31,8 @@ export async function runTeamCommand(
 /**
  * Post-connect dispatch: team-vault / invoke / delegation subcommands first, then the long-lived
  * `listen` loop, otherwise the federation subcommands — always disconnecting afterwards. The
- * `listen` seam is injected (not defaulted) so a test can cover the listen branch without blocking
- * on its run-until-interrupted wait; {@link runTeamWithIo} passes the real {@link
- * runConsentListener}. Exported so the branch + always-disconnect logic is unit-testable with a fake
- * client.
+ * `listen` seam is injected so a test can cover its branch without waiting for requests; {@link
+ * runTeamWithIo} passes the real {@link listenForRequests}.
  */
 export async function dispatchTeamCommand(
   client: TeamClient,
@@ -119,7 +112,7 @@ export async function runTeamWithIo(argv: string[], io: RunTeamIo): Promise<void
   const client = io.makeClient(state.socketPath, requestTimeoutFor(cmd));
   await client.connect();
   try {
-    await dispatchTeamCommand(client, cmd, runConsentListener);
+    await dispatchTeamCommand(client, cmd, listenForRequests);
   } catch (e) {
     const line = teamNotEnabledLine(e);
     if (line === undefined) throw e;

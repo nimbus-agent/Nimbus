@@ -10,6 +10,7 @@ import type { WatcherChatNotifier } from "../../automation/watcher-chat-notifier
 import type { ChatopsBoot } from "../../chatops/chatops-boot.ts";
 import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../federation/federation-identity.ts";
+import { resetTeamRequests } from "../../federation/testing/team-requests.test-helpers.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import type { OncallPushRuntime } from "../../oncall-push/push-runtime.ts";
@@ -19,6 +20,7 @@ import {
   settleOncallPushChatops,
   settleWatcherChatops,
 } from "./chatops-boot.ts";
+import type { KindNotifier } from "./owner-prompt-send.ts";
 
 describe("settleOncallPushChatops", () => {
   function fakePush(namespace: string) {
@@ -220,20 +222,30 @@ describe("bindChatopsLocalConsent (I20 fallback leg)", () => {
   beforeEach(() => {
     warnings.length = 0;
   });
-  afterEach(() => {
-    delegatedApprovalBroker.setBroadcast(() => {});
-  });
+  afterEach(resetTeamRequests);
 
-  test("without a ChatOps boot nothing is bound and nothing is broadcast", () => {
-    const sent: string[] = [];
-    bindChatopsLocalConsent({ broadcast: (m) => sent.push(m) }, undefined, logger);
-    delegatedApprovalBroker.request({ prompt: "p" }, 1);
+  /** Notes what is sent, and to which kind of connection. */
+  function recorder() {
+    const sent: Array<{ kind: string; method: string; params: unknown }> = [];
+    const ipc: KindNotifier = {
+      notifyKind: (kind, method, params) => {
+        sent.push({ kind, method, params });
+        return 1;
+      },
+    };
+    return { sent, ipc };
+  }
+
+  test("without a ChatOps boot nothing is bound and nothing is sent", () => {
+    const { sent, ipc } = recorder();
+    bindChatopsLocalConsent(ipc, undefined, logger);
+    void delegatedApprovalBroker.request({ source: "chat", prompt: "p" }, 5_000);
     expect(sent).toEqual([]);
   });
 
   test("the bot is started with the gateway, and a failed start is logged, not thrown", async () => {
     const { boot } = fakeBoot(() => Promise.reject(new Error("no bot tokens")));
-    bindChatopsLocalConsent({ broadcast: () => {} }, boot, logger);
+    bindChatopsLocalConsent(recorder().ipc, boot, logger);
     await new Promise((r) => setTimeout(r, 10));
     expect(warnings).toHaveLength(1);
     expect(warnings[0]?.fields).toEqual({ err: "no bot tokens" });
@@ -242,38 +254,32 @@ describe("bindChatopsLocalConsent (I20 fallback leg)", () => {
 
   test("a non-Error start failure is logged as its string form", async () => {
     const { boot } = fakeBoot(() => Promise.reject("plain"));
-    bindChatopsLocalConsent({ broadcast: () => {} }, boot, logger);
+    bindChatopsLocalConsent(recorder().ipc, boot, logger);
     await new Promise((r) => setTimeout(r, 10));
     expect(warnings[0]?.fields).toEqual({ err: "plain" });
   });
 
-  test("the owner's answer through the broker approves, recorded as a remote answer", async () => {
-    const broadcasts: Array<{ method: string; params: Record<string, unknown> }> = [];
+  test("the question goes to the terminal and the desktop app, and says it is the chat bot's", () => {
+    const { sent, ipc } = recorder();
     const { boot, consent } = fakeBoot(() => Promise.resolve());
-    bindChatopsLocalConsent(
-      { broadcast: (method, params) => broadcasts.push({ method, params: params ?? {} }) },
-      boot,
-      logger,
-    );
-    const answer = consent[0]?.("Approve the thing?");
-    expect(broadcasts).toHaveLength(1);
-    expect(broadcasts[0]?.method).toBe("federation.approvalRequest");
-    expect(broadcasts[0]?.params["prompt"]).toBe("Approve the thing?");
-    const requestId = String(broadcasts[0]?.params["requestId"]);
-    expect(delegatedApprovalBroker.respond(requestId, "peer:owner", true)).toBe(true);
-    expect(await answer).toEqual({ approved: true, answerSource: "remote" });
+    bindChatopsLocalConsent(ipc, boot, logger);
+    void consent[0]?.("Approve the thing?");
+    expect(sent.map((s) => [s.kind, s.method])).toEqual([
+      ["cli", "federation.approvalRequest"],
+      ["ui", "federation.approvalRequest"],
+    ]);
+    expect(sent[0]?.params).toMatchObject({ source: "chat", prompt: "Approve the thing?" });
   });
 
-  test("a denial through the broker stays a denial", async () => {
-    const broadcasts: Array<Record<string, unknown>> = [];
-    const { boot, consent } = fakeBoot(() => Promise.resolve());
-    bindChatopsLocalConsent(
-      { broadcast: (_m, params) => broadcasts.push(params ?? {}) },
-      boot,
-      logger,
-    );
-    const answer = consent[0]?.("Approve?");
-    delegatedApprovalBroker.respond(String(broadcasts[0]?.["requestId"]), "peer:owner", false);
-    expect(await answer).toEqual({ approved: false, answerSource: "remote" });
-  });
+  test.each([true, false])(
+    "the owner's %p is what the bot gets, as a remote answer",
+    async (yes) => {
+      const { boot, consent } = fakeBoot(() => Promise.resolve());
+      bindChatopsLocalConsent(recorder().ipc, boot, logger);
+      const answer = consent[0]?.("Approve?");
+      const [requestId] = delegatedApprovalBroker.pendingIds();
+      expect(delegatedApprovalBroker.respond(requestId ?? "none", yes)).toBe(true);
+      expect(await answer).toEqual({ approved: yes, answerSource: "remote" });
+    },
+  );
 });

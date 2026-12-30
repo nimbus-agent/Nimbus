@@ -2,11 +2,13 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { dispatchFederationRpc, type FederationRpcContext } from "./federation-rpc.ts";
+import { COLLEAGUE, OWNER } from "./testing/federation-rpc.test-helpers.ts";
 
 function ctx(db: Database, over: Partial<FederationRpcContext> = {}): FederationRpcContext {
   return {
     db,
     consentTimeoutMs: 1000,
+    caller: COLLEAGUE,
     notify: () => {},
     discovery: { list: async () => [] } as unknown as FederationRpcContext["discovery"],
     pairing: { listPeers: () => [] } as unknown as FederationRpcContext["pairing"],
@@ -54,7 +56,7 @@ test("federation.preflightRespond returns matched:false for an unknown id", asyn
   const out = await dispatchFederationRpc(
     "federation.preflightRespond",
     { requestId: "nope", approved: true },
-    ctx(db),
+    ctx(db, { caller: OWNER }),
   );
   expect(out.kind).toBe("hit");
   if (out.kind === "hit") expect(out.value).toEqual({ matched: false });

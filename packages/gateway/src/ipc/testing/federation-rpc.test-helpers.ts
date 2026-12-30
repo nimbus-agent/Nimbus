@@ -5,9 +5,19 @@ import { InMemoryDiscoveryProvider } from "../../federation/discovery.ts";
 import { PeerPairing } from "../../federation/peer-pairing.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
-import type { FederationRpcContext } from "../federation-rpc.ts";
+import type { FederationCaller, FederationRpcContext } from "../federation-rpc.ts";
 
-/** One test file's own state and hooks. Call it once, at the top of the file. */
+/** This computer's own command line, which does everything a person here does. */
+export const OWNER: FederationCaller = { via: "local", kind: "cli" };
+/** A paired colleague over the network, who stays connected. */
+export const COLLEAGUE: FederationCaller = { via: "lan", gone: new AbortController().signal };
+
+/** The same gateway, asked by a colleague. */
+export function asColleague(ctx: FederationRpcContext): FederationRpcContext {
+  return { ...ctx, caller: COLLEAGUE };
+}
+
+/** One test file's own state and hooks. Call it once, at the top of the file. `ctx()` is the owner's. */
 export function setupFederationRpcTests() {
   let db: Database;
 
@@ -19,6 +29,7 @@ export function setupFederationRpcTests() {
     return {
       db,
       consentTimeoutMs: 1000,
+      caller: OWNER,
       notify: (method, params) => notes.push({ method, params }),
       discovery: new InMemoryDiscoveryProvider([
         { instanceName: "bob", host: "gateway-b.test", port: 7475 },
