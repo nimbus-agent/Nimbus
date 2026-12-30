@@ -103,12 +103,12 @@ const tickets = (n: number, before: string): string =>
 function lineOf(asked: AskedAssigneeList, whose: string, total: number, unknown: number): string {
   const source = joinWords(asked.labels, "and");
   const state = asked.state === undefined ? "" : `${asked.state} `;
-  const counted = `${tickets(total, `indexed ${state}${source} `)} ${total === 1 ? "is" : "are"} ${whose}`;
-  const unsure =
-    unknown === 0
-      ? ""
-      : ` For ${tickets(unknown, "more ")} the index does not say who has ${unknown === 1 ? "it" : "them"}; \`nimbus index rebody\` can add that.`;
-  return `_${counted}, as of the last sync.${unsure}_`;
+  const counted = tickets(total, `indexed ${state}${source} `);
+  const said = `${counted} ${total === 1 ? "is" : "are"} ${whose}, as of the last sync.`;
+  if (unknown === 0) return `_${said}_`;
+  const them = unknown === 1 ? "it" : "them";
+  const more = tickets(unknown, "more ");
+  return `_${said} For ${more} the index does not say who has ${them}; \`nimbus index rebody\` can add that._`;
 }
 
 const NAMES_SHOWN = 5;

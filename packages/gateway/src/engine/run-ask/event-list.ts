@@ -135,19 +135,20 @@ function lineOf(
   clock: Clock,
 ): string {
   const source = services === undefined ? "" : `${joinWords(services.map(sourceLabel), "and")} `;
-  const state = `${event.state === undefined ? "" : `${event.state} `}${source}`;
+  const inState = event.state === undefined ? "" : `${event.state} `;
+  const state = `${inState}${source}`;
+  // Only the LAST change is known: an earlier one is not in the list.
+  const done = event.word === "updated" ? "last changed" : event.word;
   const from = event.fromMs === undefined ? undefined : contextTime(event.fromMs, clock.zone);
   const to = event.toMs === undefined ? undefined : contextTime(event.toMs, clock.zone);
   const until = to === undefined ? "" : ` and before ${to}`;
+  const inSpan = counted(found.total, `indexed ${state}`, event.noun);
   const span =
     from === undefined
       ? `The newest ${state}${event.noun} by their time of ${DONE[event.word]}`
-      : `${counted(found.total, `indexed ${state}`, event.noun)} ${event.word === "updated" ? "last changed" : event.word} since ${from}${until} (${clock.zone})`;
-  const missing = counted(
-    found.untimed,
-    `${event.word === "merged" || event.word === "resolved" ? `${event.word} ` : ""}${state}`,
-    event.noun,
-  );
+      : `${inSpan} ${done} since ${from}${until} (${clock.zone})`;
+  const behind = event.word === "merged" || event.word === "resolved" ? `${event.word} ` : "";
+  const missing = counted(found.untimed, `${behind}${state}`, event.noun);
   const verbs = found.untimed === 1 ? ["holds", "is"] : ["hold", "are"];
   const untimed =
     found.untimed === 0

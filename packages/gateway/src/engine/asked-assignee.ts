@@ -18,21 +18,31 @@ const ASSIGNED_TO = /\bassigned to\b/gi;
 const UNASSIGNED = /\bunassigned\b/gi;
 const NEGATED =
   /(?:\b(?:not|never|no longer|without|except|excluding|besides)|n't)(?:\s+\w+){0,2}\s*$/i;
+const wordSet = (words: string): ReadonlySet<string> => new Set(words.split(" "));
+const wordsIn = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u);
+
 /** A time or an event the list knows nothing of: "assigned to Dana last week", "assigned to me and overdue". */
-const MORE_THAN_A_LIST =
-  /\b(?:last|past|since|before|after|between|until|during|yesterday|today|tomorrow|overdue|due|opened|created|merged|resolved|started|finished|completed|done|changed|updated|newest|oldest|latest|week|month|year|priority|sprint)\b/i;
+const MORE_THAN_A_LIST = wordSet(
+  "last past since before after between until during yesterday today tomorrow overdue due opened created merged resolved started finished completed done changed updated newest oldest latest week month year priority sprint",
+);
 
 /** Words that end a name. */
-const NAME_ENDS: ReadonlySet<string> = new Set(
-  "in on with by for from at to of that which who are is have has open closed right now currently still please and or but not".split(
-    " ",
-  ),
+const NAME_ENDS = wordSet(
+  "in on with by for from at to of that which who are is have has open closed right now currently still please and or but not",
 );
 const NOBODY: ReadonlySet<string> = new Set(["nobody", "no one", "no-one", "noone", "none"]);
 const ANYBODY = /^(?:anyone|anybody)\b/i;
-/** "The backend team", "someone else", "her": no person's name. */
-const NO_NAME =
-  /^(?:the|a|an|my|our|your|this|that|these|those|some\w*|any\w*|every\w*|all|each|which|what|who\w*|you|him|her|them|us|it|team)\b|\bteams?\b/i;
+/** "The backend team", "someone else", "her": how a phrase starts that is no person's name. */
+const NO_NAME_START = wordSet(
+  "the a an my our your this that these those some someone somebody any anyone anybody every everyone everybody all each which what who whom whoever you him her them us it",
+);
+const TEAMS = wordSet("team teams");
+
+function isNoName(phrase: string): boolean {
+  const words = wordsIn(phrase);
+  return NO_NAME_START.has(words[0] ?? "") || words.some((word) => TEAMS.has(word));
+}
+
 const NAME_WORDS = 3;
 
 /** The words after "assigned to", up to what ends a name. */
@@ -62,7 +72,7 @@ function assigneeIn(text: string): AskedAssignee | undefined {
   if (next === "and" || next === "or") return { who: "several" };
   if (NOBODY.has(name.toLowerCase())) return { who: "nobody" };
   if (/^(?:me|myself)$/i.test(name)) return { who: "me" };
-  return name === "" || NO_NAME.test(name) ? undefined : { who: "person", name };
+  return name === "" || isNoName(name) ? undefined : { who: "person", name };
 }
 
 /**
@@ -72,7 +82,11 @@ function assigneeIn(text: string): AskedAssignee | undefined {
 export function askedAssigneeList(question: string): AskedAssigneeList | undefined {
   const { services, labels, text } = namedSources(question);
   if (services.length === 0 || excludesState(question)) return undefined;
-  if (MORE_THAN_A_LIST.test(text) || !namedListTypes(question).includes("issue")) return undefined;
+  if (
+    wordsIn(text).some((word) => MORE_THAN_A_LIST.has(word)) ||
+    !namedListTypes(question).includes("issue")
+  )
+    return undefined;
   const assignee = assigneeIn(text);
   if (assignee === undefined) return undefined;
   const state = askedState(question);
