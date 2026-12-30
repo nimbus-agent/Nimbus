@@ -42,6 +42,7 @@ describe("D42 — a bound write is dispatched only with its own prepare step's v
     "    return this.resolveHitlApproval(action, opts, record, scope);",
     "  }",
     "  private dispatchBoundPhase(action, scope) {",
+    "    if (row === undefined) return withPinnedField(action, rows, pin);",
     "    return injectBoundFields(action, binds, values);",
     "  }",
     "  async gate(action, opts) {",
@@ -99,6 +100,8 @@ describe("D42 — a bound write is dispatched only with its own prepare step's v
   test("(a) FAILS on a bound-write name outside its files", () => {
     for (const body of [
       "injectBoundFields(a, b, c);",
+      "withPinnedField(a, r, p);",
+      "writeGatewayFields(a, v);",
       "await runPrepareStep(o, r, b, a, p);",
       "isPrepareActionType(t);",
       "isPrepareToolId(k);",
@@ -204,6 +207,11 @@ const d = renderUnifiedDiff(files);
       "    const confirm = this.renderConfirmPhase(action);\n    injectBoundFields(action, b, v);\n",
     );
     expect(rules(replace(EXECUTOR, extraInject))).toContain("bound-order-pinned");
+    const secondPin = EXECUTOR_GOOD.replace(
+      "    return this.approvalPhase(",
+      "    withPinnedField(a, r, p);\n    return this.approvalPhase(",
+    );
+    expect(rules(replace(EXECUTOR, secondPin))).toEqual(["bound-order-pinned"]);
     const extraPrepare = EXECUTOR_GOOD.replace(
       "  private dispatchBoundPhase(action, scope) {\n",
       "  private dispatchBoundPhase(action, scope) {\n    runPrepareStep();\n",

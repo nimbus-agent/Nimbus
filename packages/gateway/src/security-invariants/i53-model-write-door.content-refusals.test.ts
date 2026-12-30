@@ -13,6 +13,7 @@ import {
   REMOTE_CONTENT_REFUSAL,
   remoteContentScannedRows,
 } from "../connectors/connector-writes/model-write-refusals.ts";
+import { gatewayFields } from "../engine/pinned-state.ts";
 
 const REFUSALS = "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts";
 
@@ -132,13 +133,23 @@ describe("I53 / I54 - D1c: a commit the model proposes is refused for a CI, hook
     expect(model([{ path: "a.ts", content: "ok" }])).toBeUndefined();
   });
 
-  test("the offered schema drops the bound head: the door strips every bound field from the listing", async () => {
-    const src = stripComments(
-      await readFile(join(SRC_ROOT, "engine", "connector-write-agent-tools.ts"), "utf8"),
+  test("both doors drop every field the gateway fills in from the offered schema", async () => {
+    const door = async (...path: string[]) =>
+      stripComments(await readFile(join(SRC_ROOT, ...path), "utf8"));
+    expect(await door("engine", "connector-write-agent-tools.ts")).toContain(
+      'offeredInputSchema(entry["inputSchema"], gatewayFields(row))',
     );
-    expect(src).toMatch(
-      /offeredInputSchema\(\s*entry\["inputSchema"\],[\s\S]{0,120}binds\.map\(\(b\) => b\.field\)/,
+    expect(await door("connectors", "connector-writes", "agent-door-describe.ts")).toContain(
+      "offeredInputJsonSchema(entrySchema, gatewayFields(row))",
     );
+    const filled = CONNECTOR_WRITE_ROWS.filter((r) => r.bound ?? r.before?.pinAs);
+    expect(filled.length).toBeGreaterThan(0);
+    for (const r of filled) {
+      const bound = (r.bound?.binds ?? []).map((b) => b.field);
+      const pinned = r.before?.pinAs === undefined ? [] : [r.before.pinAs];
+      expect(gatewayFields(r), r.toolId).toEqual([...bound, ...pinned]);
+      expect(gatewayFields(r), r.toolId).not.toEqual([]);
+    }
   });
 
   test("no bound row is proposable with an empty door table: an agent reaches one only on I58's approved basis (the owner approved it by name; the executor's prompt shows its diff or plan)", async () => {

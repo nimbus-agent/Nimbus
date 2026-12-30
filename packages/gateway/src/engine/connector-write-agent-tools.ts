@@ -59,6 +59,7 @@ import { errorText } from "../util/error-text.ts";
 import { describeFor, type K8sPair } from "./connector-write-agent-tools/description.ts";
 import { classifyDoorRejection } from "./door-rejection.ts";
 import type { ExecuteOptions, ToolExecutor } from "./executor.ts";
+import { gatewayFields } from "./pinned-state.ts";
 import { serviceOf } from "./service-of.ts";
 import type { ActionResult, PlannedAction } from "./types.ts";
 import { offeredInputSchema, readListedJsonSchema } from "./user-mcp-agent-tools.ts";
@@ -249,12 +250,9 @@ function buildDoorTool(
       approvedWorkdirsOf(source),
       approvedK8sPairsOf(source),
     ),
-    // I54: a field the gateway binds (the branch head) is never shown to the model and never
-    // required of it; a call that supplies one anyway is refused by the prepare step (callerBound).
-    inputSchema: offeredInputSchema(
-      entry["inputSchema"],
-      row.bound === undefined ? [] : row.bound.binds.map((b) => b.field),
-    ),
+    // I54: a field the gateway fills in (a branch head, a ticket's revision) is never shown to the
+    // model and never required of it; a call that supplies one anyway is refused by the gate.
+    inputSchema: offeredInputSchema(entry["inputSchema"], gatewayFields(row)),
     execute: async (input: unknown) => {
       // (1) First, and alone: not the local owner's turn reads nothing else.
       const ex = executor();

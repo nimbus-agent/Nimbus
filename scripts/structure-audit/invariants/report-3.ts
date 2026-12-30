@@ -181,7 +181,7 @@ export function reportRulesPart3(files: readonly FileEntry[], mode: Mode): numbe
       "bound-prepare-literal-confined":
         "(a) the .write.prepare action-type literal outside engine/prepare-step.ts",
       "bound-name-confined":
-        "(a)/(c) a bound-write name (injectBoundFields, runPrepareStep, isPrepareActionType, isPrepareToolId, renderUnifiedDiff, PREPARE_TOOL_IDS, writeTable, prepareToolIds) outside its files",
+        "(a)/(c) a bound-write name (injectBoundFields, withPinnedField, writeGatewayFields, runPrepareStep, isPrepareActionType, isPrepareToolId, renderUnifiedDiff, PREPARE_TOOL_IDS, writeTable, prepareToolIds) outside its files",
       "bound-order-pinned":
         "(b) the executor's prepare phase is out of order, or the injection is called from anywhere but dispatchBoundPhase",
       "bound-seam-not-production":

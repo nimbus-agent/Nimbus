@@ -38,6 +38,7 @@ import {
 } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
 import type { SettleContext, SettledWrite } from "./bound-write-capabilities.ts";
+import { writeGatewayFields } from "./gateway-fields.ts";
 import { type CfnOrphan, deriveCfnOrphan } from "./iac-orphan.ts";
 import { PREPARE_REFUSALS, PrepareRefusedError } from "./prepare-step/refusals.ts";
 import { boundValues, replyJson, shownFacts } from "./prepare-step/reply-values.ts";
@@ -147,19 +148,9 @@ function rowInputRefusal(
   }
 }
 
-function omitKeys(
-  from: Readonly<Record<string, unknown>>,
-  keys: readonly string[],
-): Record<string, unknown> {
-  // fromEntries defines own properties, so a `__proto__` key is kept as data, never as a prototype.
-  return Object.fromEntries(Object.entries(from).filter(([k]) => !keys.includes(k)));
-}
-
 /**
- * The action the dispatcher gets: the approved action with every bound field stripped from the
- * payload root and from `payload.input`, then the gateway's own values written where the tool
- * input lives (`payload.input` when the action carries one, else the root, exactly as
- * `extractToolInput` resolves it). A value the prepare step did not produce throws.
+ * The action the dispatcher gets: the approved action with the bound fields replaced by the
+ * gateway's own values (`writeGatewayFields`). A value the prepare step did not produce throws.
  */
 export function injectBoundFields(
   action: PlannedAction,
@@ -175,13 +166,7 @@ export function injectBoundFields(
       return [f, v] as const;
     }),
   );
-  const payload = action.payload ?? {};
-  const root = omitKeys(payload, fields);
-  const nested = payload["input"];
-  if (Object.hasOwn(payload, "input") && isPlainObject(nested)) {
-    return { ...action, payload: { ...root, input: { ...omitKeys(nested, fields), ...injected } } };
-  }
-  return { ...action, payload: { ...root, ...injected } };
+  return writeGatewayFields(action, injected);
 }
 
 type Gated =

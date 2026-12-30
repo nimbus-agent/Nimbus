@@ -58,6 +58,15 @@ export function beforeGuardReasonProblem(guard: BeforeStateGuard): string | unde
   return undefined;
 }
 
+/** The problem with a reader's `pinAs`, if any: the owner would not see what is sent, or nothing fills it. */
+function pinAsProblem(before: BeforeStateReader, named: ReadonlySet<string>): string | undefined {
+  const field = before.pinAs;
+  if (field === undefined) return undefined;
+  if (before.pin === undefined) return "pinAs needs a pin";
+  const reserved = ["", "mcpToolId", "input"].includes(field.trim());
+  return reserved || named.has(field) ? "pinAs must name a field of its own" : undefined;
+}
+
 /**
  * A frozen copy of `r` carrying `before`. Structural checks only (no import of the read/write
  * classifiers, which import this table): the row has a typed preview, and each read (the first and
@@ -84,7 +93,9 @@ export function withBefore(r: ConnectorWriteRow, before: BeforeStateReader): Con
     }
   }
   const guardProblem =
-    before.guard === undefined ? undefined : beforeGuardReasonProblem(before.guard);
+    before.guard === undefined
+      ? pinAsProblem(before, named)
+      : (beforeGuardReasonProblem(before.guard) ?? pinAsProblem(before, named));
   if (guardProblem !== undefined) {
     throw new Error(`connector write before reader: row ${r.toolId} ${guardProblem}`);
   }

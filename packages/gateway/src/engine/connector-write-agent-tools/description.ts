@@ -112,7 +112,10 @@ export function describeFor(
   }
   // A Kubernetes restart or scale (D3c): the approved pairs follow the listed text, so the model
   // names one it may use instead of guessing.
-  const tail = service === "kubernetes" ? k8sPairsSentence(k8sPairs) : "";
+  // A ticket change (`pinAs`): the listed text asks for a revision that only the gateway may give.
+  const pinAs = row.before?.pinAs;
+  const pinned = pinAs === undefined ? "" : ` Nimbus supplies \`${pinAs}\` itself: leave it out.`;
+  const tail = (service === "kubernetes" ? k8sPairsSentence(k8sPairs) : "") + pinned;
   const prefix = lead;
   const frame = wrapToolDescription(service, "").length;
   return `${prefix}${wrapToolDescription(service, listedDescription, CONNECTOR_WRITE_DESCRIPTION_MAX - prefix.length - frame - tail.length)}${tail}`;

@@ -3,7 +3,8 @@
 
 import { stripComments, stripStringLiterals } from "../lib.ts";
 import type { FileEntry, Violation } from "./_shared.ts";
-import { D42_EXECUTOR, D42_REGISTRY, d41Span, d42ExecutorPins } from "./bound-write-pins.ts";
+import { D42_LITERAL_RE, D42_NAMES, D42_STEP, D42_TOOLS } from "./bound-write-names.ts";
+import { D42_EXECUTOR, d41Span, d42ExecutorPins } from "./bound-write-pins.ts";
 import {
   createToolCallRe,
   D39_BUILDERS,
@@ -341,23 +342,6 @@ function d41OrderPin(f: FileEntry, code: string): Violation[] {
   }
   return out;
 }
-const D42_STEP = "packages/gateway/src/engine/prepare-step.ts";
-const D42_TOOLS = "packages/gateway/src/connectors/connector-writes/prepare-tools.ts";
-/** `withBound`, the one row builder that reads the prepare-tool set. */
-const D42_TYPES = "packages/gateway/src/connectors/connector-writes/types/bound-declaration.ts";
-const D42_WRITE_REGISTRY = "packages/gateway/src/connectors/connector-write-registry.ts";
-const D42_DIFF = "packages/gateway/src/connectors/connector-writes/diff.ts";
-const D42_LITERAL_RE = /\.write\.prepare\b/g;
-const D42_NAMES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
-  [/\binjectBoundFields\b/g, [D42_STEP, D42_EXECUTOR]],
-  [/\brunPrepareStep\b/g, [D42_STEP, D42_EXECUTOR]],
-  [/\bisPrepareActionType\b/g, [D42_STEP, D42_EXECUTOR, D42_REGISTRY]],
-  [/\bisPrepareToolId\b/g, [D42_TOOLS, D42_REGISTRY, D42_WRITE_REGISTRY]],
-  [/\brenderUnifiedDiff\b/g, [D42_STEP, D42_DIFF]],
-  [/\bPREPARE_TOOL_IDS\b/g, [D42_TOOLS, D42_TYPES, D42_EXECUTOR, D42_REGISTRY]],
-  [/\b(?:writeTable|WriteTable)\b/g, [D42_EXECUTOR]],
-  [/\bprepareToolIds\b/g, [D42_STEP, D42_TOOLS, D42_TYPES, D42_EXECUTOR, D42_REGISTRY]],
-];
 const D42_MUTATOR_RE = /\bPREPARE_TOOL_IDS\s*\.\s*(?:add|delete|clear)\s*\(/g;
 
 /**

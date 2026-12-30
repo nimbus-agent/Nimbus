@@ -90,8 +90,10 @@ import {
   changedSince,
   missingPin,
   PINNED_UNREAD_REFUSAL,
+  pinnedEntryRefusal,
   splitPin,
   watchSignIn,
+  withPinnedField,
 } from "./pinned-state.ts";
 import {
   boundInputRefusal,
@@ -318,7 +320,7 @@ interface GateScope {
    */
   step?: string | undefined;
   prepared?: PreparedWrite;
-  /** Written by `captureBeforePhase`: what a pinned write must still find (`unchangedPhase`). */
+  /** Written by `captureBeforePhase`: what a pinned write must still find. */
   pin?: string | undefined;
   /** Written by `preflightPhase` (D2): frees the per-workdir lock; `execute()` calls it when the run ends. */
   release?: () => void;
@@ -696,9 +698,8 @@ export class ToolExecutor {
    *   3. `preparePhase`       a bound write's prepare step (I54): its values and facts, or a refusal;
    *   4. `renderConfirmPhase`  the Wave 4 confirm text, or a refusal before anyone is asked;
    *   5. `approvalPhase`       a delegate (Wave 4: only with the typed text) or the local owner;
-   * and after the gate, in `execute()`: `dispatchBoundPhase`, the only place bound values are
-   * injected. A delegated approval therefore can never skip the prepare. The prepared facts reach
-   * only the local owner's prompt: a bound write is never delegated (`tryDelegatedApproval`).
+   * and after the gate, in `execute()`: `dispatchBoundPhase`, the only place bound and pinned values
+   * are injected. So a delegate can never skip the prepare, and a bound write is never delegated.
    */
   private async resolveHitlApproval(
     action: PlannedAction,
@@ -740,7 +741,7 @@ export class ToolExecutor {
     const outcome = await this.approvalPhase(action, preview, confirm, record, guardMail);
     // Last: on only under the same sign-in, and a pinned write only if nothing changed since the owner was asked.
     const again = () => this.readBeforeStateOf(action, opts, scope);
-    const moved = await changedSince(scope.pin, outcome.kind, again);
+    const moved = await changedSince(action, this.rows(), scope.pin, outcome.kind, again);
     const reason = moved ?? signInChanged(outcome.kind);
     if (reason === undefined) return outcome;
     refuseGate(record, reason);
@@ -883,7 +884,8 @@ export class ToolExecutor {
    * gate run's own prepare step, into the tool input, with every caller-side copy stripped.
    */
   private dispatchBoundPhase(action: PlannedAction, scope: GateScope): PlannedAction {
-    if (this.boundRowOf(action) === undefined) return action;
+    if (this.boundRowOf(action) === undefined)
+      return withPinnedField(action, this.rows(), scope.pin);
     const prepared = scope.prepared;
     // Fail closed: a bound row is never dispatched without its own gate run's prepared values.
     if (prepared === undefined)
@@ -1326,7 +1328,10 @@ export class ToolExecutor {
 
     // Reason for the rejected path: the user-declined message unless another rejection overwrites it.
     const record: GateRecord = { rejectReason: USER_DECLINED_REASON };
-    const boundRefusal = this.rowRefusal(action) ?? this.boundRefusal(action, requiresHITL, scope);
+    const boundRefusal =
+      this.rowRefusal(action) ??
+      this.boundRefusal(action, requiresHITL, scope) ??
+      pinnedEntryRefusal(action, this.rows(), scope.bind && requiresHITL);
 
     // Phases, in order: the ordered refusal checks then the prompt (a throw maps to a status), then
     // the audit row, then the egress row (I29), then the result.

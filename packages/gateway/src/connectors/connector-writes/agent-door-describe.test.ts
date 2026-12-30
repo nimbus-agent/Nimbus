@@ -5,7 +5,7 @@ import { describeFor } from "../../engine/connector-write-agent-tools.ts";
 import { serviceOf } from "../../engine/service-of.ts";
 import { describeApprovedWrite } from "./agent-door-describe.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
-import type { ConnectorWriteRow } from "./types.ts";
+import type { BeforeStateReader, ConnectorWriteRow } from "./types.ts";
 
 type JsonSchemaInput = Parameters<typeof toStandardSchema>[0];
 
@@ -44,6 +44,18 @@ describe("describeApprovedWrite", () => {
       describeFor(row, serviceOf(row.actionType), "Creates an issue.", [], []),
     );
     expect(out.inputSchema["required"]).toEqual(["title"]);
+  });
+
+  test("a revision the gateway supplies is said to be left out, and is not in the schema", () => {
+    const issue = ROW("linear_issue_update");
+    const before = { ...(issue.before as BeforeStateReader), pin: () => "1", pinAs: "revision" };
+    const row = { ...issue, before };
+    const properties = { title: { type: "string" }, revision: { type: "number" } };
+    const entry = entryWith("Give `revision`.", properties, ["title", "revision"]);
+    const out = describeApprovedWrite(row, entry, NO_SCOPE);
+    expect(out.description).toEndWith("Nimbus supplies `revision` itself: leave it out.");
+    expect(out.inputSchema).toMatchObject({ required: ["title"] });
+    expect(Object.keys(out.inputSchema["properties"] as object)).toEqual(["title"]);
   });
 
   test("a description holding forged closers has exactly one closer, at the end", () => {

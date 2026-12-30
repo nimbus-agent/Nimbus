@@ -348,6 +348,12 @@ export interface BeforeStateReader extends BeforeStateRead {
    * answer with the same result (`engine/pinned-state.ts`).
    */
   pin?(reply: unknown, picked: Readonly<Record<string, unknown>>, alsoReply: unknown): string;
+  /**
+   * The write's whole-number input field that carries the pin, for a service that compares it as it
+   * writes. The gateway fills it in after the approval instead of reading again; a caller that
+   * brings it is refused, and no door offers it.
+   */
+  readonly pinAs?: string;
 }
 
 /** `diff`: the change a bound write will make, rendered by the gateway (D1c); at most one per row. */

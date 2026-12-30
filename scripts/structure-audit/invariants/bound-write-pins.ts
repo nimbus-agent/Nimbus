@@ -134,6 +134,11 @@ export function d42ExecutorPins(f: FileEntry, code: string): Violation[] {
     span(/\bprivate\s+dispatchBoundPhase\s*\(/),
     "injectBoundFields must be called once, in dispatchBoundPhase",
   );
+  once(
+    /\bwithPinnedField\s*\(/g,
+    span(/\bprivate\s+dispatchBoundPhase\s*\(/),
+    "withPinnedField must be called once, in dispatchBoundPhase",
+  );
   const exec = span(/\basync\s+execute\s*\(/);
   const g = exec.indexOf("this.gateWithin(");
   const b = exec.indexOf("this.dispatchBoundPhase(");

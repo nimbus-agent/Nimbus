@@ -15,6 +15,7 @@
 //                fields (`expectedHeadSha`, `planFile`, `planSha256`, `changeSetId`, `diffSha256`)
 //                removed from `properties` and `required`, then the structural allowlist rebuild.
 import { describeFor, type K8sPair } from "../../engine/connector-write-agent-tools.ts";
+import { gatewayFields } from "../../engine/pinned-state.ts";
 import { serviceOf } from "../../engine/service-of.ts";
 import { offeredInputJsonSchema } from "../../engine/user-mcp-agent-tools.ts";
 import type { ConnectorWriteRow } from "./types.ts";
@@ -55,9 +56,6 @@ export function describeApprovedWrite(
       scope.workdirs,
       scope.k8sPairs,
     ),
-    inputSchema: offeredInputJsonSchema(
-      entrySchema,
-      row.bound === undefined ? [] : row.bound.binds.map((b) => b.field),
-    ),
+    inputSchema: offeredInputJsonSchema(entrySchema, gatewayFields(row)),
   };
 }
