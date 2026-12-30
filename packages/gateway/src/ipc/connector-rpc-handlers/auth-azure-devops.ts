@@ -1,5 +1,5 @@
 // `connector.auth azure_devops`: an organization and a personal access token for it. Azure DevOps is asked who the token
-// belongs to and whether it may read tickets and list projects (one egress row first, I29); the three values are stored together.
+// belongs to and whether it may read tickets, list projects and read code (one egress row first, I29); the three values are stored together.
 
 import {
   AdoNotAllowed,
@@ -7,6 +7,7 @@ import {
   lookUpTokenOwner,
   parseOrg,
   SIGN_IN_WHAT,
+  type TokenOwner,
 } from "../../connectors/azure-devops-sync.ts";
 import {
   deleteConnectorSecret,
@@ -25,7 +26,10 @@ const SERVICE_ID = "azure_devops";
 
 const NOT_ACCEPTED =
   "Azure DevOps did not accept this token for the organization: it may be mistyped, expired, or made for another one.";
-const RIGHTS = "It needs the rights Work Items (Read) and Project and Team (Read).";
+const RIGHTS =
+  "It needs the rights Work Items (Read) and Project and Team (Read), and Code (Read) for pull requests.";
+const NO_CODE =
+  "This token does not seem to have the right Code (Read), so Nimbus reads tickets but no pull requests. To add them, sign in again with a token that has it.";
 
 function refuse(message: string): never {
   throw new ConnectorRpcError(-32602, `${message} Nothing was stored.`);
@@ -60,14 +64,14 @@ async function confirm(
   ctx: ConnectorRpcHandlerContext,
   org: string,
   token: string,
-): Promise<string> {
+): Promise<Extract<TokenOwner, { kind: "ok" }>> {
   appendProbeRow(ctx, SERVICE_ID);
   const owner = await lookUpTokenOwner({ org, token }, ctx.azureDevopsFetch).catch((err: unknown) =>
     refuse(whyNot(err, org)),
   );
   switch (owner.kind) {
     case "ok":
-      return owner.userId;
+      return owner;
     case "anonymous":
       return refuse(NOT_ACCEPTED);
     case "no_ticket_right":
@@ -98,7 +102,7 @@ export async function connectorAuthAzureDevops(
   const org = orgOf(textOf(ctx, "org"));
   const token = textOf(ctx, "personalAccessToken", "token");
   if (token === "") refuse("Azure DevOps needs a personal access token (--token <t>).");
-  const userId = await confirm(ctx, org, token);
+  const { userId, readsCode } = await confirm(ctx, org, token);
 
   const { vault } = ctx;
   const before = {
@@ -113,5 +117,6 @@ export async function connectorAuthAzureDevops(
   await writeConnectorSecret(vault, SERVICE_ID, "org", org);
   await writeConnectorSecret(vault, SERVICE_ID, "user_id", userId);
   await writeConnectorSecret(vault, SERVICE_ID, "token", token);
-  return registerAndSucceed(ctx.localIndex, SERVICE_ID, "verified");
+  const hit = registerAndSucceed(ctx.localIndex, SERVICE_ID, "verified");
+  return readsCode ? hit : { ...hit, value: { ...(hit.value as object), note: NO_CODE } };
 }

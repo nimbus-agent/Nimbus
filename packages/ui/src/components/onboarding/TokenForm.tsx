@@ -24,7 +24,7 @@ const ANY_TOKEN: TokenKind = {
 const KINDS: Readonly<Record<string, TokenKind>> = {
   azure_devops: {
     organization: true,
-    note: "Make the token for this one organization, with the rights Work Items (Read) and Project and Team (Read).",
+    note: "Make the token for this one organization, with the rights Work Items (Read) and Project and Team (Read), and Code (Read) for pull requests.",
   },
 };
 

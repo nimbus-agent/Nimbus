@@ -1,4 +1,5 @@
 import { printConnectorAuthHelpPointer } from "../../lib/connector-oauth-env-help.ts";
+import { noteLines } from "../../lib/notes.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { applyConnectorAuthParamsForService } from "./auth-appliers.ts";
 import { confirmUnencrypted, unencryptedRefusal } from "./auth-appliers-prometheus.ts";
@@ -25,6 +26,8 @@ type AuthReply = {
   restarted?: string[];
   /** Google Cloud: no project was given, so the gateway took the one the key file names. */
   keyFileProject?: string;
+  /** What the new credential cannot do. */
+  note?: string;
 };
 
 async function authCallWithTimeoutGuidance(
@@ -130,6 +133,7 @@ function printSignInResult(res: AuthReply): void {
       `Project: ${res.keyFileProject} (the key file names it). To index another one, sign in again with --gcp-project-id <id>.`,
     );
   }
+  for (const line of noteLines([res])) console.log(line);
   if (res.restarted !== undefined && res.restarted.length > 0) {
     console.log(`Syncing again: ${res.restarted.join(", ")}`);
   }
