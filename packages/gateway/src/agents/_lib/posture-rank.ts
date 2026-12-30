@@ -25,7 +25,8 @@ const known = (value: number, why: string): PostureFactor => ({ value, known: tr
 const unknown = (why: string): PostureFactor => ({ value: 1, known: false, why });
 
 function exploitabilityOf(f: PostureFinding): PostureFactor {
-  if (f.wizType === "THREAT_DETECTION") return known(2, "threat detected");
+  if (f.source === "guardduty" || f.wizType === "THREAT_DETECTION")
+    return known(2, "threat detected");
   if (f.wizType === "TOXIC_COMBINATION") return known(1.5, "toxic combination");
   if (f.source === "wiz" && f.wizType === null) return unknown("no issue type");
   return known(1, "no exploit signal");

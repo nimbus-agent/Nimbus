@@ -2,6 +2,15 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.29.1](https://github.com/nimbus-agent/Nimbus/compare/v12.29.0...v12.29.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **ipc:** an agent on the MCP server cannot approve its own request ([#2914](https://github.com/nimbus-agent/Nimbus/issues/2914)) ([7b290cf](https://github.com/nimbus-agent/Nimbus/commit/7b290cfb29d265af00d739bfc729a73ced32a079))
+* single-quoted settings, a clearer team error and a line that says no action ran ([#2911](https://github.com/nimbus-agent/Nimbus/issues/2911)) ([d47feff](https://github.com/nimbus-agent/Nimbus/commit/d47feff0e105282972fc4fa4f5cc8862f002e5ef))
+* **team:** a colleague's Proton Mail tool never uses the owner's own Bridge ([#2917](https://github.com/nimbus-agent/Nimbus/issues/2917)) ([ac609fa](https://github.com/nimbus-agent/Nimbus/commit/ac609fa164cc204792eaa806947841f0c871042e))
+
 ## [12.29.0](https://github.com/nimbus-agent/Nimbus/compare/v12.28.0...v12.29.0) (2026-12-30)
 
 

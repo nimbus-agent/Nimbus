@@ -225,7 +225,12 @@ describe("Outlook calendar over real SQLite", () => {
     };
     const r = await sync(outl3);
     expect(requests[0]?.toString()).toBe(mailLink);
-    expect(requests[1]?.pathname).toBe("/v1.0/me/calendarView/delta");
+    expect(requests.slice(1).map((url) => url.pathname)).toEqual([
+      "/v1.0/me",
+      "/v1.0/me/mailFolders/sentitems/messages/delta",
+      "/v1.0/me/mailFolders/archive/messages/delta",
+      "/v1.0/me/calendarView/delta",
+    ]);
     expect(r.cursor?.startsWith("nimbus-outl4:")).toBe(true);
     expect(externalIds(db, "service = 'outlook' AND type = 'email'")).toEqual([
       "new-mail",

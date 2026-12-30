@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ConnectorTile } from "../../../src/components/dashboard/ConnectorTile";
+import { toConnectorStatus } from "../../../src/ipc/connector-status";
 import type { ConnectorHealth, ConnectorStatus } from "../../../src/ipc/types";
 
 describe("ConnectorTile", () => {
@@ -103,5 +104,23 @@ describe("ConnectorTile: lastError is shown only for a paused or rate-limited co
     render(<ConnectorTile name={c.name} status={c} highlighted={false} />);
     expect(screen.queryByTestId("connector-reason")).toBeNull();
     expect(screen.queryByText(/HTTP 500/)).toBeNull();
+  });
+});
+
+describe("ConnectorTile: a sync that did not read everything", () => {
+  it("says so with the reason the gateway sent, and nothing otherwise", () => {
+    const status = toConnectorStatus({
+      serviceId: "azure",
+      healthState: "healthy",
+      stoppedEarly: "azure page cap",
+    });
+    if (status === null) throw new Error("not mapped");
+    const { unmount } = render(<ConnectorTile name="Azure" status={status} highlighted={false} />);
+    expect(screen.getByText(/did not read everything: azure page cap/)).toBeInTheDocument();
+    unmount();
+    render(
+      <ConnectorTile name="A" status={{ name: "a", health: "healthy" }} highlighted={false} />,
+    );
+    expect(screen.queryByText(/did not read everything/)).toBeNull();
   });
 });

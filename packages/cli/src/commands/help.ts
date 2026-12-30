@@ -47,7 +47,7 @@ ASK & SEARCH
 AGENTS — read-only briefs over the local index
   nimbus catchup [--since 3d]        Retrospective digest, weighted by your own involvement
   nimbus expert <topic>              Who has the most context on a topic or file
-  nimbus impact <file-or-PR-url>     Reverse-dependency blast radius across services / pipelines
+  nimbus impact <file|package|PR>    Reverse-dependency blast radius across services / pipelines
   nimbus why <ref>                   Why a line, file or PR is the way it is — six evidence lanes
   nimbus owners <path>               Who WROTE this code, from git blame (not an approval list)
   nimbus glossary [<term>] [--limit <n>] [--json] [--refresh | --rebuild [--yes]]

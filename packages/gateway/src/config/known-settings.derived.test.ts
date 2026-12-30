@@ -219,6 +219,7 @@ describe("no key is missing from the list", () => {
       ["config/config-explain.ts", "explains settings the loaders read"],
       ["config/pack-settable.ts", "the pack lists, checked below"],
       ["access/sync.ts", "takes the type of a loaded section"],
+      ["connectors/guardduty-sync.ts", "takes the type of a loaded section"],
       ["packs/pack-install.ts", "parses one quoted value of a pack"],
       ["policy/policy-toml.ts", "reads the org policy file"],
       ["runbook/runbook-loader.ts", "reads runbook files"],

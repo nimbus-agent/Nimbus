@@ -357,6 +357,7 @@ It needs a terminal, and takes no `--yes` and no scripted consent. Nimbus reads 
 nimbus incident security PXXXXX                # the provider's id, an item id or a record id (inc_...)
 nimbus incident security '#42' --since 7d      # a FireHydrant incident by its number; look 7 days back
 nimbus incident security okta:<event uuid> --json
+nimbus incident security guardduty:<finding id>   # a threat Amazon GuardDuty found
 ```
 
 | Flag | Description |
@@ -364,6 +365,6 @@ nimbus incident security okta:<event uuid> --json
 | `--since <duration>` | How long before the incident's start to look for sign-in events and deployments, `1h` to `90d` (default `24h`). The window ends with the incident, or now while it is open. |
 | `--json` | Print the typed findings instead of the brief. |
 
-The id may be a FireHydrant or PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a GitGuardian incident, or an Okta event. The brief lists the addresses, links and SHA-256 hashes seen (written so that nothing opens them by accident), the Okta events that share an address or an account with the incident, the services it touches and their owners, what Wiz reports open on those services, their deployments in the window that still have open critical or high findings, your matching runbooks, and commands you may want to run. Nimbus runs none of them. An indicator is something that was seen, not a verdict.
+The id may be a FireHydrant or PagerDuty incident, a Jira Service Management alert, a Wiz threat detection, a [GuardDuty threat](./security.md#aws-security-services-aws_security), a GitGuardian incident, or an Okta event. The brief lists the addresses, links and SHA-256 hashes seen (written so that nothing opens them by accident), the Okta events that share an address or an account with the incident, the services it touches and their owners, what Wiz reports open on those services, their deployments in the window that still have open critical or high findings, your matching runbooks, and commands you may want to run. Nimbus runs none of them. An indicator is something that was seen, not a verdict.
 
-What could not be read is said above the summary, and an empty section says whether its source was read. A service is found by its name (FireHydrant, a Wiz service tag), by `pagerduty_services` of a `[ci.service.*]` block, by the incident record (Jira) or by the finding's repository. **Local socket only**, with every restriction of `nimbus security`; no model rewords it.
+What could not be read is said above the summary, and an empty section says whether its source was read. A service is found by its name (FireHydrant, a Wiz or GuardDuty service tag), by `pagerduty_services` of a `[ci.service.*]` block, by the incident record (Jira) or by the finding's repository. **Local socket only**, with every restriction of `nimbus security`; no model rewords it.

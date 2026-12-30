@@ -4,6 +4,7 @@ import type { Database } from "bun:sqlite";
 import { getConnectorHealth } from "../../connectors/health.ts";
 import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
 import { statusLastError } from "../status-last-error.ts";
+import { stoppedEarlyOf } from "../stopped-early.ts";
 import type { SyncStatus } from "../types.ts";
 
 export function connectorDepth(
@@ -52,6 +53,7 @@ function syncStatusOf(
     healthRetryAfterMs: health.retryAfter === undefined ? null : health.retryAfter.getTime(),
     depth,
     enabled: status !== "paused",
+    ...stoppedEarlyOf(db, serviceId),
   };
 }
 

@@ -347,6 +347,37 @@ test("a v2 session ratchets both rows to 2; an old-wire hello for that peer gets
   expect(await oldWireHello(port, askerKp)).toEqual({ closed: true, bytes: 0 });
 });
 
+test("every session notes the time on both sides, also between peers that already speak v2", async () => {
+  const h = startFederation();
+  await h.built.lanServer.start();
+  stop = () => h.built.lanServer.stop();
+  const port = h.built.lanServer.listenAddr()?.port as number;
+  const askerKp = generateBoxKeypair();
+  h.index.addLanPeer({
+    peerId: "peer:asker",
+    peerPubkey: askerKp.publicKey,
+    direction: "inbound",
+    protoVersion: 2,
+  });
+  const asker = askerSide(h.identity.publicKey, port);
+  asker.index.markLanPeerProto(h.identity.publicKey, 2);
+  const before = Date.now();
+  await sendFederatedOverWire({
+    host: "127.0.0.1",
+    port,
+    selfKp: askerKp,
+    peerPubkey: h.identity.publicKey,
+    method: "federation.query",
+    params: { namespace: "none", purpose: "test" },
+    answerTimeoutMs: 5000,
+    link: lanLinkFor(asker.row(), asker.index),
+  });
+  const host = h.index.getLanPeerByPubkey(askerKp.publicKey);
+  for (const seen of [host?.last_seen_at, asker.row().last_seen_at]) {
+    expect(Date.parse(seen ?? "")).toBeGreaterThanOrEqual(before);
+  }
+});
+
 test("FS3: a peer recorded at 1 that has never completed a v2 session gets no old-wire service", async () => {
   const h = startFederation();
   await h.built.lanServer.start();

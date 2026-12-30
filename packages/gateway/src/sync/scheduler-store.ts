@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { dbRun } from "../db/write.ts";
+import { clearStoppedEarly } from "./stopped-early.ts";
 
 export type PersistedSchedulerStatus = "ok" | "backoff" | "error";
 
@@ -258,6 +258,7 @@ export function clearSchedulerCursor(db: Database, serviceId: string): void {
 
 export function deleteSchedulerStateRow(db: Database, serviceId: string): void {
   dbRun(db, `DELETE FROM scheduler_state WHERE service_id = ?`, [serviceId]);
+  clearStoppedEarly(db, serviceId);
 }
 
 export function insertSyncTelemetry(

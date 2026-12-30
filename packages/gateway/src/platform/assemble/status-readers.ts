@@ -10,13 +10,23 @@ import type { LocalIndex } from "../../index/local-index.ts";
 import type { StatusReaders } from "../../ipc/admin-status-rpc.ts";
 import type { PolicyGate } from "../../policy/policy-gate.ts";
 
+/** A peer counts as reachable this long after its last session, in either direction. */
+const PEER_REACHABLE_MS = 15 * 60_000;
+
+/** One peer's row in the snapshot. */
+function peerStatus(peerId: string, seenAt: string | null, now: number) {
+  if (seenAt === null) return { peerId, reachable: false };
+  const lastSeenMs = Date.parse(seenAt);
+  return { peerId, reachable: now - lastSeenMs <= PEER_REACHABLE_MS, lastSeenMs };
+}
+
 /**
  * Build the observability snapshot readers (Task 15). Each accessor is cheap + synchronous so the
  * snapshot can be assembled on every admin.status / GET /v1/admin/status / GET /metrics call.
  *
  * REAL: policyState (policyGate.status), connectors (CONNECTOR_SERVICE_IDS × isConnectorAllowed +
  * live mesh health), audit (audit_log COUNT + latest row_hash + 1h append rate), hitl (what colleagues
- * wait for, their votes apart), peers (localIndex.listLanPeers), identity.operatorValid (isOperatorValid
+ * wait for, their votes apart), peers (localIndex.listLanPeers, seen in the last 15 minutes), identity.operatorValid (isOperatorValid
  * when identity wired).
  * STUBBED: namespaces = [] (no cheap subscriber-count accessor), syncFreshnessMs derived best-effort
  * from the most-recent connector lastSuccessfulSync (0 when none).
@@ -32,11 +42,7 @@ export function buildStatusReaders(deps: {
   return {
     policyState: () => policyGate.status(),
     peers: () =>
-      localIndex.listLanPeers().map((p) => ({
-        peerId: p.peer_id,
-        reachable: p.last_seen_at !== null,
-        ...(p.last_seen_at === null ? {} : { lastSeenMs: Date.parse(p.last_seen_at) }),
-      })),
+      localIndex.listLanPeers().map((p) => peerStatus(p.peer_id, p.last_seen_at, Date.now())),
     connectors: () => {
       const health = new Map(getAllConnectorHealth(db).map((h) => [h.connectorId, h]));
       return CONNECTOR_SERVICE_IDS.filter((id) => !isRetiredConnector(id)).map((id) => {

@@ -68,6 +68,14 @@ describe("watchSync", () => {
     });
   });
 
+  test("a sync that did not read everything says so, and is still done", async () => {
+    const result = await watched([OK, { ...OK, stoppedEarly: "azure page cap" }]).run();
+    expect(result).toMatchObject({
+      kind: "done",
+      line: expect.stringMatching(/^Synced: jira .*\nIt did not read everything: azure page cap$/),
+    });
+  });
+
   for (const [healthState, text] of [
     ["rate_limited", "takes no more requests"],
     ["unauthenticated", "Sign in: nimbus connector auth jira"],
@@ -213,6 +221,13 @@ describe("nimbus connector sync without a terminal", () => {
     await runConnector(["list"]);
     expect(out.stdout).toContain("Syncing now:");
     expect(out.stdout).toContain("jira   queued behind 1 other sync");
+    expect(out.stdout).not.toContain("did not read everything");
+  });
+
+  test("list names a connector whose last sync did not read everything", async () => {
+    answering([{ ...OK, itemCount: 1, consecutiveFailures: 0, stoppedEarly: "alert cap" }]);
+    await runConnector(["list"]);
+    expect(out.stdout).toContain("The last sync did not read everything:\n  jira   alert cap");
   });
 });
 

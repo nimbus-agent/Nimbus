@@ -4,6 +4,13 @@ import type { Database } from "bun:sqlite";
 import type { GapNote } from "@nimbus-dev/sdk";
 import { SEVERITY_RANK } from "../../security/findings/finding-query.ts";
 import type { FindingSeverity } from "../../security/findings/normalize.ts";
+import {
+  type GuarddutySetting,
+  guarddutyCoverage,
+  guarddutyOffGap,
+  guarddutyRemedy,
+} from "./guardduty-coverage.ts";
+import { readThreats } from "./posture-guardduty.ts";
 import { type RankedPosture, rankPosture } from "./posture-rank.ts";
 import { readTrivy, readWiz, readWorkloads, sourceState, wizOpenWalk } from "./posture-sources.ts";
 import type {
@@ -15,6 +22,7 @@ import type {
   PostureScope,
   PostureService,
   PostureSource,
+  PostureSourceState,
 } from "./posture-types.ts";
 import { hardenedPlain } from "./render.ts";
 
@@ -30,6 +38,7 @@ export type PostureBuildContext = {
   readonly services: readonly PostureService[] | null;
   readonly projectRepos: Readonly<Record<string, string>>;
   readonly trivyEnabled: boolean;
+  readonly guardduty: GuarddutySetting;
   readonly now: number;
 };
 
@@ -85,13 +94,20 @@ function laneSummary(
   return { covered, total, bySeverity, topResources };
 }
 
-const REMEDY: Readonly<Record<PostureSource, string>> = {
+const REMEDY: Readonly<Record<Exclude<PostureSource, "guardduty">, string>> = {
   wiz: "nimbus connector auth wiz",
   kubernetes: "nimbus connector auth kubernetes",
   trivy: "set `[trivy] enabled = true` in nimbus.toml, then restart the gateway",
 };
 
-function targetGaps(scope: PostureScope): GapNote[] {
+const UNREADABLE: ReadonlySet<string> = new Set<PostureSourceState>([
+  "not_connected",
+  "off",
+  "misconfigured",
+  "unauthenticated",
+]);
+
+function targetGaps({ scope, guardduty }: PostureBuildContext): GapNote[] {
   const gap = (detail: string, remediation: string): GapNote => ({
     category: "missing_relation_emit",
     detail,
@@ -113,7 +129,7 @@ function targetGaps(scope: PostureScope): GapNote[] {
   if (scope.cloud === "none") {
     out.push(
       gap(
-        "This target names no cloud account, so Wiz findings were not looked at.",
+        `This target names no cloud account, so Wiz findings${guardduty.kind === "on" ? " and GuardDuty threats" : ""} were not looked at.`,
         `set \`accounts = ["<account id or name>"]\` under ${table}`,
       ),
     );
@@ -138,19 +154,23 @@ function targetGaps(scope: PostureScope): GapNote[] {
 }
 
 function gapsOf(
+  db: Database,
   ctx: PostureBuildContext,
   sources: PostureBrief["coverage"]["sources"],
   sameNameAccounts: number,
 ): GapNote[] {
-  const gaps = targetGaps(ctx.scope);
+  const gaps = targetGaps(ctx);
   for (const s of sources) {
-    if (s.state !== "not_connected" && s.state !== "off" && s.state !== "unauthenticated") continue;
+    if (!UNREADABLE.has(s.state)) continue;
     gaps.push({
       category: "missing_connector",
       detail: `\`${s.source}\` cannot be read for this target.`,
-      remediation: REMEDY[s.source],
+      remediation: s.source === "guardduty" ? guarddutyRemedy(db, ctx.guardduty) : REMEDY[s.source],
     });
   }
+  const covered = sources.some((s) => s.source === "guardduty");
+  const off = covered || ctx.scope.cloud === "none" ? null : guarddutyOffGap(db, ctx.guardduty);
+  if (off !== null) gaps.push(off);
   if (ctx.services === null) {
     gaps.push({
       category: "missing_relation_emit",
@@ -174,6 +194,11 @@ function unplacedLack(cloud: PostureScope["cloud"]): PostureBrief["coverage"]["w
   return cloud.accounts.length === 0 ? "project" : "account or project";
 }
 
+function unplacedBy(scope: PostureScope): PostureBrief["coverage"]["guarddutyUnplacedBy"] {
+  if (typeof scope.cloud === "object" && scope.cloud.projects.length > 0) return "project";
+  return scope.kind === "target" ? "name" : "asked_name";
+}
+
 export function buildPostureBrief(
   db: Database,
   input: PostureInput,
@@ -184,21 +209,25 @@ export function buildPostureBrief(
   const minSeverity = input.minSeverity ?? "info";
   const limit = input.limit ?? POSTURE_DEFAULT_LIMIT;
   const wiz = readWiz(db, scope);
+  const threats = readThreats(db, scope);
   const workloads = readWorkloads(db, scope);
   const trivy = readTrivy(db, scope, ctx.projectRepos);
-  const all = [...wiz.findings, ...workloads.findings, ...trivy.findings];
+  const all = [...wiz.findings, ...threats.findings, ...workloads.findings, ...trivy.findings];
   const wanted = all.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK[minSeverity]);
   const ranked = rankPosture(wanted, scope, ctx.services);
 
   const hasCloud = scope.cloud !== "none";
-  const needed: PostureSource[] = [];
-  if (hasCloud) needed.push("wiz");
-  if (scope.cluster) needed.push("kubernetes");
-  if (scope.repos.length > 0) needed.push("trivy");
-  const sources = needed.map((source) => ({
-    source,
-    ...sourceState(db, source, ctx.trivyEnabled),
-  }));
+  const sources: PostureBrief["coverage"]["sources"][number][] = [];
+  const need = (source: Exclude<PostureSource, "guardduty">): void => {
+    sources.push({ source, ...sourceState(db, source, ctx.trivyEnabled) });
+  };
+  if (hasCloud) need("wiz");
+  const { notRead, ...guardduty } = guarddutyCoverage(db, ctx.guardduty, ctx.now);
+  // Switched off it is no source of this report, unless it still shows what was read before.
+  const hasGuardduty = hasCloud && (ctx.guardduty.kind !== "off" || threats.stored > 0);
+  if (hasGuardduty) sources.push({ source: "guardduty", ...guardduty });
+  if (scope.cluster) need("kubernetes");
+  if (scope.repos.length > 0) need("trivy");
   const wizState = sources.find((s) => s.source === "wiz")?.state;
   const wizRead =
     wizState !== undefined && wizState !== "not_connected" && wizState !== "never_synced";
@@ -207,7 +236,7 @@ export function buildPostureBrief(
     agentVersion: 1,
     generatedAt: ctx.now,
     latencyMs: 0,
-    gaps: gapsOf(ctx, sources, accountsNamed),
+    gaps: gapsOf(db, ctx, sources, accountsNamed),
     query: {
       scope: {
         kind: scope.kind,
@@ -229,6 +258,9 @@ export function buildPostureBrief(
       wizOpenWalk: wizRead ? wizOpenWalk(db) : null,
       wizUnplaced: wiz.unplaced,
       wizUnplacedLack: unplacedLack(scope.cloud),
+      guarddutyNotRead: hasGuardduty ? notRead : [],
+      guarddutyUnplaced: threats.unplaced,
+      guarddutyUnplacedBy: unplacedBy(scope),
       uncheckedWorkloads: workloads.unchecked,
       trivyUnplaced: trivy.unplaced,
       reposNotRead: trivy.reposNotRead.map((r) => hardenedPlain(r, ID_MAX)),

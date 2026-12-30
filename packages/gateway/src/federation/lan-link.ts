@@ -14,7 +14,7 @@ export interface LanLinkRow {
  */
 export function lanLinkFor(
   row: LanLinkRow,
-  index: Pick<LocalIndex, "markLanPeerProto" | "getLanPeerByPubkey">,
+  index: Pick<LocalIndex, "markLanPeerProto" | "getLanPeerByPubkey" | "noteLanPeerSeen">,
 ): LanLink {
   return {
     // Read when the handshake completes, not when the link is built: another exchange may have
@@ -24,5 +24,6 @@ export function lanLinkFor(
       return row.proto_version === 2 || live === 2 ? 2 : 1;
     },
     onNegotiated: (version) => index.markLanPeerProto(row.peer_pubkey, version),
+    onSession: () => index.noteLanPeerSeen(row.peer_pubkey),
   };
 }

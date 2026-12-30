@@ -55,6 +55,7 @@ async function brief(scope: PostureScope, o: Opts = {}) {
     scope,
     services,
     trivyEnabled,
+    guardduty: { kind: "off" },
     accountsNamed,
     projectRepos,
     notify: () => {},

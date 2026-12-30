@@ -17,7 +17,10 @@ export function formatPrometheus(s: GatewayStatus): string {
   gauge("nimbus_policy_signature_valid", "1 if the active org policy signature is valid");
   L.push(`nimbus_policy_signature_valid ${s.policy.signatureValid ? 1 : 0}`);
 
-  gauge("nimbus_peer_reachable", "1 if a federated peer is reachable");
+  gauge(
+    "nimbus_peer_reachable",
+    "1 if a federated peer had a session with this gateway in the last 15 minutes",
+  );
   for (const p of s.peers)
     L.push(`nimbus_peer_reachable{peer="${esc(p.peerId)}"} ${p.reachable ? 1 : 0}`);
 

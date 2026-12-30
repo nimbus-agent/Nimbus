@@ -1,6 +1,7 @@
 // What kept the security incident brief from being whole, said above `## Summary` (I31). The renderer and
 // `brief-contract.ts` both call `securityIncidentDisclosures`.
 import type { Disclosure } from "./brief-disclosures.ts";
+import { regionsNotReadLine } from "./guardduty-coverage.ts";
 import { SOURCE_STATE_TEXT } from "./posture-disclosures.ts";
 import type { SecurityIncidentBrief, SecurityIncidentSource } from "./security-incident-types.ts";
 
@@ -9,6 +10,7 @@ export const INCIDENT_SOURCE_LABELS: Readonly<Record<SecurityIncidentSource, str
   pagerduty: "PagerDuty",
   jira: "Jira Service Management",
   wiz: "Wiz",
+  guardduty: "GuardDuty",
   gitguardian: "GitGuardian",
   okta: "Okta",
 };
@@ -16,7 +18,7 @@ export const INCIDENT_SOURCE_LABELS: Readonly<Record<SecurityIncidentSource, str
 function sourceLines(s: SecurityIncidentBrief["coverage"]["sources"][number]): string[] {
   const name = INCIDENT_SOURCE_LABELS[s.source];
   const out: string[] = [];
-  if (s.state !== "ok") {
+  if (s.state !== "ok" && s.state !== "partly_read") {
     const what =
       s.lastSyncMs === null
         ? "what it knows is absent"
@@ -35,6 +37,8 @@ function sourceLines(s: SecurityIncidentBrief["coverage"]["sources"][number]): s
 
 export function securityIncidentDisclosures(b: SecurityIncidentBrief): readonly Disclosure[] {
   const lines = b.coverage.sources.flatMap(sourceLines);
+  const regions = regionsNotReadLine(b.coverage.guarddutyNotRead);
+  if (regions !== null) lines.push(regions);
   if (!b.incident.startKnown) {
     lines.push("The source gives no start time: the last change of the item stands in for it.");
   }

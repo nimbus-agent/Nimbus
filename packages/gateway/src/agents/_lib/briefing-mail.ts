@@ -75,6 +75,10 @@ function addGmail(acc: MailAcc, r: MailRow, meta: Meta): void {
 }
 
 function addOutlook(acc: MailAcc, r: MailRow, meta: Meta, sinceMs: number): void {
+  // Only the inbox holds mail that waits: a row from Sent or Archive names its folder.
+  // lane-census: scope=email service=outlook
+  const folder = meta["folder"];
+  if (folder !== undefined) return;
   // lane-census: scope=email service=outlook
   const isRead = meta["is_read"];
   if (typeof isRead !== "boolean") {

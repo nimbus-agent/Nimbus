@@ -52,6 +52,8 @@ export interface LanLink {
   known: 1 | 2;
   /** Called once, when a v2 handshake completes with a peer that was still recorded at 1. */
   onNegotiated?: ((version: 2) => void) | undefined;
+  /** Called when any handshake completes with this peer. Must not throw. */
+  onSession?: (() => void) | undefined;
 }
 
 /** The text a stale pin or a re-installed peer produces (spec section 9: message 1 fails silently). */
@@ -200,6 +202,7 @@ export async function sendFederatedOverWire(opts: SendFederatedOverWireOptions):
   const request = new TextEncoder().encode(JSON.stringify({ id: 1, method, params }));
   const reply = await exchangeV2(host, port, selfKp, peerPubkey, request, limits, () => {
     if (link.known === 1) link.onNegotiated?.(2);
+    link.onSession?.();
   });
   const resp = JSON.parse(new TextDecoder().decode(reply)) as {
     result?: unknown;

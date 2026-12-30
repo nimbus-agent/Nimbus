@@ -5,7 +5,9 @@ import {
   deleteConnectorSecret,
   writeConnectorSecret,
 } from "../../../connectors/connector-vault.ts";
+import { GUARDDUTY_SERVICE_ID } from "../../../connectors/guardduty/threat-mapping.ts";
 import type { LocalIndex } from "../../../index/local-index.ts";
+import { clearSchedulerCursor } from "../../../sync/scheduler-store.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import { ConnectorRpcError } from "../../connector-rpc-shared.ts";
 import { registerAndSucceed } from "../auth-verify.ts";
@@ -67,6 +69,8 @@ export async function connectorAuthAws(
     }
     await persistAwsProfileOnly(vault, prof, reg);
   }
+  // It may be another account: what GuardDuty's sync remembers per Region is of the old one.
+  clearSchedulerCursor(localIndex.getDatabase(), GUARDDUTY_SERVICE_ID);
   return registerAndSucceed(localIndex, "aws");
 }
 

@@ -2,17 +2,22 @@
 // `## Summary`, where a rewrite cannot reach it. The renderer and `brief-contract.ts` both call `postureDisclosures`.
 
 import type { Disclosure } from "./brief-disclosures.ts";
+import { regionsNotReadLine } from "./guardduty-coverage.ts";
 import type { PostureBrief, PostureSource, PostureSourceState } from "./posture-types.ts";
 
 export const POSTURE_SOURCE_LABELS: Readonly<Record<PostureSource, string>> = {
   wiz: "Wiz",
+  guardduty: "GuardDuty",
   kubernetes: "Kubernetes",
   trivy: "Trivy",
 };
 
-/** Why a source could not be read, after its name. */
-export const SOURCE_STATE_TEXT: Readonly<Record<Exclude<PostureSourceState, "ok">, string>> = {
+/** Why a source could not be read, after its name. `partly_read` has a line of its own, which names the Regions. */
+export const SOURCE_STATE_TEXT: Readonly<
+  Record<Exclude<PostureSourceState, "ok" | "partly_read">, string>
+> = {
   off: "is switched off",
+  misconfigured: "is not read, because its settings hold a mistake",
   not_connected: "is not connected",
   paused: "is paused",
   unauthenticated: "was refused at its last sync (sign in again)",
@@ -21,7 +26,7 @@ export const SOURCE_STATE_TEXT: Readonly<Record<Exclude<PostureSourceState, "ok"
 };
 
 function sourceLine(s: PostureBrief["coverage"]["sources"][number]): string | null {
-  if (s.state === "ok") return null;
+  if (s.state === "ok" || s.state === "partly_read") return null;
   const what =
     s.lastSyncMs === null
       ? "its findings may be absent or incomplete"
@@ -44,17 +49,43 @@ function counted(n: number, one: string, many: string): string | null {
   return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
 }
 
+type UnplacedBy = PostureBrief["coverage"]["guarddutyUnplacedBy"];
+
+const UNPLACED_REMEDY: Readonly<Record<UnplacedBy, string>> = {
+  project: "GuardDuty does not know Wiz projects",
+  name: "write the 12-digit id into `accounts`",
+  asked_name: "ask for the account by its 12-digit id",
+};
+
+function unplacedThreatsLine(c: PostureBrief["coverage"]): string | null {
+  const remedy = UNPLACED_REMEDY[c.guarddutyUnplacedBy];
+  const [one, many] =
+    c.guarddutyUnplacedBy === "project"
+      ? ["an account that `accounts` does not name", "accounts that `accounts` does not name"]
+      : [
+          "an account that is known only by its number",
+          "accounts that are known only by their number",
+        ];
+  return counted(
+    c.guarddutyUnplaced,
+    `open GuardDuty threat is in ${one}, so it may belong here and is not shown: ${remedy}.`,
+    `open GuardDuty threats are in ${many}, so they may belong here and are not shown: ${remedy}.`,
+  );
+}
+
 export function postureDisclosures(b: Pick<PostureBrief, "coverage">): readonly Disclosure[] {
   const c = b.coverage;
   const lack = c.wizUnplacedLack;
   const lines = [
     ...c.sources.map(sourceLine),
+    regionsNotReadLine(c.guarddutyNotRead),
     wizWalkLine(c.wizOpenWalk),
     counted(
       c.wizUnplaced,
       `open Wiz finding has no ${lack}, so it may belong here and is not shown.`,
       `open Wiz findings have no ${lack}, so they may belong here and are not shown.`,
     ),
+    unplacedThreatsLine(c),
     counted(
       c.uncheckedWorkloads,
       "workload was indexed without its security checks and is not judged.",

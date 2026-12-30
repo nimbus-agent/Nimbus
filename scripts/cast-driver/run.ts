@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { type DriverMode, formatDiffForLog, MAX_DIFF_LINES, runDriver } from "./driver.ts";
 import { runHarness } from "./harness.ts";
 
+const UPDATE_FLAG = "--update-snapshots";
+
 function parseArgs(argv: ReadonlyArray<string>): {
   mode: DriverMode;
   artifactsDir: string | undefined;
@@ -12,7 +14,7 @@ function parseArgs(argv: ReadonlyArray<string>): {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--check") mode = "check";
-    else if (a === "--update-snapshots") mode = "update";
+    else if (a === UPDATE_FLAG) mode = "update";
     else if (a?.startsWith("--artifacts-dir=")) artifactsDir = a.slice("--artifacts-dir=".length);
     else if (a === "--artifacts-dir") {
       const next = argv[i + 1];
@@ -64,8 +66,8 @@ async function main(): Promise<void> {
         // collapsed into one hedged sentence.
         console.error(
           summary.baselineHashPresent === false
-            ? `  transcript text is IDENTICAL to the committed .txt, and no committed .hash exists — run \`bun run record-casts\` to create it`
-            : `  transcript text is IDENTICAL to the committed .txt — the committed .hash is stale; re-run \`bun run record-casts\``,
+            ? `  transcript text is IDENTICAL to the committed .txt, and no committed .hash exists — run \`bun run record-casts ${UPDATE_FLAG}\` to create it`
+            : `  transcript text is IDENTICAL to the committed .txt — the committed .hash is stale; re-run \`bun run record-casts ${UPDATE_FLAG}\``,
         );
       } else if (summary.diff !== undefined) {
         // When artifacts were requested the full diff is already on disk;

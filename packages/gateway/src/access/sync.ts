@@ -6,13 +6,13 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { AccessReviewConfig } from "../config/access-review-toml.ts";
 import type { StrictConfig } from "../config/strict-section.ts";
-import { awsCredentialsExtra } from "../connectors/_lib/aws-cli.ts";
+import { awsCallOf, awsCredentialsExtra } from "../connectors/_lib/aws-cli.ts";
 import { findHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
 import { stoppableRun } from "../sync/stoppable-run.ts";
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { inOrder } from "../util/in-order.ts";
-import { AwsReadError, awsCallOf, awsIam, isSubjectArn } from "./aws-iam.ts";
+import { AwsReadError, awsIam, isSubjectArn } from "./aws-iam.ts";
 import { readInventory, withoutDecoys } from "./inventory.ts";
 import type { AccessStore, ReportSubject } from "./store.ts";
 import { ACCESS_SERVICE_ID } from "./types.ts";

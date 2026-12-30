@@ -144,8 +144,10 @@ export async function watchSync(deps: WatchDeps, params: SyncParams): Promise<Wa
   const items = itemCount(Math.max(saved, recorded));
   const time = elapsed(deps.now() - startedAt);
   const why = failureOf(end, before.status === "paused");
+  const note =
+    end.stoppedEarly === undefined ? "" : `\nIt did not read everything: ${end.stoppedEarly}`;
   return why === null
-    ? { kind: "done", line: `Synced: ${service}   ${items}   ${time}` }
+    ? { kind: "done", line: `Synced: ${service}   ${items}   ${time}${note}` }
     : { kind: "failed", line: `${service} did not finish after ${time} (${items} saved): ${why}` };
 }
 

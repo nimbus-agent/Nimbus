@@ -45,7 +45,7 @@ export function parseImpactArgs(args: string[]): ImpactCliArgs {
   const fileOrPrUrl = positional.join(" ").trim();
   if (fileOrPrUrl.length === 0) {
     throw new Error(
-      'Usage: nimbus impact "<file-or-PR-url>" [--json] [--depth <N>] [--service <id>]',
+      'Usage: nimbus impact "<file, package or PR URL>" [--json] [--depth <N>] [--service <id>]',
     );
   }
   const out: ImpactCliArgs = { fileOrPrUrl, json };

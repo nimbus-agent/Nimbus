@@ -2,12 +2,13 @@ import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { PostureCriticality } from "../../config/posture-toml.ts";
 import type { FindingSeverity } from "../../security/findings/normalize.ts";
+import type { RegionNotRead } from "./guardduty-coverage.ts";
 
 /** What `agents.posture` accepts. */
 export type PostureInput = { target?: string; minSeverity?: FindingSeverity; limit?: number };
 
 export type PostureLane = "cloud" | "runtime" | "iac";
-export type PostureSource = "wiz" | "kubernetes" | "trivy";
+export type PostureSource = "wiz" | "guardduty" | "kubernetes" | "trivy";
 
 /** What one run covers. Names are as indexed or configured (NOT hardened): the filters compare them. */
 export type PostureScope = {
@@ -76,7 +77,17 @@ export type PostureLine = {
 };
 
 export type PostureSourceState =
-  "ok" | "off" | "not_connected" | "paused" | "unauthenticated" | "never_synced" | "failing";
+  | "ok"
+  | "off"
+  /** Its section of nimbus.toml is refused: only GuardDuty has one that says so here. */
+  | "misconfigured"
+  | "not_connected"
+  | "paused"
+  | "unauthenticated"
+  | "never_synced"
+  | "failing"
+  /** In order, but not everywhere: only GuardDuty is read by Region. */
+  | "partly_read";
 
 export type PostureLaneSummary = {
   /** False when the target does not cover this lane: it was not looked at. */
@@ -116,6 +127,12 @@ export type PostureBrief = {
     /** Open Wiz findings outside the scope that lack the account or project the scope is matched on. */
     wizUnplaced: number;
     wizUnplacedLack: "account" | "project" | "account or project";
+    /** The Regions of `[aws_security]` that GuardDuty was not read whole in. */
+    guarddutyNotRead: readonly RegionNotRead[];
+    /** Open threats of accounts that cannot be compared with those the scope names. */
+    guarddutyUnplaced: number;
+    /** Why: the target goes by a Wiz project, or by a name, in its table or on the command line. */
+    guarddutyUnplacedBy: "project" | "name" | "asked_name";
     /** Workloads indexed before their checks were. */
     uncheckedWorkloads: number;
     /** Open Trivy misconfigurations of a repository that no forge address and no `[security.project_repos]` entry names. */
