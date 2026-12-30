@@ -44,6 +44,44 @@ describe("oneLine", () => {
 });
 
 describe("capRecordSize", () => {
+  test("the candidates are cut last, from the end, and their totals stay", () => {
+    const r = fat(20);
+    const deployment = {
+      id: "deployment:1",
+      title: "t".repeat(200),
+      url: null,
+      provider: "jenkins",
+      environment: "prod",
+      sha: "a".repeat(40),
+      ref: "main",
+      startedAtMs: 1,
+      finishedAtMs: null,
+      conclusion: "success",
+      minutesBeforeOpen: 1,
+    };
+    const items = ["a", "b", "c", "d"].map((service) => ({
+      group: "own" as const,
+      service,
+      deployment,
+      runIdKnown: true,
+      pr: null,
+      ci: null,
+      reasons: [],
+    }));
+    const list = { items, ownTotal: 9, dependencyTotal: 0 };
+    const record: IncidentRecordV1 = { ...r, change: { ...r.change, candidates: list } };
+    const without: IncidentRecordV1 = {
+      ...record,
+      chat: { ...r.chat, messages: [] },
+      history: { ...r.history, rows: [], truncated: 20 },
+    };
+    const bytes = JSON.stringify(without).length;
+    expect(capRecordSize(record, bytes).record).toEqual(without);
+    const cut = capRecordSize(record, bytes - 1);
+    expect(cut.record.change.candidates).toEqual({ ...list, items: items.slice(0, 2) });
+    expect(cut.cuts.at(-1)).toEqual({ lane: "candidates", before: 4, after: 2 });
+  });
+
   test("a record that fits is returned as is", () => {
     const r = buildRecord();
     expect(capRecordSize(r)).toEqual({ record: r, cuts: [] });

@@ -15,6 +15,30 @@ import { CHAT_SERVICES } from "./lanes/chat.ts";
 
 /** What is derived from a finished record: the tools it quotes, how fresh they are, its counts and its hash. */
 
+/** The tools behind the candidates, without the one that reported the deployment. */
+function linkedServices(record: IncidentRecordV1): string[] {
+  return (record.change.candidates?.items ?? []).flatMap((c) => [
+    ...(c.pr === null ? [] : [c.pr.service]),
+    ...(c.ci === null ? [] : [c.ci.service]),
+    ...(c.reasons.some((r) => r.code === "new_errors_after_start") ? ["sentry"] : []),
+  ]);
+}
+
+const candidateProviders = (record: IncidentRecordV1): string[] =>
+  (record.change.candidates?.items ?? []).map((c) => c.deployment.provider);
+
+/** Every tool whose text a candidate quotes. */
+const candidateServices = (record: IncidentRecordV1): string[] => [
+  ...candidateProviders(record),
+  ...linkedServices(record),
+];
+
+/** Every connector a candidate's facts come from: that of a deployment is the one that brings its CI run. */
+const candidateSources = (record: IncidentRecordV1): string[] => [
+  ...candidateProviders(record).flatMap((p) => CI_BY_PROVIDER[p]?.service ?? []),
+  ...linkedServices(record),
+];
+
 /** Every tool whose text the record quotes: removing one of them erases the record. */
 export function citedServicesOf(record: IncidentRecordV1): string[] {
   const out = new Set<string>([record.trigger.service]);
@@ -22,6 +46,7 @@ export function citedServicesOf(record: IncidentRecordV1): string[] {
   if (c.deployment !== null) out.add(c.deployment.provider);
   if (c.pr !== null) out.add(c.pr.service);
   if (c.ci !== null) out.add(c.ci.service);
+  for (const s of candidateServices(record)) out.add(s);
   for (const m of record.chat.messages) out.add(m.service);
   for (const p of record.prior.incidents) out.add(p.service);
   for (const r of record.alsoReported?.items ?? []) out.add(r.service);
@@ -51,6 +76,7 @@ export function freshnessOf(
   if (ciService !== undefined) ids.add(ciService);
   if (change.pr !== null) ids.add(change.pr.service);
   if (change.ci !== null) ids.add(change.ci.service);
+  for (const s of candidateSources(record)) ids.add(s);
   for (const r of record.alsoReported?.items ?? []) ids.add(r.service);
   const chat = serviceFreshness(db, CHAT_SERVICES);
   const connectedChat = chat.filter((c) => c.connected);

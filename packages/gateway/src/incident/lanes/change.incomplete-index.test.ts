@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import { dbRun } from "../../db/write.ts";
 import {
+  configMap,
   HOUR,
   resolverFor,
   serviceConfig,
@@ -12,7 +13,7 @@ import {
   writeDeployment,
   writeMergedPr,
 } from "../__fixtures__/index-writers.ts";
-import { changeLane, triggerEntityTypeOf } from "./change.ts";
+import { changeLane } from "./change.ts";
 
 const dbs: Database[] = [];
 afterEach(() => {
@@ -35,8 +36,8 @@ function linkedDeployment(): Database {
 function laneOf(d: Database) {
   return changeLane(d, {
     cfg,
+    configs: configMap(cfg),
     triggerItemId: "pagerduty:x",
-    triggerService: "pagerduty",
     openedAtMs: T0 + HOUR / 2,
   });
 }
@@ -95,15 +96,4 @@ describe("lane 2, change, over an index that is not complete", () => {
       "No deployed commit is recorded for this deployment.",
     );
   });
-});
-
-test("each trigger service maps to the graph entity its connector writes", () => {
-  const services = ["pagerduty", "jira", "sentry", "great_expectations", "prometheus"];
-  expect(services.map(triggerEntityTypeOf)).toEqual([
-    "incident",
-    "alert",
-    "error_issue",
-    "data_quality_test",
-    "alert",
-  ]);
 });

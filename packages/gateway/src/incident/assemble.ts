@@ -193,6 +193,7 @@ type Evidence = {
   readonly facts: TriggerFacts;
   readonly binding: BindingBlock;
   readonly cfg: ServiceConfig | null;
+  readonly configs: ReadonlyMap<string, ServiceConfig>;
   readonly bindingGaps: readonly GapNote[];
   readonly resolve: ServiceIdentityResolver;
 };
@@ -233,8 +234,8 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
       ? skippedChange(reason)
       : changeLane(db, {
           cfg: anchor.cfg,
+          configs: ev.configs,
           triggerItemId: trigger.itemId,
-          triggerService: ev.service,
           openedAtMs: anchor.open,
         });
   const chat =
@@ -329,6 +330,7 @@ function loadEvidence(deps: AssembleDeps, row: ItemRow, service: TriggerService)
     facts,
     binding: bound.block,
     cfg: bound.config,
+    configs,
     bindingGaps: bound.gaps,
     resolve,
   };
