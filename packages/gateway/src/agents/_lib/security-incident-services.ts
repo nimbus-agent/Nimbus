@@ -94,8 +94,7 @@ function namedBy(
     return record?.service == null ? [] : [byName(views, record.service)];
   }
   const out: Named[] = [];
-  // lane-census: scope=issue service=wiz
-  // lane-census: scope=threat service=guardduty
+  // lane-census: scope=issue,threat service=wiz,guardduty
   const tag = text(metadata["resource_service"]);
   if (tag !== null) out.push(byName(views, tag));
   const repo = repoOfFinding(db, subject.ref, projectRepos);

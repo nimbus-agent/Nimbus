@@ -58,16 +58,16 @@ export function readThreats(
   const names = accountNames(db);
   const match = matcher(scope.cloud);
   for (const row of rows) {
-    const m = metaOf(row.metadata);
-    const severity = SEVERITIES.find((s) => s === m["severity"]);
-    if (severity === undefined || m["state"] !== "open") continue;
+    const metadata = metaOf(row.metadata);
+    const severity = SEVERITIES.find((s) => s === metadata["severity"]);
+    if (severity === undefined || metadata["state"] !== "open") continue;
     stored += 1;
-    const account = text(m, "account_id");
+    const account = text(metadata, "account_id");
     const called = account === null ? [] : (names.get(account) ?? []);
     const where = match(account, called);
     if (where === "unplaced") unplaced += 1;
     if (where !== "in") continue;
-    const firstSeen = m["first_seen_ms"];
+    const firstSeen = metadata["first_seen_ms"];
     findings.push({
       lane: "runtime",
       source: "guardduty",
@@ -75,11 +75,11 @@ export function readThreats(
       title: row.title,
       severity,
       firstSeen: typeof firstSeen === "number" ? firstSeen : row.modified_at,
-      resource: text(m, "resource_name") ?? "resource not named",
-      place: `${called[0] ?? account ?? "account not known"}, ${text(m, "region") ?? "Region not known"}`,
+      resource: text(metadata, "resource_name") ?? "resource not named",
+      place: `${called[0] ?? account ?? "account not known"}, ${text(metadata, "region") ?? "Region not known"}`,
       wizType: null,
       businessImpact: null,
-      serviceTag: text(m, "resource_service"),
+      serviceTag: text(metadata, "resource_service"),
       repo: null,
     });
   }

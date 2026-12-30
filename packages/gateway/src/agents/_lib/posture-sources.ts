@@ -44,20 +44,36 @@ type WizRow = {
   metadata: string | null;
 };
 
-/** Every account on an indexed Wiz issue or GuardDuty threat, open or not: it can be asked for after its last one closed. */
+const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
 // lane-census: scope=issue service=wiz
-// lane-census: scope=threat service=guardduty
-export function indexedAccounts(db: Database): { id: string | null; name: string | null }[] {
+function wizAccounts(db: Database): { id: string | null; name: string | null }[] {
   const rows = db
     .query(
       `SELECT DISTINCT json_extract(metadata, '$.account_id') AS id, json_extract(metadata, '$.account_name') AS name
-         FROM item WHERE (service, type) IN (VALUES ('wiz', 'issue'), ('guardduty', 'threat')) AND json_valid(metadata)`,
+         FROM item WHERE service = 'wiz' AND type = 'issue' AND json_valid(metadata)`,
     )
     .all() as { id: unknown; name: unknown }[];
-  const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
-  return rows
-    .map((r) => ({ id: str(r.id), name: str(r.name) }))
-    .filter((r) => r.id !== null || r.name !== null);
+  return rows.map((r) => ({ id: str(r.id), name: str(r.name) }));
+}
+
+/** GuardDuty knows an account only by its number. */
+// lane-census: scope=threat service=guardduty
+function guarddutyAccounts(db: Database): { id: string | null; name: null }[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT json_extract(metadata, '$.account_id') AS id
+         FROM item WHERE service = 'guardduty' AND type = 'threat' AND json_valid(metadata)`,
+    )
+    .all() as { id: unknown }[];
+  return rows.map((r) => ({ id: str(r.id), name: null }));
+}
+
+/** Every account on an indexed Wiz issue or GuardDuty threat, open or not: it can be asked for after its last one closed. */
+export function indexedAccounts(db: Database): { id: string | null; name: string | null }[] {
+  return [...wizAccounts(db), ...guarddutyAccounts(db)].filter(
+    (r) => r.id !== null || r.name !== null,
+  );
 }
 
 /** The context names stored on indexed workloads (one, unless the connector was just pointed elsewhere). */

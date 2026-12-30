@@ -22,6 +22,8 @@ export type StoredThreat = {
   readonly row: SyncUpsertRow;
 };
 
+export type WatchedDetector = { readonly detectorId: string; readonly region: string };
+
 export interface ThreatSyncCapabilities {
   /** The open threats of one detector by id, those after `afterId`. */
   storedOpenThreats(
@@ -30,7 +32,7 @@ export interface ThreatSyncCapabilities {
     limit: number,
   ): readonly StoredThreat[];
   /** Each detector and Region an open threat is stored for. */
-  openThreatDetectors(): readonly { readonly detectorId: string; readonly region: string }[];
+  openThreatDetectors(): readonly WatchedDetector[];
   storedThreat(id: string): StoredThreat | null;
 }
 
@@ -49,6 +51,7 @@ const COLUMNS =
   "external_id, title, body_preview, url, canonical_url, modified_at, synced_at, metadata";
 const STATES: readonly ThreatState[] = ["open", "archived", "gone", "not_watched"];
 
+// lane-census: scope=threat service=guardduty
 function threatOf(row: Row): StoredThreat | null {
   const metadata = parseJsonObject(row.metadata);
   const state = STATES.find((s) => s === metadata?.["state"]);
@@ -78,9 +81,41 @@ function threatOf(row: Row): StoredThreat | null {
   };
 }
 
-/** By a CASE, because SQLite may read the two sides of an AND in any order, and a damaged row must not be read. */
-const where = (test: string): string => `CASE WHEN json_valid(metadata) THEN ${test} ELSE 0 END`;
-const IS_OPEN = "json_extract(metadata, '$.state') = 'open'";
+// Both queries below ask by a CASE: SQLite may read the two sides of an AND in any order, and a damaged row must not be
+// read.
+
+// lane-census: scope=threat service=guardduty
+function selectOpen(
+  db: Database,
+  detectorId: string,
+  afterId: string | null,
+  limit: number,
+): readonly StoredThreat[] {
+  return db
+    .query<Row, [string, string, string, string, number]>(
+      `SELECT ${COLUMNS} FROM item
+        WHERE service = ? AND type = ? AND external_id > ?
+          AND CASE WHEN json_valid(metadata)
+                   THEN json_extract(metadata, '$.state') = 'open' AND json_extract(metadata, '$.detector_id') = ?
+                   ELSE 0 END
+        ORDER BY external_id LIMIT ?`,
+    )
+    .all(GUARDDUTY_SERVICE_ID, THREAT_TYPE, afterId ?? "", detectorId, limit)
+    .flatMap((row) => threatOf(row) ?? []);
+}
+
+// lane-census: scope=threat service=guardduty
+function selectDetectors(db: Database): readonly WatchedDetector[] {
+  return db
+    .query<WatchedDetector, [string, string]>(
+      `SELECT DISTINCT json_extract(metadata, '$.detector_id') AS detectorId,
+              json_extract(metadata, '$.region') AS region
+         FROM item WHERE service = ? AND type = ?
+          AND CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.state') = 'open' ELSE 0 END
+        ORDER BY region, detectorId`,
+    )
+    .all(GUARDDUTY_SERVICE_ID, THREAT_TYPE);
+}
 
 export function buildThreatSyncCapabilities(
   db: Database,
@@ -92,27 +127,8 @@ export function buildThreatSyncCapabilities(
     });
   }
   return {
-    // lane-census: scope=threat service=guardduty
-    storedOpenThreats: (detectorId, afterId, limit) =>
-      db
-        .query<Row, [string, string, string, string, number]>(
-          `SELECT ${COLUMNS} FROM item
-            WHERE service = ? AND type = ? AND external_id > ?
-              AND ${where(`${IS_OPEN} AND json_extract(metadata, '$.detector_id') = ?`)}
-            ORDER BY external_id LIMIT ?`,
-        )
-        .all(GUARDDUTY_SERVICE_ID, THREAT_TYPE, afterId ?? "", detectorId, limit)
-        .flatMap((row) => threatOf(row) ?? []),
-    // lane-census: scope=threat service=guardduty
-    openThreatDetectors: () =>
-      db
-        .query<{ detectorId: string; region: string }, [string, string]>(
-          `SELECT DISTINCT json_extract(metadata, '$.detector_id') AS detectorId,
-                  json_extract(metadata, '$.region') AS region
-             FROM item WHERE service = ? AND type = ? AND ${where(IS_OPEN)}
-            ORDER BY region, detectorId`,
-        )
-        .all(GUARDDUTY_SERVICE_ID, THREAT_TYPE),
+    storedOpenThreats: (detectorId, afterId, limit) => selectOpen(db, detectorId, afterId, limit),
+    openThreatDetectors: () => selectDetectors(db),
     storedThreat: (id) => {
       const row = db
         .query<Row, [string, string]>(
