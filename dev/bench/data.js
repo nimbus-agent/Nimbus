@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798614245334,
+  "lastUpdate": 1798615467369,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "667ce1b07f0bc8b87fb849842f1a99ea82c2f795",
-          "message": "fix(gateway): pin @nimbus-dev/connectors 0.23.2 (guarded requests, every mail recipient scoped) (#2202)\n\nBumps the connectors pin from 0.23.0 to\n[0.23.2](https://github.com/nimbus-agent/nimbus-mcp-servers/releases/tag/connectors-v0.23.2).\nThat's 0.23.1 plus the Jenkins 307/308 fix that review found on this PR\n(nimbus-agent/nimbus-mcp-servers#132).\n\n## What 0.23.1 and 0.23.2 change for the gateway\n\n**No tool is added, removed or redefined.** Every new input check is a\nzod `.refine()`, which `z.toJSONSchema` doesn't emit, so the listed\nschemas are byte-identical and no approval is suspended. The write\nmanifest regenerates unchanged (144 writes).\n\nWhat a gateway-started connector does differently:\n- **Guarded requests.** confluence, notion, jenkins, slack, discord,\noutlook, teams (bot token and activity included), grafana, and jira's\nfetch helper now use the shared guarded fetch:\n  - a read follows only a same-origin redirect, and every hop times out;\n- a write's 3xx is refused, except a same-origin 301, 302 or 303 from\nJenkins, which is how it confirms a write and is read as done;\n- a Jenkins 307 or 308, which asks for the POST to be sent again, is\nrefused.\n\n  `gha_run_log` gains a timeout.\n- **Model-chosen values.** These are now refused before any request,\nwhere before they could leave their URL path or widen a query:\n  - sentry and circleci project slugs;\n  - the GitHub Actions workflow id;\n  - the PagerDuty incident id on `pd_incident_get`;\n  - the Jira project key on `jira_epic_list`.\n- **Base URLs.** A base URL with `user:pass@` is refused at startup.\n- **Unchanged in gateway mode:** the mail recipient scope and the new\n`recoverable: false` pre-states on `jira_issue_update` and\n`aws_lambda_invoke`. Both apply to the standalone consent kit only, and\nthe gateway's own reversibility table is untouched.\n\n## Gates (at 0.23.2)\n\n- `gen:connector-write-manifest`: no change. `gen:connector-registry`\nisn't needed, since only `version` changed in the package manifest.\n- `bun run preflight:fast`: passed.\n- `audit:connector-hosts`: OK, 100 connectors.\n- `report:connector-version-skew`: ok, pinned 0.23.2, latest 0.23.2.\n- `bun test src/connectors` (packages/gateway): 10034 pass, 4 fail. The\n4 are in `mesh-user-mcp-write-grant.test.ts`, which refuses a path with\na `.claude` segment. They fail the same way on unmodified `origin/main`\nin a `.claude/worktrees/` checkout, as on #2199, so they come from the\npath, not this change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n  * Updated an internal package dependency to a newer patch version.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T10:05:42Z",
-          "tree_id": "8a90b747c08f0432ed7c2ffb05460cba7dfc529e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/667ce1b07f0bc8b87fb849842f1a99ea82c2f795"
-        },
-        "date": 1795861010234,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 261.0438228500003,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 261.4413776499896,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 202.43361854999822,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "598acffcca0a053b8d6fc1ea5d266021982a2079",
+          "message": "feat(index): store who a Jira or Linear ticket is assigned to (#2893)\n\n**What changes for a user.** The index knows who a Jira or Linear ticket is assigned to, that nobody has it, or that this is not known. The ids stay on this computer. Answering \"which tickets are assigned to Dana?\" follows in the next pull request.\n\n**How.**\n- Jira's search and Linear's query ask for the assignee. The mapper stores `assignee_ids` in the ticket's metadata, as monday.com already did, and the name in the `person` row. `TICKET_META_VERSION` is 2, so `nimbus index rebody` offers the older rows.\n- `guard/assignee-ids.ts` takes the ids out of the HTTP API, of replies to connections that are not `cli`, `ui` or `editor`, of LAN replies, and of what the model's index tools return (the model may be a remote one). It works with and without the customer-data guard.\n\n**Fixed on the way.**\n- A Jira, Linear or monday.com name that the tracker hides no longer puts the account id in the place of a known name.\n- Removing Confluence no longer deletes a colleague who only has Jira tickets assigned (the two share one account).\n- A monday.com board without an owner column no longer says that nobody has its items.\n\n**Stated bounds.** Stored tickets get the assignee when they change, or with `nimbus index rebody`. A local program that sends its own SQL to `index.querySql` can still read the ids under another name, as it can read the index file.\n\n**Who must act.** Whoever reads monday.com's `assignee_ids` over HTTP or MCP no longer gets them. The owner decided this on 2026-12-29.\n\n**Tested.** Mappers (assigned, nobody, missing, no id), hidden names, one person across Jira and Linear, Confluence removal, IPC, HTTP, LAN and the model's tools. The gateway and script suites, the fast preflight and the test type check pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T09:16:56+02:00",
+          "tree_id": "c33cdcf495b21600677ced2f9260b364ca8f0db1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/598acffcca0a053b8d6fc1ea5d266021982a2079"
+        },
+        "date": 1798615461785,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 207.31428905000084,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 205.61762244999736,
             "unit": "ms"
           }
         ]
