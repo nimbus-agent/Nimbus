@@ -9,6 +9,7 @@ import {
 import { CONNECTOR_WRITE_ROWS } from "../connector-writes/index.ts";
 import type { K8sGrant } from "../connector-writes/k8s-grants.ts";
 import type { UserMcpConnectorRow } from "../user-mcp-store.ts";
+import { AwsProfileRefusedError } from "./aws-tool-credential.ts";
 import { ensureCredentialConnectorsRunning } from "./credential-orchestration.ts";
 import type { LazyDrainTracker } from "./drain.ts";
 import { defaultCreateExtensionClient, ExtensionSlots } from "./extension-slot.ts";
@@ -88,6 +89,14 @@ export class LazyConnectorMesh extends MeshExtensions {
       obsidianSerial: <T>(fn: () => Promise<T>) => this.runObsidianSerial(fn),
       obsidianRefreshStale: () => this.refreshStaleObsidian(),
       sandboxCwd: paths.sandboxDir,
+      aws: {
+        state: {},
+        auditDb: this.auditDb,
+        platform,
+        seams: options?.awsCredentialSeams,
+        retire: () => this.retireSlot(LAZY_MESH.aws),
+      },
+      createMcpClient: options?.createMcpClient,
       recordGithubInstance: (host) => this.recordGithubInstance(host),
       clearLazyIdle: (k) => this.clearLazyIdle(k),
       getLazyClient: (k) => this.getLazyClient(k),
@@ -197,7 +206,13 @@ export class LazyConnectorMesh extends MeshExtensions {
     if (entry === undefined) return undefined;
     if (!(await entry.configured())) return undefined;
     await this.dataDirRevokeGate;
-    await entry.ensure();
+    try {
+      await entry.ensure();
+    } catch (err) {
+      // Not available, for the model's door; an approved action is told why (the dispatcher path below).
+      if (err instanceof AwsProfileRefusedError) return undefined;
+      throw err;
+    }
     const all: Readonly<Record<string, unknown>> = await listLazyMeshClientTools(
       this.getLazyClient(entry.slot),
     );

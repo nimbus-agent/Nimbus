@@ -2,6 +2,7 @@ import { anyGoogleOAuthVaultPresent } from "../../auth/google-access-token.ts";
 import type { ConnectorServiceId } from "../connector-catalog.ts";
 import { type ConnectorSecretKeyOf, readConnectorSecret } from "../connector-vault.ts";
 import { isMicrosoftSignedIn } from "../oauth-service-sign-in.ts";
+import { AwsProfileRefusedError } from "./aws-tool-credential.ts";
 import * as defaultSpawners from "./connector-spawns.ts";
 import type { LAZY_MESH } from "./keys.ts";
 import { isServiceCredentialConfigured } from "./service-credential.ts";
@@ -76,6 +77,18 @@ const startFigma: SlotStart = async (ctx, spawners) => {
   }
 };
 
+/** A profile that cannot be used costs the AWS tools and nothing else: the reason is logged once, the other slots start. */
+const startAws: SlotStart = async (ctx, spawners) => {
+  try {
+    await ifConfigured("aws", "ensureAwsMcp")(ctx, spawners);
+  } catch (err) {
+    if (!(err instanceof AwsProfileRefusedError)) throw err;
+    if (defaultSpawners.shouldWarnOfAwsRefusal(ctx)) {
+      ctx.logger?.warn({ serviceId: "aws" }, err.message);
+    }
+  }
+};
+
 /**
  * How each slot is started, in the order they are started. The type asks for a row for every slot of
  * {@link LAZY_MESH}.
@@ -106,6 +119,7 @@ const SLOT_STARTS = {
   circleci: ifConfigured("circleci", "ensureCircleciMcp"),
   pagerduty: startPagerduty,
   kubernetes: ifConfigured("kubernetes", "ensureKubernetesMcp"),
+  aws: startAws,
   // These two check for themselves: the vault folders, and the secrets of each service in the bundle.
   obsidian: async (ctx, spawners) => {
     await spawners.ensureObsidianMcp(ctx);

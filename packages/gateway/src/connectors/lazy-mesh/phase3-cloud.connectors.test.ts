@@ -3,14 +3,9 @@
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { createMockVault } from "../../vault/mock.ts";
-import {
-  phase3AddAthenaMcp,
-  phase3AddBigqueryMcp,
-  phase3AddCloudLoggingMcp,
-  phase3AddCloudwatchMcp,
-  phase3AddSagemakerMcp,
-} from "./phase3-cloud.ts";
+import { phase3AddBigqueryMcp, phase3AddCloudLoggingMcp } from "./phase3-cloud.ts";
 import type { ServerSpec } from "./slot.ts";
+import { addAwsServer } from "./testing/aws-tools.test-helpers.ts";
 
 const SECRETS = {
   "aws.profile": "dev",
@@ -21,9 +16,9 @@ const SECRETS = {
 const CASES = [
   { add: phase3AddBigqueryMcp, serviceId: "bigquery", connector: "bigquery" },
   { add: phase3AddCloudLoggingMcp, serviceId: "cloud_logging", connector: "cloud-logging" },
-  { add: phase3AddAthenaMcp, serviceId: "athena", connector: "athena" },
-  { add: phase3AddCloudwatchMcp, serviceId: "cloudwatch", connector: "cloudwatch" },
-  { add: phase3AddSagemakerMcp, serviceId: "sagemaker", connector: "sagemaker" },
+  { add: addAwsServer("athena"), serviceId: "athena", connector: "athena" },
+  { add: addAwsServer("cloudwatch"), serviceId: "cloudwatch", connector: "cloudwatch" },
+  { add: addAwsServer("sagemaker"), serviceId: "sagemaker", connector: "sagemaker" },
 ] as const;
 
 describe("the metadata-only cloud connectors", () => {

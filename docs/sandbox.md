@@ -117,8 +117,8 @@ before it connects.
   name. A connector with an incomplete host list breaks rather than falling back to the
   internet; there is no switch.
 - **A host the connector's list does not name fails too.** GCP workload-identity credentials need
-  `sts.googleapis.com` and an AWS SSO profile needs its `portal.sso.<region>.amazonaws.com` hosts; neither
-  is declared, so both fail on Linux.
+  `sts.googleapis.com`, which is not declared, so they fail on Linux. An AWS profile is not read in the
+  sandbox: the gateway resolves it with the owner's own `aws` and hands the child the credential.
 - **`*.blob.core.windows.net` covers every Azure storage account**, not only GitHub's, for
   `github_actions`. `gcp_gke_workload_restart`, Azure sovereign clouds and consumer OneDrive
   downloads (a host with more than one label where the wildcard allows one) fail on Linux.

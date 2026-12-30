@@ -41,7 +41,7 @@ const NONE: CoverageVector = {
  * trails it for the same reason (`"task" < "tool"`).
  */
 const CANONICAL =
-  "browser=per-run;chatops=per-call;clip_fetch=per-call;credential=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;share=per-call;sync=per-run;task=per-call;tool=per-call";
+  "browser=per-run;chatops=per-call;clip_fetch=per-call;credential=per-run;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;share=per-call;sync=per-run;task=per-call;tool=per-call";
 
 /** The six-class string every binary before the `http` class wrote. See the blackout test below. */
 const PRE_HTTP_MARKER = "mcp=per-call;model=none;peer=none;session=none;sync=none;task=per-call";
@@ -94,7 +94,7 @@ describe("coverage vector", () => {
       iac_cost: "per-run",
       // "per-call", raised with `clips/pdf/pdf-fetch.ts`, the one caller of its appender.
       clip_fetch: "per-call",
-      credential: "per-call",
+      credential: "per-run",
       // "per-call", raised with both callers of its appender: `share/share-fetch.ts`, and
       // `ipc/share-rpc.ts` for a replayed step.
       share: "per-call",
@@ -211,7 +211,7 @@ describe("coverage vector", () => {
       tool: "per-call",
       iac_cost: "per-call",
       clip_fetch: "per-call",
-      credential: "per-call",
+      credential: "per-run",
       share: "per-call",
     };
     expect(weakestCoverage([rich, THIS_BINARY_COVERAGE])).toEqual({
@@ -228,7 +228,7 @@ describe("coverage vector", () => {
       tool: "per-call", // both per-call
       iac_cost: "per-run", // this binary's per-run is weaker than rich's per-call
       clip_fetch: "per-call", // both per-call
-      credential: "per-call",
+      credential: "per-run",
       share: "per-call",
     });
   });

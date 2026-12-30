@@ -19,7 +19,15 @@ nimbus connector auth aws --aws-profile <profile> --aws-region <region>
 # or: --aws-access-key <id> --aws-secret-key <key> --aws-region <region>
 ```
 
-The Gateway resolves credentials from the Vault keys `aws.access_key_id`, `aws.secret_access_key`, `aws.default_region`, and `aws.profile`. They are injected into the connector spawn environment as `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and `AWS_PROFILE`. With neither keys nor a profile stored, the connector does not start, and your shell's `AWS_*` credentials are not passed to it. A stored profile (`--aws-profile`) serves the sync, which reads your AWS CLI files; the sandboxed tools cannot read those files, so for them store access keys and a region.
+The Gateway resolves credentials from the Vault keys `aws.access_key_id`, `aws.secret_access_key`, `aws.default_region`, and `aws.profile`. With neither keys nor a profile stored, the connector does not start, and your shell's `AWS_*` credentials are not passed to it.
+
+A stored profile serves the sync and the tools of `aws`, `athena`, `cloudwatch` and `sagemaker`. The tools run in a sandbox that cannot read your AWS CLI files, so the Gateway asks your own `aws` for the profile's credential (`aws configure export-credentials`), records that in the egress ledger first, and gives the tools only the resulting credential, never the profile's name. A credential that expires is renewed five minutes before its end, when the tools are next used. With no region stored, the profile's own region is used.
+
+- **An SSO profile** needs a current sign-in. After `aws sso login --profile <profile>` the tools work again within five minutes, or at once after `nimbus connector auth aws`.
+- **A profile that asks for an MFA code** cannot be used by the tools: nobody can type it there. Use another profile, or store access keys.
+- **With access keys and a profile stored**, the tools use the keys, and from the profile only its region when none is stored.
+- **Terraform and CloudFormation runs** do not use a stored profile this way. For those set `[iac] aws_role_arn` ([Infrastructure as code](/connectors/iac/)).
+- One question or run that goes on past the credential's end gets AWS's own error; the next one renews it.
 
 ## Read tools (no HITL)
 
@@ -68,7 +76,7 @@ The cost writes (connectors 0.28.0) are Wave 4, approved by typing the budget na
 
 - Requires the **`aws` CLI v2** on `PATH` — the MCP server invokes it via `Bun.spawn(["aws", ...])`.
 - The cost tools call Cost Explorer and Cost Optimization Hub in `us-east-1` and Budgets at its global endpoint, whatever region you store; the Gateway's sandbox allows those three hosts.
-- Credentials are resolved from the Vault and injected as environment variables at spawn time. They are never written to the index, never logged, and never reach the LLM context.
+- The tools get their credential as environment variables when they start. They are never written to the index, never logged, and never reach the LLM context.
 
 ## See also
 

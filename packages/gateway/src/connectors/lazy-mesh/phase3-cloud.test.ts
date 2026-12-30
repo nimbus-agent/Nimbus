@@ -7,14 +7,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMockVault } from "../../vault/mock.ts";
+import { AWS_COST_HOSTS } from "./connector-spawns.ts";
 import { manifestForFirstParty } from "./first-party-manifests.ts";
-import {
-  AWS_COST_HOSTS,
-  GCP_COST_HOSTS,
-  phase3AddAwsMcp,
-  phase3AddGcpMcp,
-} from "./phase3-cloud.ts";
+import { GCP_COST_HOSTS, phase3AddGcpMcp } from "./phase3-cloud.ts";
 import type { ServerSpec } from "./slot.ts";
+import { addAwsServer } from "./testing/aws-tools.test-helpers.ts";
 
 let sandboxCwd: string;
 beforeAll(() => {
@@ -29,7 +26,7 @@ async function awsNetwork(secrets: Readonly<Record<string, string>>): Promise<st
   const vault = createMockVault();
   for (const [key, value] of Object.entries(secrets)) await vault.set(key, value);
   const servers: Record<string, ServerSpec> = {};
-  await phase3AddAwsMcp(vault, servers, sandboxCwd);
+  await addAwsServer("aws")(vault, servers, sandboxCwd);
   const raw = servers["aws"]?.env?.["NIMBUS_SANDBOX_POLICY_JSON"];
   if (raw === undefined) throw new Error("aws was not spawned");
   return (JSON.parse(raw) as { permissions: { network: string[] } }).permissions.network;
@@ -37,7 +34,7 @@ async function awsNetwork(secrets: Readonly<Record<string, string>>): Promise<st
 
 const KEYS = { "aws.access_key_id": "AKIA0001", "aws.secret_access_key": "SK0001" };
 
-describe("phase3AddAwsMcp: the hosts that do not depend on the region", () => {
+describe("the aws connector: the hosts that do not depend on the region", () => {
   test("the cost tools' hosts are the us-east-1 Cost Explorer and Cost Optimization Hub, and global Budgets", () => {
     expect(AWS_COST_HOSTS).toEqual([
       "ce.us-east-1.amazonaws.com",

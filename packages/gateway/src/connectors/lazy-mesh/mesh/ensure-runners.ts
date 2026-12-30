@@ -2,6 +2,7 @@ import { readConnectorSecret } from "../../connector-vault.ts";
 import { resolveGithubBase } from "../../github-api-base.ts";
 import {
   ensureAppleMcp,
+  ensureAwsMcp,
   ensureBitbucketMcp,
   ensureCanvaMcp,
   ensureCircleciMcp,
@@ -48,6 +49,11 @@ export abstract class MeshEnsureRunners extends MeshCore {
 
   async ensurePhase3BundleRunning(): Promise<void> {
     return ensurePhase3BundleMcp(this.spawnContext);
+  }
+
+  /** @throws AwsProfileRefusedError when the stored AWS profile cannot be used. */
+  async ensureAwsRunning(): Promise<void> {
+    return ensureAwsMcp(this.spawnContext);
   }
 
   async ensureGoogleDriveRunning(): Promise<void> {
@@ -114,7 +120,7 @@ export abstract class MeshEnsureRunners extends MeshCore {
    * Retires a slot whose credential changed. The generation is bumped also with no client running,
    * so a spawn already reading the Vault installs nothing. Never rejects.
    */
-  private retireSlot(slotKey: string): void {
+  protected retireSlot(slotKey: string): void {
     this.bumpSlotGeneration(slotKey);
     void this.detachLazyClient(slotKey);
   }

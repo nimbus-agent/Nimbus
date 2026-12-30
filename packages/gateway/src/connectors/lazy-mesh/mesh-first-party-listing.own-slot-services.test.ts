@@ -183,8 +183,8 @@ describe("listFirstPartyServerTools: wave-2 services on their own slots", () => 
         "aws.secret_access_key": "SK0001",
         "aws.default_region": "us-east-1",
       },
-      slot: LAZY_MESH.phase3Bundle,
-      ensure: "ensurePhase3BundleRunning",
+      slot: LAZY_MESH.aws,
+      ensure: "ensureAwsRunning",
       tool: "aws_aws_lambda_invoke",
     },
     {
@@ -347,7 +347,11 @@ describe("listFirstPartyServerTools: wave-2 services on their own slots", () => 
     expect([...SERVICE_CREDENTIAL_SERVICES]).toEqual(
       [
         "apple",
+        "athena",
+        "aws",
         "bitbucket",
+        "cloudwatch",
+        "sagemaker",
         "circleci",
         "confluence",
         "discord",

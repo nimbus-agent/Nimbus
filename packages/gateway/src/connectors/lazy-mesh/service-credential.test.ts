@@ -66,6 +66,7 @@ const ALL_CONFIGURED: Record<string, string> = {
   "jenkins.username": "u",
   "jenkins.api_token": "t",
   "circleci.api_token": "t",
+  "aws.profile": "dev",
   "kubernetes.kubeconfig": "/home/me/.kube/config",
 };
 

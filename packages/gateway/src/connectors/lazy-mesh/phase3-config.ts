@@ -5,14 +5,10 @@
 
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import {
-  phase3AddAthenaMcp,
-  phase3AddAwsMcp,
   phase3AddAzureMcp,
   phase3AddBigqueryMcp,
   phase3AddCloudLoggingMcp,
-  phase3AddCloudwatchMcp,
   phase3AddGcpMcp,
-  phase3AddSagemakerMcp,
   phase3AddVertexAiMcp,
 } from "./phase3-cloud.ts";
 import {
@@ -96,15 +92,12 @@ import type { ServerSpec } from "./slot.ts";
 export {
   phase3AddAirflowMcp,
   phase3AddArgocdMcp,
-  phase3AddAthenaMcp,
-  phase3AddAwsMcp,
   phase3AddAzureMcp,
   phase3AddBigeyeMcp,
   phase3AddBigqueryMcp,
   phase3AddBitriseMcp,
   phase3AddCloudhealthMcp,
   phase3AddCloudLoggingMcp,
-  phase3AddCloudwatchMcp,
   phase3AddCloudzeroMcp,
   phase3AddCodemagicMcp,
   phase3AddDagsterMcp,
@@ -147,7 +140,6 @@ export {
   phase3AddProtonmailMcp,
   phase3AddRaindropMcp,
   phase3AddRampMcp,
-  phase3AddSagemakerMcp,
   phase3AddSemgrepMcp,
   phase3AddSentryMcp,
   phase3AddSnowflakeMcp,
@@ -174,13 +166,9 @@ export async function buildPhase3Servers(
   sandboxCwd: string,
 ): Promise<Record<string, ServerSpec>> {
   const servers: Record<string, ServerSpec> = {};
-  await phase3AddAwsMcp(vault, servers, sandboxCwd);
   await phase3AddAzureMcp(vault, servers, sandboxCwd);
   await phase3AddGcpMcp(vault, servers, sandboxCwd);
   await phase3AddBigqueryMcp(vault, servers, sandboxCwd);
-  await phase3AddAthenaMcp(vault, servers, sandboxCwd);
-  await phase3AddCloudwatchMcp(vault, servers, sandboxCwd);
-  await phase3AddSagemakerMcp(vault, servers, sandboxCwd);
   await phase3AddCloudLoggingMcp(vault, servers, sandboxCwd);
   await phase3AddVertexAiMcp(vault, servers, sandboxCwd);
   await phase3AddIacMcp(vault, servers, sandboxCwd);

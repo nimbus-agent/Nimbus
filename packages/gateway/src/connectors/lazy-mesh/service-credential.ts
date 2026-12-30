@@ -7,8 +7,10 @@
  * Per service, not per slot: the Google and Microsoft bundles host several services, and a bundle
  * already running for a sibling must never make an unconfigured service look usable.
  */
+
 import { resolveGoogleOAuthVaultKey } from "../../auth/google-access-token.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import { hasUsableAwsCredentials } from "../_lib/aws-cli.ts";
 import { readBitbucketVaultCredential } from "../bitbucket-credential.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
 import { readMondayToken } from "../monday-credential.ts";
@@ -101,6 +103,11 @@ const PREDICATES: Readonly<Record<string, Predicate>> = {
       readConnectorSecret(vault, "apple", "icloud_app_password"),
     ]),
   obsidian: (_vault, ctx) => Promise.resolve((ctx.obsidianVaultPaths ?? []).length > 0),
+  // Stored, not working: whether a profile gives a credential is known only when the slot starts.
+  aws: hasUsableAwsCredentials,
+  athena: hasUsableAwsCredentials,
+  cloudwatch: hasUsableAwsCredentials,
+  sagemaker: hasUsableAwsCredentials,
   // D3a: a kubeconfig path is stored. Whether the file is readable and its context is the approved
   // cluster is the runner's preflight, not this no-network predicate.
   kubernetes: async (vault) =>

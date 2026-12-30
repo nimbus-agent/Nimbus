@@ -10,15 +10,10 @@ import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import { spawnCapture } from "../../../platform/spawn-capture.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import { asRecord } from "../../unknown-record.ts";
+import { type AwsKey, childAwsEnv, isVisible, parseExpiration } from "../aws-child-env.ts";
 import { loadAwsCreds } from "../phase3-shared.ts";
 import { CFN_READ_TOOLS } from "./iac-cfn.ts";
-import {
-  childAwsEnv,
-  type IacAwsCall,
-  isVisible,
-  MAX_SESSION_S,
-  sessionSecondsFor,
-} from "./iac-jit-session.ts";
+import { type IacAwsCall, MAX_SESSION_S, sessionSecondsFor } from "./iac-jit-session.ts";
 import { IAC_RUNNER_REFUSALS } from "./iac-refusals.ts";
 
 export interface StsDeps {
@@ -168,14 +163,9 @@ export async function mintAwsSession(
   return childAwsEnv(jit.platform, region, session);
 }
 
-interface Session {
-  readonly id: string;
-  readonly secret: string;
-  readonly token: string;
+interface Session extends AwsKey {
   readonly expiresAt: number;
 }
-
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function parseSession(stdout: string): Session | undefined {
   let parsed: unknown;
@@ -188,9 +178,7 @@ function parseSession(stdout: string): Session | undefined {
   const id = c?.["AccessKeyId"];
   const secret = c?.["SecretAccessKey"];
   const token = c?.["SessionToken"];
-  const expiration = c?.["Expiration"];
   if (!isVisible(id) || !isVisible(secret) || !isVisible(token)) return undefined;
-  if (typeof expiration !== "string" || !ISO_TIME.test(expiration)) return undefined;
-  const expiresAt = Date.parse(expiration);
-  return Number.isFinite(expiresAt) ? { id, secret, token, expiresAt } : undefined;
+  const expiresAt = parseExpiration(c?.["Expiration"]);
+  return expiresAt === undefined ? undefined : { id, secret, token, expiresAt };
 }
