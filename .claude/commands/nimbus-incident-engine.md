@@ -36,6 +36,10 @@ themselves (b), runbooks run one owner-asked step at a time (c). Most mistakes a
 | IC9 | handoff records, `incident investigate` (index-only), `--live` Sentry read, `--synthesize` | `incident/investigate.ts`, `handoff-records.ts`, `investigation/investigation-live.ts`, `engine/investigate-read.ts`; D46(h) |
 | IC10 | desktop Incidents page (read-only) | `packages/ui/` page; renderer reaches exactly `incident.list|get|timeline|proposals|findings` |
 
+## Security threats (Phase 12, I75 / D61)
+
+A GuardDuty threat has a record in the same tables, but it is no outage and is not in `trigger-sources.ts`. Its own small path: `threat-sources.ts`, `threat-selection.ts` (which get one), `threat-engine.ts` (the step after a sync and every 2 minutes; no gateway event), `threat-record.ts` (no lanes), `threat-related.ts`. **Read incident records only through `OUTAGE_RECORDS` (`outage-records.ts`)**, never the table; `owner-records.ts` knows threats and may be imported only by the doors D61 lists, all for `cli` and `ui`. The methods beside `list`, `get` and `assemble` refuse a threat (`refuseThreat`); to an `editor` it is "not a trigger" like any other item.
+
 ## What is read-only, what only proposes, what the owner runs
 
 - **Read-only (I57 a):** assembly, lanes, store, retention, erasure, `agents/_lib/incident*.ts` render. D46(a) rule ids

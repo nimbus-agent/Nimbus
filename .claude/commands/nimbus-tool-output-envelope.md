@@ -102,4 +102,4 @@ When registering a new agent tool or extending a sub-agent worker:
 - [`docs/SECURITY-INVARIANTS.md`](../../docs/SECURITY-INVARIANTS.md) — full I-numbered list with anti-patterns
 - [`docs/SECURITY.md`](../../docs/SECURITY.md) §"Prompt Injection" — the hard structural barrier (HITL gate) vs the soft barrier (envelope) split
 - [`docs/architecture/security-model.md`](../../docs/architecture/security-model.md) — threat-to-mitigation table
-- `nimbus-security-invariants` skill — the invariant triple rule (production wiring + docs entry + enforcement test) that every invariant (I1–I74) follows
+- `nimbus-security-invariants` skill — the invariant triple rule (production wiring + docs entry + enforcement test) that every invariant (I1–I75) follows
