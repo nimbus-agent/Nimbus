@@ -49,7 +49,7 @@ export function eventKey(type: string, word: string): string | undefined {
 const CHANGED_TYPES: ReadonlySet<string> = new Set(["pr", "issue"]);
 
 /** A clock at the source may run ahead; anything later than this is not a time something happened. */
-const AHEAD_MS = 3_600_000;
+export const AHEAD_MS = 3_600_000;
 
 const two = (n: number): string => String(n).padStart(2, "0");
 

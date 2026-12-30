@@ -137,6 +137,40 @@ describe("a list by the time of an event", () => {
     expect(answer?.line).toContain("1 incident holds no time of opening");
   });
 
+  test("what is still open misses no time of resolution", () => {
+    add("jira", "issue", "SHOP-1", { status_category: "todo" });
+    add("jira", "issue", "SHOP-2", { status_category: "done", resolved_at_ms: NOW - DAY });
+    add("jira", "issue", "SHOP-3", { status_category: "done" });
+    add("github", "issue", "acme/shop#2", { state: "open" });
+    add("pagerduty", "incident", "P1", { status: "triggered" });
+    add("pagerduty", "incident", "P2", { status: "resolved" });
+    add("firehydrant", "response_incident", "F1", { started_at: NOW - DAY, resolved_at: null });
+    const issues = eventAnswer(index, "issues resolved in the last week", undefined, clock);
+    expect(issues?.line).toBe(
+      "_1 indexed issue resolved since 2026-12-22 18:00 (UTC). " +
+        "1 resolved issue holds no time of resolution and is not counted here._",
+    );
+    const incidents = eventAnswer(index, "incidents resolved in the last week", undefined, clock);
+    expect(incidents?.line).toContain("1 resolved incident holds no time of resolution");
+  });
+
+  test("a source whose clock runs a little ahead counts; a time that is none is said", () => {
+    add("github", "pr", "acme/shop#97", { state: "merged", merged_at: NOW + 2_000 });
+    add("github", "pr", "acme/shop#98", { state: "merged", merged_at: 0 });
+    add("github", "pr", "acme/shop#99", { state: "merged", merged_at: NOW + 2 * DAY });
+    const answer = eventAnswer(index, "PRs merged in the last hour", undefined, clock);
+    expect(answer?.context?.given.map((i) => i.externalId)).toEqual(["acme/shop#97"]);
+    expect(answer?.line).toStartWith("_1 indexed pull request merged");
+    expect(answer?.line).toContain("3 merged pull requests hold no time of merging");
+    expect(ids("What was the last merged PR?")).toEqual([
+      "acme/shop#97",
+      "acme/app!7",
+      "acme/shop#95",
+      "acme/shop#94",
+      "acme/shop#91",
+    ]);
+  });
+
   test("open tickets by their creation", () => {
     add("jira", "issue", "SHOP-1", { status_category: "todo", created_at_ms: NOW - DAY });
     add("jira", "issue", "SHOP-2", { status_category: "done", created_at_ms: NOW - DAY });

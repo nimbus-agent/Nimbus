@@ -9,7 +9,7 @@ import { wrapToolOutput } from "../tool-output-envelope.ts";
 import { buildCandidatePool, summarizeDiscardedTail } from "./candidate-pool.ts";
 import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 import { LOCAL_CONTEXT_TOTAL_PROBE_LIMIT } from "./context-selection.ts";
-import { contextTime, eventKey, nowNote, withTimes } from "./item-times.ts";
+import { AHEAD_MS, contextTime, eventKey, nowNote, withTimes } from "./item-times.ts";
 import { inRepository, itemsOfRepository, repositorySlugs } from "./listed-items.ts";
 import {
   LIST_ONLY_NOTE,
@@ -64,25 +64,43 @@ function asked(
   };
 }
 
+/**
+ * The rows that have the event behind them, so that one without its time is missing it. What is still open has no time
+ * of resolution and misses none. PagerDuty stores a `status`; FireHydrant's incidents are over only with a time.
+ */
+function over(event: AskedEvent): Condition {
+  if (event.word !== "resolved") return { sql: "1", params: [] };
+  const closed = stateCondition("closed");
+  const status = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.status') END";
+  return {
+    sql: `CASE WHEN type = 'issue' THEN ${closed.sql} ELSE ${status} = 'resolved' END`,
+    params: closed.params,
+  };
+}
+
 type Found = {
   readonly items: Array<Omit<LocalContextItem, "rank">>;
   /** How many are in the span. */
   readonly total: number;
-  /** How many of the kind (and state) asked for hold no time of the event. */
+  /** How many of the kind (and state) asked for had the event and hold no time of it. */
   readonly untimed: number;
 };
 
 function read(db: Database, event: AskedEvent, where: Condition, clock: Clock): Found {
   const time = eventTimeSql(event);
-  const from = event.fromMs ?? 0;
-  const to = event.toMs ?? clock.nowMs + 1;
+  const ended = over(event);
+  // The bounds of `itemTimes`: a time outside them is none, and one a little ahead is a source with a faster clock.
+  const latest = clock.nowMs + AHEAD_MS;
+  const from = event.fromMs ?? 1;
+  const to = event.toMs ?? latest + 1;
   const counts = db
     .query(
-      `SELECT COUNT(*) FILTER (WHERE t >= ? AND t < ?) AS total,
-              COUNT(*) FILTER (WHERE t IS NULL OR typeof(t) NOT IN ('integer', 'real')) AS untimed
-       FROM (SELECT ${time} AS t FROM item WHERE ${where.sql})`,
+      `SELECT COUNT(*) FILTER (WHERE typeof(t) IN ('integer', 'real') AND t >= ? AND t < ?) AS total,
+              COUNT(*) FILTER (WHERE ended AND (t IS NULL OR typeof(t) NOT IN ('integer', 'real')
+                                                OR t <= 0 OR t > ?)) AS untimed
+       FROM (SELECT ${time} AS t, ${ended.sql} AS ended FROM item WHERE ${where.sql})`,
     )
-    .get(from, to, ...where.params) as { total: number; untimed: number };
+    .get(from, to, latest, ...ended.params, ...where.params) as { total: number; untimed: number };
   const rows = db
     .query(
       `SELECT * FROM (
@@ -124,7 +142,7 @@ function lineOf(event: AskedEvent, found: Found, clock: Clock): string {
       : `${counted(found.total, `indexed ${state}`, event.noun)} ${event.word} since ${from}${until} (${clock.zone})`;
   const missing = counted(
     found.untimed,
-    `${event.word === "merged" ? "merged " : ""}${state}`,
+    `${event.word === "merged" || event.word === "resolved" ? `${event.word} ` : ""}${state}`,
     event.noun,
   );
   const verbs = found.untimed === 1 ? ["holds", "is"] : ["hold", "are"];

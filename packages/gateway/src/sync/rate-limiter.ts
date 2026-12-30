@@ -412,10 +412,15 @@ export class ProviderRateLimiter {
     onWait: ((untilMs: number) => void) | undefined,
   ): Promise<void> {
     const state = this.stateFor(provider);
-    const sleepUntil = (untilMs: number, now: number): Promise<void> => {
+    const sleepUntil = async (untilMs: number, now: number): Promise<void> => {
       state.sleepingUntilMs = untilMs;
       this.announceWait(untilMs, onWait);
-      return sleepMs(untilMs - now, signal);
+      try {
+        await sleepMs(untilMs - now, signal);
+      } finally {
+        // An aborted wait is over too: the next caller must not be told of it.
+        state.sleepingUntilMs = 0;
+      }
     };
     for (;;) {
       signal?.throwIfAborted();
