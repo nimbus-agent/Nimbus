@@ -13,6 +13,7 @@ import {
 } from "../../src/ipc/__mocks__/client";
 import { Marketplace } from "../../src/pages/Marketplace";
 import { useNimbusStore } from "../../src/store";
+import { answerDialog } from "../helpers/confirm-dialog";
 
 const EXT_1 = {
   id: "nimbus-git",
@@ -137,21 +138,22 @@ describe("Marketplace page", () => {
       }
       throw new Error(`unexpected method: ${method}`);
     });
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     renderPage();
     expect(await screen.findByText("nimbus-git")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /remove extension nimbus-git/i }));
+    expect(extensionRemoveMock).not.toHaveBeenCalled();
+    await answerDialog('Remove extension "nimbus-git"?', "Remove");
     expect(extensionRemoveMock).toHaveBeenCalledWith("nimbus-git");
   });
 
   it("names the orphaned dependencies the gateway reports after a remove", async () => {
     extensionRemoveMock.mockResolvedValue({ ok: true, orphanedDependencies: ["dep.a", "dep.b"] });
     stubExtensionList([EXT_1]);
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     renderPage();
     await userEvent.click(
       await screen.findByRole("button", { name: /remove extension nimbus-git/i }),
     );
+    await answerDialog('Remove extension "nimbus-git"?', "Remove");
     expect(await screen.findByTestId("orphan-notice")).toHaveTextContent(
       "Also installed only for nimbus-git: dep.a, dep.b. Remove them from the CLI with nimbus extension remove <id>.",
     );
@@ -160,11 +162,11 @@ describe("Marketplace page", () => {
   async function showNotice(rows: unknown[]) {
     extensionRemoveMock.mockResolvedValue({ ok: true, orphanedDependencies: ["dep.a"] });
     stubExtensionList(rows);
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     renderPage();
     await userEvent.click(
       await screen.findByRole("button", { name: /remove extension nimbus-git/i }),
     );
+    await answerDialog('Remove extension "nimbus-git"?', "Remove");
     expect(await screen.findByTestId("orphan-notice")).toBeInTheDocument();
   }
 
@@ -192,6 +194,7 @@ describe("Marketplace page", () => {
         }),
     );
     await userEvent.click(screen.getByRole("button", { name: /remove extension nimbus-slack/i }));
+    await answerDialog('Remove extension "nimbus-slack"?', "Remove");
     await waitFor(() => expect(extensionRemoveMock).toHaveBeenCalledWith("nimbus-slack"));
     expect(screen.queryByTestId("orphan-notice")).toBeNull();
     await act(async () => {
@@ -203,11 +206,11 @@ describe("Marketplace page", () => {
   it("shows no notice when an older gateway sends no orphanedDependencies", async () => {
     extensionRemoveMock.mockResolvedValue({ ok: true });
     stubExtensionList([EXT_1]);
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     renderPage();
     await userEvent.click(
       await screen.findByRole("button", { name: /remove extension nimbus-git/i }),
     );
+    await answerDialog('Remove extension "nimbus-git"?', "Remove");
     await waitFor(() => expect(extensionRemoveMock).toHaveBeenCalled());
     expect(screen.queryByTestId("orphan-notice")).toBeNull();
   });
@@ -223,11 +226,43 @@ describe("Marketplace page", () => {
 
   it("does not remove anything when the confirmation is declined", async () => {
     stubExtensionList([EXT_1]);
-    vi.spyOn(globalThis, "confirm").mockReturnValue(false);
     renderPage();
     expect(await screen.findByText("nimbus-git")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /remove extension nimbus-git/i }));
+    await answerDialog('Remove extension "nimbus-git"?', "Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(extensionRemoveMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Disable", EXT_1, extensionDisableMock],
+    ["Enable", EXT_2, extensionEnableMock],
+  ])("says why an %s failed, until the next action", async (action, ext, mock) => {
+    mock.mockRejectedValueOnce(new Error("not approved yet"));
+    mock.mockResolvedValue({ ok: true });
+    stubExtensionList([ext]);
+    renderPage();
+    await userEvent.click(await screen.findByLabelText(`${ext.id} enabled`));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `${action} of ${ext.id} failed: not approved yet`,
+    );
+    expect(screen.getByLabelText(`${ext.id} enabled`)).toBeEnabled();
+    await userEvent.click(screen.getByLabelText(`${ext.id} enabled`));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("says why a remove was refused", async () => {
+    extensionRemoveMock.mockRejectedValue(new Error("nimbus-slack depends on it"));
+    stubExtensionList([EXT_1]);
+    renderPage();
+    await userEvent.click(
+      await screen.findByRole("button", { name: /remove extension nimbus-git/i }),
+    );
+    await answerDialog('Remove extension "nimbus-git"?', "Remove");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Remove of nimbus-git failed: nimbus-slack depends on it",
+    );
+    expect(screen.getByLabelText("nimbus-git enabled")).toBeEnabled();
   });
 
   it("ignores a second toggle while the first is still in flight", async () => {

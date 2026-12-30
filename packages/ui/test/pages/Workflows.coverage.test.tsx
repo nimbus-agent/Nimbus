@@ -13,6 +13,7 @@ import {
 } from "../../src/ipc/__mocks__/client";
 import { Workflows } from "../../src/pages/Workflows";
 import { useNimbusStore } from "../../src/store";
+import { answerDialog } from "../helpers/confirm-dialog";
 
 function workflow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -311,7 +312,6 @@ describe("Workflows — list and row actions in flight", () => {
   });
 
   it("disables the row actions while a delete is in flight, then refetches the list", async () => {
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     let finish: (v: unknown) => void = () => {};
     workflowDeleteMock.mockReturnValueOnce(
       new Promise((r) => {
@@ -321,6 +321,7 @@ describe("Workflows — list and row actions in flight", () => {
     await renderWith([workflow()]);
     const before = listCalls();
     fireEvent.click(screen.getByRole("button", { name: "Delete workflow Deploy" }));
+    await answerDialog('Delete workflow "Deploy"?', "Delete");
     expect(workflowDeleteMock).toHaveBeenCalledWith("Deploy");
     expect(screen.getByRole("button", { name: "Run workflow Deploy" })).toBeDisabled();
 
@@ -343,10 +344,10 @@ describe("Workflows — list and row actions in flight", () => {
 
 describe("Workflows — row actions", () => {
   it("leaves the workflow alone when the delete confirmation is declined", async () => {
-    const confirmSpy = vi.spyOn(globalThis, "confirm").mockReturnValue(false);
     await renderWith([workflow()]);
     fireEvent.click(screen.getByRole("button", { name: "Delete workflow Deploy" }));
-    expect(confirmSpy).toHaveBeenCalledWith('Delete workflow "Deploy"?');
+    await answerDialog('Delete workflow "Deploy"?', "Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(workflowDeleteMock).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Run workflow Deploy" })).not.toBeDisabled();
   });

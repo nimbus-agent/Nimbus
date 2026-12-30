@@ -17,6 +17,7 @@ import {
 } from "../../src/ipc/__mocks__/client";
 import { Watchers } from "../../src/pages/Watchers";
 import { useNimbusStore } from "../../src/store";
+import { answerDialog } from "../helpers/confirm-dialog";
 
 const CANDIDATE_RELATIONS = [
   {
@@ -160,10 +161,11 @@ describe("Watchers page — list", () => {
     stubWatcherList([WATCHER_1]);
     watcherDeleteMock.mockResolvedValue({ ok: true });
     callMock.mockResolvedValueOnce({ watchers: [WATCHER_1] }).mockResolvedValue({ watchers: [] });
-    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
     renderPage();
     expect(await screen.findByText("PR opened")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /delete watcher PR opened/i }));
+    expect(watcherDeleteMock).not.toHaveBeenCalled();
+    await answerDialog('Delete watcher "PR opened"?', "Delete");
     expect(watcherDeleteMock).toHaveBeenCalledWith("w1");
   });
 });
