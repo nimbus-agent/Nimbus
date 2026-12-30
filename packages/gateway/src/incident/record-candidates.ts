@@ -8,7 +8,12 @@ import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { type Undone, undoneOf } from "./candidate-undone.ts";
 import { type CauseMark, causeOf } from "./cause-store.ts";
 import { incidentIdFor } from "./incident-id.ts";
-import type { CandidateList, GapNote, IncidentRecordV1 } from "./incident-record-types.ts";
+import type {
+  CandidateList,
+  ChangeCandidate,
+  GapNote,
+  IncidentRecordV1,
+} from "./incident-record-types.ts";
 import { getById } from "./incident-store.ts";
 import { candidatesOf } from "./lanes/candidates.ts";
 import { isThreatService } from "./threat-sources.ts";
@@ -40,6 +45,35 @@ function markOf(db: Database, record: IncidentRecordV1): OwnerMark | null {
   if (mark === null) return null;
   const row = getById(db, recordId);
   return { ...mark, olderVersion: row !== null && mark.recordVersion < row.version };
+}
+
+/** One entry of the list, as the owner is asked about it. */
+export type CauseChoice = {
+  readonly deploymentId: string;
+  readonly title: string;
+  readonly service: string;
+  readonly group: ChangeCandidate["group"];
+  readonly minutesBefore: number;
+  readonly undoneAfterwards: boolean;
+};
+
+/** Undone before the alert speaks against a deployment; only afterwards it is more than timing. */
+export const undoneAfterwards = (read: RecordCandidates, c: ChangeCandidate): boolean =>
+  (read.undone[c.deployment.id] ?? []).some((u) => u.atMs >= read.openedAtMs);
+
+/** In the list's own order: a mark or a later undoing moves nothing, so a number keeps its meaning. */
+export function causeChoices(
+  read: RecordCandidates | CandidatesUnavailable | null,
+): CauseChoice[] | null {
+  if (read === null || read.status === "unavailable") return null;
+  return read.list.items.map((c) => ({
+    deploymentId: c.deployment.id,
+    title: c.deployment.title,
+    service: c.service,
+    group: c.group,
+    minutesBefore: c.deployment.minutesBeforeOpen,
+    undoneAfterwards: undoneAfterwards(read, c),
+  }));
 }
 
 /** `configs` is null when the settings cannot be read. Null for a threat, and without a service or an open time. */

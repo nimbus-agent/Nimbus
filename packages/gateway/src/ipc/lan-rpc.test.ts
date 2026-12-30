@@ -164,6 +164,7 @@ describe("checkLanMethodAllowed", () => {
     "incident.undo",
     "incident.advisory",
     "incident.advisorySet",
+    "incident.causeSet",
   ])("%s is not callable over LAN regardless of grant-write (Phase 10 IC3)", (method) => {
     for (const writeAllowed of [true, false]) {
       expect(() => checkLanMethodAllowed(method, { peerId: "p", writeAllowed })).toThrow(

@@ -49,6 +49,8 @@ fn allowlist_incident_reads_only() {
         // Phase 17: the dry run reads with the owner's credentials; CLI only.
         "incident.dryRun",
         "incident.undo",
+        "incident.causeSet",
+        "incident.causes",
         "incident.export",
         "incident.replay",
         // Phase 10 IC9b: the update send STARTS an owner post; the draft and the queue stay CLI-only.

@@ -15,6 +15,7 @@ import { buildOwnerPushExecutor } from "../engine/run-ask.ts";
 import type { AuditSink, ConnectorDispatcher } from "../engine/types.ts";
 import { IncidentError } from "../incident/assemble.ts";
 import { PostmortemError } from "../incident/postmortem-brief.ts";
+import { causeChoices } from "../incident/record-candidates.ts";
 import { PUSH_BODY_MAX_BYTES } from "../postmortem/postmortem-convert.ts";
 import { draftPostmortem } from "../postmortem/postmortem-draft.ts";
 import { type PushTarget, pushPostmortem } from "../postmortem/postmortem-push.ts";
@@ -35,7 +36,7 @@ import type { ClientKind } from "./server/client-kind.ts";
  * `incident.postmortem` and `incident.postmortemPush` (Phase 10 IC7a, spec § 5.7).
  *
  *   incident.postmortem { id, template?, synthesize? }
- *       -> { recordId, version, markdown, synthesis }        a read: the draft, written by the CLI
+ *       -> { recordId, version, markdown, synthesis, candidates, mark }   a read: the draft, written by the CLI
  *   incident.postmortemPush { id, target, parent?, space?, title?, markdown }
  *       -> { outcome, ... }                                  the owner's HITL-gated page create(s)
  *
@@ -132,6 +133,8 @@ async function postmortem(
       version: draft.version,
       markdown: draft.markdown,
       synthesis,
+      candidates: causeChoices(draft.candidates),
+      mark: draft.candidates?.mark ?? null,
     };
   } catch (e) {
     return domainError(e);

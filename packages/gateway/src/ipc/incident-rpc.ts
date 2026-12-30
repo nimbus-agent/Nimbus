@@ -12,6 +12,7 @@ import {
   runbookCall,
   runbooksOf,
 } from "./incident-rpc/actions.ts";
+import { causeSet } from "./incident-rpc/cause.ts";
 import {
   type IncidentRpcCaller,
   type IncidentRpcCtx,
@@ -76,6 +77,7 @@ export function requireOwnerReadKind(kind: ClientKind): void {
  *   incident.proposals { id, revive?, store? }         -> { recordId, version, advisory, proposals, unavailable, derived? }
  *   incident.remediate { id, proposalId }              -> { proposalId, actionId, status, reason?, nonHuman, undoable }  (IC5a)
  *   incident.dryRun { id, proposalId }                 -> { proposalId, toolId, before, prediction, label }  (Phase 17 dry run)
+ *   incident.causeSet { id, version, cause }           -> { recordId, mark }   (the owner's own mark; `cause`: { deploymentId }, "none" or "unsure")
  *   incident.undo { actionId? }                        -> { actionId, status, reason?, nonHuman }  (IC5a; no actionId: the latest undoable one, V106)
  *   incident.advisory {}                               -> { advisory }  (IC5a)
  *   incident.advisorySet { on }                        -> { advisory }  (IC5a)
@@ -191,6 +193,10 @@ export async function dispatchIncidentRpc(
       const runbook = parseRunbookName("incident.runbookDone", p);
       const step = parseStep("incident.runbookDone", p);
       return await runbookCall(() => runbooksOf(ctx).done({ ref: id, runbook, step }));
+    },
+    "incident.causeSet": (raw) => {
+      requireOwnerKind(caller.kind);
+      return causeSet(ctx, raw);
     },
     "incident.advisory": read((raw) => {
       requireKeys("incident.advisory", raw, []);

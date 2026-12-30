@@ -11,10 +11,11 @@ import type {
   ChangeCandidate,
   CiView,
 } from "../../incident/incident-record-types.ts";
-import type {
-  CandidatesUnavailable,
-  OwnerMark,
-  RecordCandidates,
+import {
+  type CandidatesUnavailable,
+  type OwnerMark,
+  type RecordCandidates,
+  undoneAfterwards,
 } from "../../incident/record-candidates.ts";
 import { plain, utcLabel } from "./incident-render.ts";
 import { hardenedTitleLink } from "./render.ts";
@@ -28,10 +29,6 @@ const NONE_NOW = "_The index holds no deployment of that window now._";
 
 const undoneOf = (read: RecordCandidates, c: ChangeCandidate): readonly Undone[] =>
   read.undone[c.deployment.id] ?? [];
-
-/** Undone before the alert speaks against a deployment; only afterwards it is more than timing. */
-const undoneAfterwards = (read: RecordCandidates, c: ChangeCandidate): boolean =>
-  undoneOf(read, c).some((u) => u.atMs >= read.openedAtMs);
 
 function minutesFrom(openedAtMs: number, atMs: number): string {
   const minutes = String(Math.floor(Math.abs(atMs - openedAtMs) / 60_000));

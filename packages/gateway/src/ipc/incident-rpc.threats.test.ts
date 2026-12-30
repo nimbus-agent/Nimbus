@@ -210,6 +210,7 @@ describe("what a threat's record does not have", () => {
     ["incident.proposals", {}],
     ["incident.remediate", { proposalId: "p" }],
     ["incident.dryRun", { proposalId: "p" }],
+    ["incident.causeSet", { version: 1, cause: "none" }],
     ["incident.runbooks", {}],
     ["incident.runbookRun", { runbook: "r", step: 1 }],
     ["incident.runbookDone", { runbook: "r", step: 1 }],
