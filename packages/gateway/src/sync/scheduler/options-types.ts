@@ -6,6 +6,8 @@ import type { SyncResult } from "../types.ts";
 export type SyncSchedulerOptions = {
   notify?: (title: string, body: string) => Promise<void>;
   random?: () => number;
+  /** The clock of the progress record. */
+  now?: () => number;
   onConnectorSyncSuccess?: (serviceId: string, result: SyncResult, durationMs: number) => void;
   connectivityProbeHost?: string;
   isOnline?: () => Promise<boolean>;

@@ -1,5 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { orAborted } from "../util/or-aborted.ts";
+import type { ProgressHooks } from "./run-progress.ts";
+
+/** A shorter wait is the ordinary pace of requests, not worth telling. */
+const ANNOUNCED_WAIT_MS = 1_000;
 
 export type Provider =
   | "google"
@@ -236,6 +240,8 @@ type BucketState = {
   tokens: number;
   lastRefillMs: number;
   penaltyUntilMs: number;
+  /** Until when the caller whose turn it is sleeps. */
+  sleepingUntilMs: number;
   quota: ProviderQuota;
 };
 
@@ -309,6 +315,7 @@ export class ProviderRateLimiter {
         tokens: quota.burstSize,
         lastRefillMs: t,
         penaltyUntilMs: 0,
+        sleepingUntilMs: 0,
         quota,
       });
     }
@@ -345,13 +352,21 @@ export class ProviderRateLimiter {
 
   /**
    * Waits for `tokens` and takes them. With a `signal`, an abort ends the wait at once, also behind
-   * other callers, takes no token and leaves the bucket free for the next caller.
+   * other callers, takes no token and leaves the bucket free for the next caller. `onWait` hears
+   * until when a wait of more than a second lasts, as far as is known.
    */
-  async acquire(provider: Provider, tokens = 1, signal?: AbortSignal): Promise<void> {
-    this.stateForRequest(provider, tokens);
+  async acquire(
+    provider: Provider,
+    tokens = 1,
+    signal?: AbortSignal,
+    onWait?: (untilMs: number) => void,
+  ): Promise<void> {
+    const state = this.stateForRequest(provider, tokens);
     signal?.throwIfAborted();
+    // Behind a caller that sleeps, this one waits too, long before its own turn is looked at.
+    this.announceWait(Math.max(state.penaltyUntilMs, state.sleepingUntilMs), onWait);
     const taken = this.mutexFor(provider).runExclusive(async () => {
-      await this.acquireUnderLock(provider, tokens, signal);
+      await this.acquireUnderLock(provider, tokens, signal, onWait);
     });
     await (signal === undefined ? taken : orAborted(taken, signal));
   }
@@ -392,13 +407,19 @@ export class ProviderRateLimiter {
     provider: Provider,
     tokens: number,
     signal: AbortSignal | undefined,
+    onWait: ((untilMs: number) => void) | undefined,
   ): Promise<void> {
     const state = this.stateFor(provider);
+    const sleepUntil = (untilMs: number, now: number): Promise<void> => {
+      state.sleepingUntilMs = untilMs;
+      this.announceWait(untilMs, onWait);
+      return sleepMs(untilMs - now, signal);
+    };
     for (;;) {
       signal?.throwIfAborted();
       const now = this.nowFn();
       if (now < state.penaltyUntilMs) {
-        await sleepMs(state.penaltyUntilMs - now, signal);
+        await sleepUntil(state.penaltyUntilMs, now);
         continue;
       }
       refill(state, now);
@@ -409,8 +430,26 @@ export class ProviderRateLimiter {
       const deficit = tokens - state.tokens;
       const ratePerMs = state.quota.requestsPerMinute / 60_000;
       const waitMs = Math.ceil(deficit / ratePerMs);
-      await sleepMs(Math.max(1, waitMs), signal); // NOSONAR S9382: token-bucket wait - each pass re-reads the clock after the previous sleep to see whether enough tokens have refilled
+      await sleepUntil(now + Math.max(1, waitMs), now); // NOSONAR S9382: token-bucket wait - each pass re-reads the clock after the previous sleep to see whether enough tokens have refilled
     }
+  }
+
+  private announceWait(untilMs: number, onWait: ((untilMs: number) => void) | undefined): void {
+    if (untilMs - this.nowFn() > ANNOUNCED_WAIT_MS) onWait?.(untilMs);
+  }
+
+  /** The same buckets for one run, whose requests and waits are reported to `hooks`. */
+  observedBy(hooks: Pick<ProgressHooks, "request">): ProviderRateLimiter {
+    const observed = Object.create(this) as ProviderRateLimiter;
+    observed.acquire = async (provider, tokens, signal) => {
+      const request = hooks.request();
+      try {
+        await this.acquire(provider, tokens, signal, request.waits);
+      } finally {
+        request.done();
+      }
+    };
+    return observed;
   }
 
   penalise(provider: Provider, retryAfterMs: number): void {

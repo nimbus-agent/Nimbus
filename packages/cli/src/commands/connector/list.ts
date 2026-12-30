@@ -1,7 +1,5 @@
 import { parseDurationToMs } from "../../lib/parse-duration.ts";
-import { BATCH_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { getCliBasePaths } from "../../paths.ts";
-import { parseFlags } from "./flags.ts";
 import {
   fmtNextSync,
   padField,
@@ -12,6 +10,7 @@ import {
   truncateText,
   withIpc,
 } from "./shared.ts";
+import { progressText } from "./sync-progress.ts";
 
 function fmtHealthRetry(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) {
@@ -34,11 +33,22 @@ function isSetUp(r: SyncStatus): boolean {
 }
 
 function shownStatus(r: SyncStatus): string {
-  return isSetUp(r) ? r.status : "—";
+  if (!isSetUp(r)) return "—";
+  if (r.progress === undefined || r.status === "paused") return r.status;
+  return r.progress.phase === "queued" ? "queued" : "syncing";
 }
 
 function shownNextSync(r: SyncStatus): string {
   return isSetUp(r) ? fmtNextSync(r.nextSyncAt) : "—";
+}
+
+/** Under the table: how far each sync is, so a slow one can be told from a stuck one. */
+function printRunning(rows: readonly SyncStatus[]): void {
+  const now = Date.now();
+  const lines = rows.flatMap((r) =>
+    r.progress === undefined ? [] : [`  ${r.serviceId}   ${progressText(r.progress, now)}`],
+  );
+  if (lines.length > 0) console.log(["", "Syncing now:", ...lines].join("\n"));
 }
 
 export async function runConnectorList(opts: { json?: boolean } = {}): Promise<void> {
@@ -90,6 +100,7 @@ export async function runConnectorList(opts: { json?: boolean } = {}): Promise<v
     const line = `${padField(r.serviceId, wService)}  ${padField(shownStatus(r), wStatus)}  ${padField(h, wHealth)}  ${padField(ra, wRetry)}  ${padField(relTime(r.lastSyncAt), wLast)}  ${padField(shownNextSync(r), wNext)}  ${padField(String(r.itemCount), wItems)}  ${padField(String(r.consecutiveFailures), wFail)}  ${err}`;
     console.log(line);
   }
+  printRunning(rows.filter(isSetUp));
 }
 
 async function runConnectorPause(service: string): Promise<void> {
@@ -156,26 +167,6 @@ export async function runConnectorSetInterval(tail: string[]): Promise<void> {
   const ms = parseDurationToMs(dur);
   await withIpc((c) => c.call("connector.setInterval", { serviceId: service, intervalMs: ms }));
   console.log(`Interval set: ${service} → ${dur} (${String(ms)} ms)`);
-}
-
-export async function runConnectorSync(tail: string[]): Promise<void> {
-  const { rest, full } = parseFlags(tail);
-  const service = rest[0];
-  if (service === undefined) {
-    throw new Error("Usage: nimbus connector sync <service> [--full | --force]");
-  }
-  let syncParams: { serviceId: string; full?: boolean };
-  if (full === true) {
-    syncParams = { serviceId: service, full: true };
-  } else {
-    syncParams = { serviceId: service };
-  }
-  // A sync run is awaited end-to-end by the Gateway (`forceSync` settles only when
-  // the job finishes, queue wait included), so this needs the batch budget — on the
-  // 30s default a first full sync reported failure for a sync that then completed.
-  await withIpc((c) => c.call("connector.sync", syncParams), undefined, BATCH_RPC_TIMEOUT_MS);
-  const suffix = full === true ? " (full)" : "";
-  console.log(`Sync requested: ${service}${suffix}`);
 }
 
 export async function runConnectorHistory(tail: string[]): Promise<void> {

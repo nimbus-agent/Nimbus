@@ -147,7 +147,7 @@ Snapshots live in `<dataDir>/snapshots/` and pre-migration backups in `<dataDir>
 | `nimbus ask` returns "no results" | Indexer hasn't completed initial sync | Run `nimbus connector list` to see sync state; wait for the first sync to finish or trigger one manually with `nimbus connector sync <service>` |
 | `Gateway is not running` | Gateway process exited or was not started | Run `nimbus start` from a terminal |
 | Slow queries accumulate | Large index without FTS5 vacuum; vec alignment drift | Run `nimbus diag slow-queries` to identify culprits; then `nimbus db verify` and `nimbus db repair --yes` if findings are reported |
-| `nimbus connector sync` hangs | Rate-limit or network timeout on the upstream API | Check `nimbus connector list` for `rate_limited` state; wait for backoff to expire; verify connectivity |
+| `nimbus connector sync` hangs | A long first sync, a rate limit, or a network timeout on the upstream API | Read its live line: it shows the items saved, a wait for the request limit, and "it may be stuck" after two minutes of silence. Check `nimbus connector list` for `rate_limited` state; wait for backoff to expire; verify connectivity |
 | No OS notifications appear | Turned off in `[notifications]`; turned off for Nimbus in the OS; on macOS, Script Editor's notifications not yet allowed; on Linux, no session bus or notification server | Run `nimbus notifications status` for the reason, then `nimbus notifications test` |
 
 ---

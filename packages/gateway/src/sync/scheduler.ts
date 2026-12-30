@@ -3,7 +3,9 @@ import { transitionHealth } from "../connectors/health.ts";
 import { probeConnectorConfigured } from "./configured-probe.ts";
 import { isOnline } from "./connectivity.ts";
 import { reconcileConnectorSyncState } from "./connector-sync-state.ts";
+import { type ProgressHooks, RunProgressBook, type SyncProgress } from "./run-progress.ts";
 import { ConnectivityWatch } from "./scheduler/connectivity-watch.ts";
+import { DEFAULT_SCHEDULER_CONFIG, SyncDisabledError } from "./scheduler/defaults.ts";
 import {
   canStartJob,
   type DispatchDeps,
@@ -20,6 +22,11 @@ import {
 } from "./scheduler/job-queue.ts";
 import type { SyncSchedulerOptions } from "./scheduler/options-types.ts";
 import { preflightRefusal } from "./scheduler/preflight.ts";
+import {
+  endRunProgress,
+  type ProgressSource,
+  progressByService,
+} from "./scheduler/progress-view.ts";
 import { RunRecorder } from "./scheduler/run-recorder.ts";
 import { spreadOverdueSyncs } from "./scheduler/startup-due.ts";
 import { connectorDepth, syncStatuses } from "./scheduler/status-view.ts";
@@ -44,18 +51,6 @@ export {
   resumeOrPauseForConfinement,
 } from "./scheduler/preflight.ts";
 
-const DEFAULT_CONFIG: SyncSchedulerConfig = {
-  maxConcurrentSyncs: 3,
-  catchUpOnRestart: false,
-};
-
-export class SyncDisabledError extends Error {
-  constructor(serviceId: string) {
-    super(`ERR_SYNC_DISABLED: syncing is disabled in this gateway, so ${serviceId} cannot sync`);
-    this.name = "SyncDisabledError";
-  }
-}
-
 export class SyncScheduler {
   private readonly db: Database;
   private readonly sched: SchedulerStateRepository;
@@ -69,6 +64,7 @@ export class SyncScheduler {
   /** The job currently running per service; set and cleared alongside `inFlight`. */
   private readonly running = new Map<string, Job>();
   private readonly queue = new JobQueue();
+  private readonly book: RunProgressBook;
   private runningGlobal = 0;
   private tickHandle: ReturnType<typeof setInterval> | null = null;
   private started = false;
@@ -95,7 +91,8 @@ export class SyncScheduler {
     this.sched =
       options?.schedulerStateRepository ?? new SqliteSchedulerStateRepository(syncContext.db);
     this.ctx = syncContext;
-    this.config = { ...DEFAULT_CONFIG, ...config };
+    this.book = new RunProgressBook(options?.now);
+    this.config = { ...DEFAULT_SCHEDULER_CONFIG, ...config };
     this.records = new RunRecorder({
       db: this.db,
       sched: this.sched,
@@ -137,9 +134,8 @@ export class SyncScheduler {
    * The `SyncContext` a targeted fetch's `fetchOne` should run with — the SAME shape `runJob`
    * builds for a scheduled sync (this scheduler's own `ctx`, with `depth` resolved per service),
    * so a targeted fetch shares depth enforcement and the rate-limiter bucket with scheduled syncs
-   * rather than constructing a parallel context that could drift from it.
+   * rather than constructing a parallel context: `buildServiceContext` builds every one.
    */
-  /** Every per-service context is built by `buildServiceContext` (`scheduler-run-context.ts`). */
   private contextForService(serviceId: string, extras?: RunExtras): SyncContext {
     return buildServiceContext(this.ctx, serviceId, connectorDepth(this.db, serviceId), extras);
   }
@@ -169,6 +165,7 @@ export class SyncScheduler {
     if (connector !== undefined) this.withdrawn.set(serviceId, connector);
     this.connectors.delete(serviceId);
     const removed = this.queue.removeService(serviceId);
+    this.book.clear(serviceId);
     // Reject at once rather than when the in-flight run returns: the queued jobs will never run,
     // and the running one's outcome is discarded by `wasWithdrawnMidRun`.
     const removedErr = new Error("Connector removed");
@@ -235,10 +232,12 @@ export class SyncScheduler {
     while (this.runningGlobal > 0) {
       await new Promise((r) => setTimeout(r, 10)); // NOSONAR S9382: drain poll - re-checks runningGlobal every 10 ms until in-flight jobs finish; there is no independent work to overlap
     }
+    this.book.clearAll();
   }
 
   pause(serviceId: string, reason?: string): void {
     this.sched.writePaused(serviceId, true);
+    if (!this.inFlight.has(serviceId)) this.book.clear(serviceId);
     transitionHealth(this.db, serviceId, {
       type: "paused",
       ...(reason === undefined ? {} : { reason }),
@@ -275,19 +274,36 @@ export class SyncScheduler {
    * cursor an in-flight run writes back after the request cannot leak into it.
    */
   async forceSync(serviceId: string, opts?: { full?: boolean }): Promise<void> {
-    if (this.syncDisabled) {
-      throw new SyncDisabledError(serviceId);
-    }
-    if (this.stopped) {
-      // Nothing will ever pump this request: reject rather than hang.
-      throw new Error("Scheduler stopped");
-    }
+    this.refuseForce(serviceId);
     const full = opts?.full === true;
     return new Promise((resolve, reject) => {
       // The queue never holds a running job, so a force job found in it has not started yet.
       this.queue.requestForce(serviceId, promiseWaiter(resolve, reject), full);
       this.pump();
     });
+  }
+
+  /** `forceSync` for a caller that does not wait: refused the same way, its outcome is in the status. */
+  enqueueForceSync(serviceId: string, opts?: { full?: boolean }): void {
+    this.refuseForce(serviceId);
+    this.queue.requestForce(serviceId, () => undefined, opts?.full === true);
+    this.pump();
+  }
+
+  private refuseForce(serviceId: string): void {
+    if (this.syncDisabled) throw new SyncDisabledError(serviceId);
+    // Nothing will ever pump this request: reject rather than hang.
+    if (this.stopped) throw new Error("Scheduler stopped");
+  }
+
+  /** The syncs that run or wait for their turn, by service. */
+  progress(): Map<string, SyncProgress> {
+    return this.stopped ? new Map() : progressByService(this.progressSource());
+  }
+
+  private progressSource(): ProgressSource {
+    const canStart = (job: Job): boolean => canStartJob(this.dispatch(), job);
+    return { book: this.book, inFlight: this.inFlight, queued: this.queue.jobs(), canStart };
   }
 
   getStatus(serviceId?: string): SyncStatus[] {
@@ -334,10 +350,12 @@ export class SyncScheduler {
       this.inFlight.add(job.serviceId);
       this.running.set(job.serviceId, job);
       this.runningGlobal++;
-      void this.runJob(job).finally(() => {
+      const hooks = this.book.begin(job.serviceId, job.reason);
+      void this.runJob(job, hooks).finally(() => {
         this.inFlight.delete(job.serviceId);
         this.running.delete(job.serviceId);
         this.runningGlobal--;
+        endRunProgress(this.progressSource(), job.serviceId);
         this.pump();
         this.tick();
       });
@@ -357,7 +375,7 @@ export class SyncScheduler {
     settleJob(job, failure);
   }
 
-  private async runJob(job: Job): Promise<void> {
+  private async runJob(job: Job, progress: ProgressHooks): Promise<void> {
     const ctx = resolveRunJobContext(this.sched, this.connectors, job);
     if (ctx === null) {
       return;
@@ -383,6 +401,7 @@ export class SyncScheduler {
       const runCtx: SyncContext = this.contextForService(job.serviceId, {
         historyFloorMs: floor?.floorMs,
         forced: job.reason === "force",
+        progress,
       });
       // I29 CRITICAL 1: `platform/assemble-sync-registrations.ts` registers ~90 cloud syncables
       // with NO credential gate, and an unconfigured one's run makes no outbound call — so
@@ -432,21 +451,7 @@ export class SyncScheduler {
       return;
     }
 
-    // Consumed only on success. A rate-limited or failed run returns earlier
-    // WITHOUT persisting a cursor, so its retry is still a cold start and must
-    // keep the wide floor — otherwise the backfill silently narrows to 30 days
-    // and never reaches the history it was asked for. (A rate-limited run that
-    // carried a `resumeCursor` did persist one; keeping the floor for it is
-    // harmless, since an established cursor always wins over the floor.)
-    //
-    // Deleting on a `hasMore: true` success is correct: `finishSuccessfulRun`
-    // has `result.cursor` written via `recordRun` and re-queues a "continuation"
-    // job, and that job resumes from the persisted cursor — which bypasses the
-    // cold-start override entirely. The floor has done its job by then.
-    //
-    // Only the floor this run READ is consumed. One armed while the run was in flight
-    // (`index.rebody --since` behind a scheduled run) was never read by it, and deleting it here
-    // would send the forced run queued behind this one out at the connector's own 30-day floor.
+    // The floor is consumed on success only; `HistoryFloors.consume` says why that is safe.
     if (this.wasWithdrawnMidRun(job, connector)) return;
     if (result === null) {
       // Not a sync: no telemetry, no success hook, the history floor left for a real run.

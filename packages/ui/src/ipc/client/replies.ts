@@ -1,5 +1,6 @@
 /** Turning what the shell hands back into a typed value or a typed error. */
 
+import { isRecord } from "../is-record";
 import { redactSensitiveSubstrings } from "../redact";
 import {
   GatewayOfflineError,
@@ -7,10 +8,6 @@ import {
   type JsonRpcErrorPayload,
   MethodNotAllowedError,
 } from "../types";
-
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 export function assertShape<T>(
   v: unknown,

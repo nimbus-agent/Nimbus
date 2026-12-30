@@ -15,7 +15,7 @@ Usage:
   nimbus connector list [--json]
   nimbus connector history <service> [--limit N]
   nimbus connector status <service> [--stats]
-  nimbus connector sync <service> [--full | --force]
+  nimbus connector sync <service> [--full | --force] [--no-wait]   Shows its progress until it ends
   nimbus connector pause <service>
   nimbus connector resume <service>
   nimbus connector set-interval <service> <duration>

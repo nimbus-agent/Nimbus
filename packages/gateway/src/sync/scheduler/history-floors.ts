@@ -22,7 +22,15 @@ export class HistoryFloors {
     return this.floors.get(serviceId);
   }
 
-  /** Drops `serviceId`'s floor only if it is still `read`, the one the finishing run started with. */
+  /**
+   * Drops `serviceId`'s floor only if it is still `read`, the one the finishing run started with: one
+   * armed while the run was in flight (`index.rebody --since`) is for the forced run queued behind it.
+   *
+   * Called on success only. A rate-limited or failed run keeps the floor, so its retry is not
+   * narrowed to the connector's own 30 days (a stored `resumeCursor` wins over the floor anyway).
+   * After a success with more pages the continuation resumes from the stored cursor, which bypasses
+   * the floor.
+   */
   consume(serviceId: string, read: HistoryFloor | undefined): void {
     if (read !== undefined && this.floors.get(serviceId) === read) {
       this.floors.delete(serviceId);
