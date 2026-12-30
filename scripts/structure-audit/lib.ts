@@ -7,7 +7,11 @@ type StringDelim = '"' | "'" | "`";
 type StripState = {
   i: number;
   out: string;
-  inString: StringDelim | null;
+  /** The strings, templates and substitutions the scan is inside of, the innermost last. */
+  readonly open: (
+    | { readonly kind: "string"; readonly quote: StringDelim }
+    | { readonly kind: "subst"; depth: number }
+  )[];
   done: boolean;
 };
 
@@ -120,17 +124,34 @@ export function regexLiteralEnd(code: string, slash: number): number | null {
   return null;
 }
 
-function stepInString(src: string, state: StripState): void {
+function stepInString(src: string, state: StripState, quote: StringDelim): void {
   const c = src[state.i] as string;
   const next = src[state.i + 1];
-  state.out += c;
   if (c === "\\") {
-    if (next !== undefined) state.out += next;
+    state.out += c + (next ?? "");
     state.i += 2;
     return;
   }
-  if (c === state.inString) state.inString = null;
+  if (quote === "`" && c === "$" && next === "{") {
+    state.out += c + next;
+    state.i += 2;
+    state.open.push({ kind: "subst", depth: 0 });
+    return;
+  }
+  state.out += c;
   state.i += 1;
+  // Only a template goes on after the end of the line, so an apostrophe in the text of a page costs one line at most.
+  if (c === quote || (c === "\n" && quote !== "`")) state.open.pop();
+}
+
+/** Keeps count of the braces inside a `${...}`, so that the right one ends it. */
+function countBrace(c: string, state: StripState): void {
+  const top = state.open.at(-1);
+  if (top?.kind !== "subst") return;
+  if (c === "{") top.depth += 1;
+  if (c !== "}") return;
+  if (top.depth === 0) state.open.pop();
+  else top.depth -= 1;
 }
 
 function stepDefault(src: string, state: StripState): void {
@@ -174,11 +195,12 @@ function stepDefault(src: string, state: StripState): void {
     }
   }
   if (c === '"' || c === "'" || c === "`") {
-    state.inString = c;
+    state.open.push({ kind: "string", quote: c });
     state.out += c;
     state.i += 1;
     return;
   }
+  countBrace(c, state);
   state.out += c;
   state.i += 1;
 }
@@ -199,10 +221,9 @@ function stepDefault(src: string, state: StripState): void {
  * regex literal cannot span one, so a wrong call can never swallow more than the rest of its own
  * line. Verified over the tree: `gateway/src` went from 12 derailing files to 0.
  *
- * REMAINING LIMITATION — nested template substitutions. An escaped backtick inside a nested
- * `${}` derails the scanner — a template-frame issue, unrelated to regex literals. The one file
- * in the tree that had that shape (`check-coverage-gate-pal.ts`, deleted 2026-10-17 with the
- * coverage-gate jobs it audited) was never an audit input.
+ * Templates nest: a `${...}` is code, which may hold a template of its own. Until 2026-12-30 one
+ * variable stood for "in a string", so a backtick inside a substitution ended the outer template
+ * and the rest of the file was read inside out (two files of `gateway/src` at the time).
  *
  * If you need comment-stripping for a NEW guard, consider whether a line-based skip suffices —
  * `check-connector-consent.ts` uses one (it left this repository with the connectors and lives in
@@ -210,10 +231,11 @@ function stepDefault(src: string, state: StripState): void {
  * misses TRAILING ones (`const x = 1; // marker`), which this function handles correctly.
  */
 export function stripComments(src: string): string {
-  const state: StripState = { i: 0, out: "", inString: null, done: false };
+  const state: StripState = { i: 0, out: "", open: [], done: false };
   while (!state.done && state.i < src.length) {
-    if (state.inString) {
-      stepInString(src, state);
+    const top = state.open.at(-1);
+    if (top?.kind === "string") {
+      stepInString(src, state, top.quote);
     } else {
       stepDefault(src, state);
     }
@@ -271,8 +293,8 @@ export function stripStringLiterals(src: string): string {
         out[i] = blankChar(ch);
         if (i + 1 < out.length) out[i + 1] = blankChar(out[i + 1]);
         i++;
-      } else if (ch === frame.quote) {
-        stack.pop();
+      } else if (ch === frame.quote || ch === "\n") {
+        stack.pop(); // a quote never closed is an apostrophe in the text of a page
       } else {
         out[i] = blankChar(ch);
       }

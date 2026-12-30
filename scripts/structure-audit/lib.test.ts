@@ -70,6 +70,42 @@ describe("stripComments — regex literals", () => {
   });
 });
 
+/** `#{` stands for the opening of a substitution, which a plain string may not hold. */
+const code = (sample: string): string => sample.replaceAll("#{", "\u0024{");
+
+describe("stripComments — templates", () => {
+  test("a template inside a substitution does not end the outer one", () => {
+    const src = code(
+      "const s = `a #{b ? `it's #{c}` : ''} d`; // marker\nconst x = 1; /* marker */\n",
+    );
+    const out = stripComments(src);
+    expect(out).not.toContain("marker");
+    expect(out).toContain(code("`a #{b ? `it's #{c}` : ''} d`;"));
+  });
+
+  test("a quoted backtick inside a substitution opens nothing", () => {
+    const src = code('const s = `[^#{"`"}<>]`;\nconst q = 1; // marker\n');
+    expect(stripComments(src)).toBe(code('const s = `[^#{"`"}<>]`;\nconst q = 1; \n'));
+  });
+
+  test("a comment inside a substitution goes, text that looks like one stays", () => {
+    const src = code("const s = `http://x/#{/* marker */ { a: 1 }.a}//kept`; // marker\n");
+    expect(stripComments(src)).toBe(code("const s = `http://x/#{ { a: 1 }.a}//kept`; \n"));
+  });
+});
+
+describe("stripComments — quotes", () => {
+  test("an apostrophe in the text of a page opens a string for its own line at most", () => {
+    const src = "<p>\n  your Vault's keys\n</p>\n{/* marker */}\n";
+    expect(stripComments(src)).toBe("<p>\n  your Vault's keys\n</p>\n{}\n");
+  });
+
+  test("a string that goes on after a backslash at the end of the line does so", () => {
+    const src = '"a\\\n// kept"; // marker\n';
+    expect(stripComments(src)).toBe('"a\\\n// kept"; \n');
+  });
+});
+
 describe("stripStringLiterals — regex literals", () => {
   test("a double quote inside a regex does not swallow the code after it", () => {
     const src = `const RE = /"([^"]*)"/m;\nconst z = Bun.spawnSync({ cmd: [] });`;
@@ -126,5 +162,12 @@ describe("stripStringLiterals — regex literals", () => {
 
   test("a string literal is still blanked", () => {
     expect(stripStringLiterals(`const a = "secret";`)).toBe(`const a = "      ";`);
+  });
+});
+
+describe("stripStringLiterals — quotes", () => {
+  test("an apostrophe in the text of a page hides the rest of its line at most", () => {
+    const src = "<p>\n  your Vault's keys\n</p>\n{Bun.spawn(a)}\n";
+    expect(stripStringLiterals(src)).toContain("Bun.spawn(a)");
   });
 });
