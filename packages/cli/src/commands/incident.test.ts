@@ -270,6 +270,26 @@ describe("incident show", () => {
     else expect(text).toContain(wanted);
   });
 
+  test.each([
+    [
+      { status: "ok", markdown: "## Deployments that may matter\n- one\u001b[31m" },
+      "\n\n## Deployments that may matter\n- one",
+    ],
+    [
+      { status: "unavailable" },
+      "The deployments that may matter to this record could not be worked out.",
+    ],
+    [null, ""],
+    [undefined, ""],
+  ])("the deployments that may matter, %j", async (candidates, wanted) => {
+    const h = harness({ "incident.get": { record: { ...got.record, candidates } } });
+    await runIncidentWith(h.ipc, { verb: "show", json: false, id: "inc_x" }, h.sink, T);
+    const text = h.out.join("");
+    expect(text).not.toContain("\u001b");
+    if (wanted === "") expect(text).not.toContain("may matter");
+    else expect(text).toContain(wanted);
+  });
+
   test("the record of a threat, with what belongs to it below the text", async () => {
     const related = { markdown: "## Findings of this attack sequence\n- one\u001b[31m" };
     const record = { ...got.record, cascade: null, openRisk: null, related };

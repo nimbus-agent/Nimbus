@@ -57,6 +57,11 @@ export interface IncidentGetResult {
     readonly triggerStillIndexed: boolean;
     /** `null`: the record is in no open group. */
     readonly cascade: IncidentCascade | null;
+    /** The deployments that may matter; absent on an older gateway, `null` when the record can have none. */
+    readonly candidates?:
+      | { readonly status: "ok"; readonly markdown: string }
+      | { readonly status: "unavailable" }
+      | null;
     /** What belongs to a security threat; only such a record has it. */
     readonly related?: { readonly markdown: string } | null;
   } | null;

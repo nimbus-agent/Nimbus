@@ -54,7 +54,8 @@ function sourcesOf(r: CandidateReason, ci: CiView | null): string {
 
 function reasonText(r: CandidateReason, ci: CiView | null): string {
   const { text, against } = reasonWords(r);
-  return `${against ? "Against: " : ""}${plain(text)}${sourcesOf(r, ci)}`;
+  const words = against ? `Against: ${text}` : text.charAt(0).toUpperCase() + text.slice(1);
+  return `${plain(words)}${sourcesOf(r, ci)}`;
 }
 
 /** Not when a reason names the run already. */

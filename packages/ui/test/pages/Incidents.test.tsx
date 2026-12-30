@@ -232,6 +232,41 @@ describe("Incidents page", () => {
     expect(h.calls.map((c) => c.method)).toEqual(["incident.list", "incident.findings"]);
   });
 
+  it("shows the deployments that may matter, escaped, and says when they are not known", () => {
+    h.answers.set("incident.list", {
+      data: { status: "ok", records: [summary("r1", "x")], sources: [], groups: null },
+      error: null,
+    });
+    const show = (candidates: unknown) => {
+      const record = {
+        summary: summary("r1", "x"),
+        markdown: "m",
+        versions: [],
+        triggerStillIndexed: true,
+        cascade: null,
+        candidates,
+      };
+      h.answers.set("incident.get", { data: { record }, error: null });
+      return renderPage("/incidents?id=r1");
+    };
+    const name = "Deployments that may matter";
+    const known = show({ status: "ok", markdown: `Deploy 7 ${HOSTILE}` });
+    expect(screen.getByRole("region", { name })).toHaveTextContent(
+      "Deploy 7 <img src=x onerror=alert(1)>",
+    );
+    expect(known.container.querySelector("img")).toBeNull();
+    known.unmount();
+    const unknown = show({ status: "unavailable" });
+    expect(screen.getByRole("region", { name })).toHaveTextContent("could not be worked out");
+    unknown.unmount();
+    // None for this record, or an older gateway.
+    for (const none of [null, undefined]) {
+      const page = show(none);
+      expect(screen.queryByRole("region", { name })).toBeNull();
+      page.unmount();
+    }
+  });
+
   it("reports an unavailable cascade, a gone record and a failed detail", () => {
     h.answers.set("incident.list", {
       data: { status: "ok", records: [summary("r1", "x")], sources: [], groups: null },

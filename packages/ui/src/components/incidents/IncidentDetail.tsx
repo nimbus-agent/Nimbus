@@ -41,6 +41,20 @@ export function IncidentDetail({ id }: { readonly id: string }): ReactNode {
           <Markdown text={safeText(rec.related.markdown, 50_000)} />
         </section>
       )}
+      {rec.candidates != null && (
+        <section
+          aria-label="Deployments that may matter"
+          className="border border-[var(--color-border)] rounded-md p-3"
+        >
+          {rec.candidates.status === "unavailable" ? (
+            <p className="text-xs">
+              The deployments that may matter to this record could not be worked out.
+            </p>
+          ) : (
+            <Markdown text={safeText(rec.candidates.markdown, 50_000)} />
+          )}
+        </section>
+      )}
       {rec.cascade !== null && (
         <section aria-label="Cascade" className="space-y-1">
           <h3 className="text-sm font-medium">Cascade</h3>
