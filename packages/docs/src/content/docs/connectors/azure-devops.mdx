@@ -32,7 +32,7 @@ nimbus connector auth azure_devops --org <organization> --token <token>
 
 `--org` takes the name or an address: `acme`, `https://dev.azure.com/acme` or `https://acme.visualstudio.com`. To keep the token out of your shell's history, use the environment instead: `NIMBUS_AZURE_DEVOPS_ORG` and `NIMBUS_AZURE_DEVOPS_TOKEN`. In the desktop app, open **Settings → Connectors → Connect another service**.
 
-Before it stores anything, Nimbus asks Azure DevOps who the token belongs to, and whether it may read tickets, list the projects and read code. If it may not read tickets or list the projects, nothing is stored. Without Code (Read) you are signed in, and Nimbus says that it will read no pull requests. The organization, your user id and the token are kept in the Vault under `azure_devops.*`. Signing in with another organization or as another user starts the reading over.
+Before it stores anything, Nimbus asks Azure DevOps who the token belongs to, and whether it may read tickets, list the projects and read code. If it may not read tickets or list the projects, nothing is stored. Without Code (Read) you are signed in, and Nimbus says that it could not read pull requests. The organization, your user id and the token are kept in the Vault under `azure_devops.*`. Signing in with another organization or as another user starts the reading over.
 
 One organization can be connected at a time.
 
@@ -78,7 +78,7 @@ The next sync uses the new list. Tickets and pull requests of a project that is 
 | "Azure DevOps did not accept this token" | The token is mistyped, expired, or made for another organization. Make a new one. |
 | "The token may not read tickets" | Add the right **Work Items (Read)** to it. |
 | "The token may not list the projects" | Add the right **Project and Team (Read)** to it. |
-| "This token does not seem to have the right Code (Read)" | You are signed in. For pull requests, add **Code (Read)** and sign in again. |
+| "Nimbus could not read pull requests with this token" | You are signed in. For pull requests, add **Code (Read)** and sign in again. If the token has it, its owner has no access to the code of the project that is named. |
 | "Azure DevOps knows no organization called …" | Use the first part behind `https://dev.azure.com/`. |
 
 ## See also

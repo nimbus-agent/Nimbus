@@ -113,10 +113,10 @@ describe("a token without the right to read code", () => {
     busy.azure.intercept = (c) => (isCode(c) ? signInPage() : answer(check, status(429))(c));
     expect(await busy.failure()).toBeInstanceOf(RateLimitError);
     expect(busy.report()?.prs.refused).toBe(false);
-    const w = world();
+    const w = world([PAY]);
     w.azure.intercept = (c) => (isCode(c) ? signInPage() : answer(check, status(500))(c));
     expect(await w.run()).toMatchObject({ hasMore: false });
-    expect(w.report()?.prs.refused).toBe(false);
+    expect(w.report()?.prs).toMatchObject({ refused: false, failed: ["Payments"] });
   });
 });
 

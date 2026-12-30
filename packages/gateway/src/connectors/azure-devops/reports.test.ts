@@ -14,12 +14,17 @@ import { changeLane } from "../../incident/lanes/change.ts";
 import { leadTimeForChanges } from "../../metrics/dora.ts";
 import { computeStatsSeries } from "../../metrics/stats.ts";
 import { computeDeployPreflight } from "../../preflight/preflight.ts";
+import { buildStatuspageModel } from "../../statuspage/statuspage-model.ts";
 import { setSchedulerCursor, upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
 import { markSynced } from "../../testing/briefing-fixtures.ts";
 import { DAY, NOW, signInPage } from "./testing/fake-azure-devops.ts";
 import { closeWorlds, PAY, WEB, world } from "./testing/world.ts";
 
 afterEach(closeWorlds);
+
+/** The page the owner publishes: its gap lines, which may name no repository. */
+const pageGaps = (w: World): readonly string[] =>
+  buildStatuspageModel(w.db, { nowMs: NOW, serviceConfigs: new Map([[cfg.serviceId, cfg]]) }).gaps;
 
 const HOUR = DAY / 24;
 const SHA = "c".repeat(40);
@@ -57,6 +62,12 @@ const merges = (w: World, service = cfg) =>
   computeStatsSeries(w.db, service, "pr-merges", NOW, 2 * DAY, DAY).points;
 
 describe("a service with a repository in Azure Repos", () => {
+  test("the page to publish says that its lead time may be incomplete, and names nothing", async () => {
+    const line = `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests could be read.`;
+    expect(pageGaps(await withoutRight())).toContain(line);
+    expect(pageGaps(await synced(world())).join()).not.toContain("incomplete");
+  });
+
   test("a conflict shows before a deploy", async () => {
     const w = world();
     w.azure.pull(1, PAY.id, { mergeStatus: "conflicts" });

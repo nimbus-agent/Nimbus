@@ -12,6 +12,7 @@ import {
   isUnchanged,
   type ListedPr,
   listedPr,
+  openNumbers,
   pullRequestExternalId,
   upsertPullRequest,
 } from "./pull-request-row.ts";
@@ -37,16 +38,18 @@ class CodeRefused extends Error {}
 
 const drop = (numbers: readonly number[], id: number): number[] => numbers.filter((n) => n !== id);
 
-function beginPlace(run: AdoRun, { prs }: ProjectState): PrPlaceMark {
+function beginPlace(run: AdoRun, { id, prs }: ProjectState): PrPlaceMark {
   const floor = run.state.prs.floor ?? run.now() - FIRST_SYNC_DAYS * 24 * HOUR_MS;
-  const capped = run.state.prs.openCapped;
+  const capped = run.state.prs.openFull;
+  // Never read by this cursor, which may have followed a lost one: the index still knows the open ones.
+  const stored = prs.readAt === undefined ? openNumbers(run.ctx, id) : [];
   return {
     step: capped ? "completed" : "active",
     skip: 0,
     from: prs.readAt === undefined ? floor : prs.readAt - HOUR_MS,
     to: capped ? run.now() : undefined,
     seenOpen: [],
-    missing: [...prs.open],
+    missing: [...new Set([...prs.open, ...stored])],
   };
 }
 
@@ -76,7 +79,8 @@ async function readList(run: AdoRun, { project, place }: ProjectRead): Promise<R
 
 /** One pull request alone, or null when there is none of this number. */
 async function readOne(run: AdoRun, path: readonly string[], id: number): Promise<Raw | null> {
-  run.rest();
+  // One at least, or a list that always asks for a pause would never let a run get further.
+  if (run.prReads > 0) run.rest();
   run.prReads += 1;
   try {
     const { data } = await run.ask(WHAT_ONE, {
@@ -90,21 +94,24 @@ async function readOne(run: AdoRun, path: readonly string[], id: number): Promis
   }
 }
 
-/** Stores what an entry says; false when this run may not ask for another single one. */
-async function storeEntry(run: AdoRun, raw: Raw, listed: ListedPr): Promise<boolean> {
+/** Stores what an entry says: "stop" when this run may not ask for another single one, "gone" when it is not there. */
+async function storeEntry(
+  run: AdoRun,
+  raw: Raw,
+  listed: ListedPr,
+): Promise<"stored" | "stop" | "gone"> {
   const { ctx, org } = run;
   const at = { org, now: run.now() };
   if (!isUnchanged(listed, ctx.itemMetadata(itemPrimaryKey(SERVICE_ID, listed.externalId)))) {
-    if (run.prReads >= SINGLE_READS_PER_RUN) return false;
+    if (run.prReads >= SINGLE_READS_PER_RUN) return "stop";
     const repository = [listed.projectId, "_apis", "git", "repositories", listed.repositoryId];
     const detail = await readOne(run, repository, listed.id);
-    // Gone since the list was made: the next reading finds out.
-    if (detail === null) return true;
+    if (detail === null) return "gone";
     upsertPullRequest(ctx, detail, listed, at);
     run.upserted += 1;
   }
   storeReviews(ctx, raw, listed, at.now);
-  return true;
+  return "stored";
 }
 
 function noteOpen(run: AdoRun, place: PrPlaceMark, id: number): void {
@@ -112,6 +119,13 @@ function noteOpen(run: AdoRun, place: PrPlaceMark, id: number): void {
   if (place.seenOpen.includes(id)) return;
   place.seenOpen.push(id);
   run.state.prs.openCount += 1;
+}
+
+/** Gone since the list was made. One the index has is asked for once more, and then removed. */
+function noteGone(run: AdoRun, place: PrPlaceMark, { id, externalId }: ListedPr): void {
+  place.seenOpen = drop(place.seenOpen, id);
+  if (run.ctx.itemMetadata(itemPrimaryKey(SERVICE_ID, externalId)) === null) return;
+  place.missing = [...drop(place.missing, id), id];
 }
 
 function noteClosed(place: PrPlaceMark, id: number): void {
@@ -134,8 +148,10 @@ async function storePage(
     const listed = listedPr(raw, { org: run.org, now: run.now() });
     if (listed === null) continue;
     if (place.step === "active" && isBeyondLimit(run, place, listed.id)) return "full";
-    if (!(await storeEntry(run, raw, listed))) return "stop";
-    if (place.step === "active") noteOpen(run, place, listed.id);
+    const stored = await storeEntry(run, raw, listed);
+    if (stored === "stop") return "stop";
+    if (stored === "gone") noteGone(run, place, listed);
+    else if (place.step === "active") noteOpen(run, place, listed.id);
     else noteClosed(place, listed.id);
   }
   return "stored";
@@ -152,6 +168,7 @@ async function readLists(run: AdoRun, read: ProjectRead): Promise<boolean> {
     const stored = await storePage(run, place, rows);
     if (stored === "stop") return false;
     if (stored === "full") {
+      run.state.prs.openFull = true;
       run.state.prs.openCapped = true;
       return true;
     }
@@ -176,7 +193,7 @@ async function askMissing(run: AdoRun, read: ProjectRead, id: number): Promise<b
   const listed = raw === null ? null : listedPr(raw, { org: run.org, now: run.now() });
   if (raw === null) forget(run, project, id);
   else if (listed !== null) {
-    if (!(await storeEntry(run, raw, listed))) return false;
+    if ((await storeEntry(run, raw, listed)) === "stop") return false;
     if (listed.isOpen) noteOpen(run, place, id);
   }
   place.missing = drop(place.missing, id);
@@ -185,7 +202,7 @@ async function askMissing(run: AdoRun, read: ProjectRead, id: number): Promise<b
 
 /** At the limit of open ones most of the known ones were not looked for, so none of them counts as missing. */
 async function readMissing(run: AdoRun, read: ProjectRead): Promise<boolean> {
-  if (run.state.prs.openCapped) return true;
+  if (run.state.prs.openFull) return true;
   for (const id of read.place.missing.slice(0, MISSING_PER_PROJECT)) {
     if (run.prReads >= SINGLE_READS_PER_RUN) return false;
     if (!(await askMissing(run, read, id))) return false;
@@ -227,7 +244,11 @@ async function readProject(run: AdoRun, project: ProjectState): Promise<boolean>
  */
 async function tellRefusal(run: AdoRun, project: ProjectState, err: unknown): Promise<unknown> {
   if (!(err instanceof UnauthenticatedError) || run.readsCode) return err;
-  await run.ask("Azure DevOps project", { path: ["_apis", "projects", project.id] });
+  try {
+    await run.ask("Azure DevOps project", { path: ["_apis", "projects", project.id] });
+  } catch (cause) {
+    return cause;
+  }
   return new CodeRefused();
 }
 
@@ -259,7 +280,7 @@ function beginRound({ state, ctx }: AdoRun): void {
     p.prs.done = false;
   }
   prs.openCount = 0;
-  prs.openCapped = false;
+  prs.openFull = false;
 }
 
 /** The tickets stand without them; the next run tries again. */
@@ -291,7 +312,9 @@ async function readEachProject(run: AdoRun): Promise<boolean> {
   const troubles = projects.map((p) => p.prs.trouble);
   if (troubles.every((trouble) => trouble === "not_allowed")) throw new CodeRefused();
   if (troubles.every((trouble) => trouble !== undefined)) failRound(run, first);
-  run.state.prs.floor = null;
+  const { prs } = run.state;
+  prs.openCapped = prs.openFull;
+  if (projects.every((p) => p.prs.readAt !== undefined)) prs.floor = null;
   return true;
 }
 

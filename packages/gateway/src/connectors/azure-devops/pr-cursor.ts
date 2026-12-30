@@ -37,7 +37,9 @@ export type AdoPrs = {
   refused: boolean;
   /** Open ones found in this round, over all projects. */
   openCount: number;
-  /** There are more than are read. */
+  /** This round has found as many as are read. */
+  openFull: boolean;
+  /** There are more than are read. Said until a whole round found fewer. */
   openCapped: boolean;
 };
 
@@ -47,6 +49,7 @@ export const freshPrs = (floor: number | null): AdoPrs => ({
   floor,
   refused: false,
   openCount: 0,
+  openFull: false,
   openCapped: false,
 });
 
@@ -91,12 +94,14 @@ export function decodeProjectPrs(
   };
 }
 
-export function decodePrs(raw: unknown): AdoPrs {
+/** `ticketFloor`: how far back the round reads that a cursor from before pull requests were read is in. */
+export function decodePrs(raw: unknown, ticketFloor: number | null): AdoPrs {
   const prs = asRecord(raw) ?? {};
   return {
-    floor: numberField(prs, "floor") ?? null,
+    floor: numberField(prs, "floor") ?? (asRecord(raw) === undefined ? ticketFloor : null),
     refused: prs["refused"] === true,
     openCount: numberField(prs, "openCount") ?? 0,
+    openFull: prs["openFull"] === true,
     openCapped: prs["openCapped"] === true,
   };
 }

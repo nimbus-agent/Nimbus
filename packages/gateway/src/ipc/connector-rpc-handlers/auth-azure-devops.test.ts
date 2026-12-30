@@ -122,7 +122,7 @@ describe("connector.auth azure_devops", () => {
     const { value } = await h.auth({}, organization("u-1", { code }));
     expect(value).toMatchObject({
       verified: "verified",
-      note: expect.stringContaining("Code (Read)"),
+      note: expect.stringMatching(/asked in the project Payments.*Code \(Read\)/),
     });
     expect(Object.fromEntries(h.secrets)).toEqual(STORED);
   });

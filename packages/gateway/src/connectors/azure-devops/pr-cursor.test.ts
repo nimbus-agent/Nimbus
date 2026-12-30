@@ -15,7 +15,7 @@ const decoded = (raw: unknown) => decodeProjectPrs(raw, () => undefined);
 describe("what is kept between runs about pull requests", () => {
   test("comes back as it was written", () => {
     const state = freshCursor("me@acme", 1);
-    state.prs = { floor: 7, refused: true, openCount: 12, openCapped: true };
+    state.prs = { floor: 7, refused: true, openCount: 12, openFull: true, openCapped: true };
     state.unfinished = ["pull_requests"];
     const prs = { done: true, readAt: 9, trouble: "failed" as const, open: [1, 2] };
     state.projects = [
@@ -32,18 +32,22 @@ describe("what is kept between runs about pull requests", () => {
     expect(back?.projects[0]?.prs).toEqual(state.projects[0]?.prs as never);
   });
 
-  test.each([[undefined], [null], ["x"], [{}], [{ open: "x", place: 3 }]])(
-    "%p, as before pull requests were read, is nothing read yet",
-    (raw) => {
-      expect(decoded(raw)).toEqual(freshProjectPrs());
-      expect(decodePrs(raw)).toEqual({
-        floor: null,
-        refused: false,
-        openCount: 0,
-        openCapped: false,
-      });
-    },
-  );
+  test.each([
+    [undefined, 5],
+    [null, 5],
+    ["x", 5],
+    [{}, null],
+    [{ open: "x", place: 3 }, null],
+  ])("%p, as before pull requests were read, is nothing read yet", (raw, floor) => {
+    expect(decoded(raw)).toEqual(freshProjectPrs());
+    expect(decodePrs(raw, 5)).toEqual({
+      floor,
+      refused: false,
+      openCount: 0,
+      openFull: false,
+      openCapped: false,
+    });
+  });
 
   test.each([
     ["an unknown step", { ...place, step: "elsewhere" }],

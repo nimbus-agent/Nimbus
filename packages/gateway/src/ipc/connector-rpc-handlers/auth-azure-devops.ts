@@ -28,8 +28,8 @@ const NOT_ACCEPTED =
   "Azure DevOps did not accept this token for the organization: it may be mistyped, expired, or made for another one.";
 const RIGHTS =
   "It needs the rights Work Items (Read) and Project and Team (Read), and Code (Read) for pull requests.";
-const NO_CODE =
-  "This token does not seem to have the right Code (Read), so Nimbus reads tickets but no pull requests. To add them, sign in again with a token that has it.";
+const noCode = (project: string): string =>
+  `Nimbus could not read pull requests with this token (asked in the project ${project}); it reads tickets either way. If the token lacks the right Code (Read), sign in again with one that has it.`;
 
 function refuse(message: string): never {
   throw new ConnectorRpcError(-32602, `${message} Nothing was stored.`);
@@ -102,7 +102,7 @@ export async function connectorAuthAzureDevops(
   const org = orgOf(textOf(ctx, "org"));
   const token = textOf(ctx, "personalAccessToken", "token");
   if (token === "") refuse("Azure DevOps needs a personal access token (--token <t>).");
-  const { userId, readsCode } = await confirm(ctx, org, token);
+  const { userId, codeRefusedIn } = await confirm(ctx, org, token);
 
   const { vault } = ctx;
   const before = {
@@ -118,5 +118,6 @@ export async function connectorAuthAzureDevops(
   await writeConnectorSecret(vault, SERVICE_ID, "user_id", userId);
   await writeConnectorSecret(vault, SERVICE_ID, "token", token);
   const hit = registerAndSucceed(ctx.localIndex, SERVICE_ID, "verified");
-  return readsCode ? hit : { ...hit, value: { ...(hit.value as object), note: NO_CODE } };
+  if (codeRefusedIn === null) return hit;
+  return { ...hit, value: { ...(hit.value as object), note: noCode(codeRefusedIn) } };
 }

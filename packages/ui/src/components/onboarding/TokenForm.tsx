@@ -47,6 +47,7 @@ export function TokenForm({
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [remark, setRemark] = useState<string | null>(null);
   const ready = token.trim() !== "" && (!organization || org.trim() !== "") && !busy;
 
   const submit = async (): Promise<void> => {
@@ -54,12 +55,14 @@ export function TokenForm({
     setBusy(true);
     setError(null);
     let ok = false;
+    let said: string | undefined;
     try {
-      await createIpcClient().call("connector.auth", {
+      const reply = await createIpcClient().call<{ note?: string } | null>("connector.auth", {
         service: serviceId,
         ...(organization ? { org: org.trim() } : {}),
         personalAccessToken: token.trim(),
       });
+      said = reply?.note;
       ok = true;
     } catch (e) {
       setError(plainError(e));
@@ -69,8 +72,25 @@ export function TokenForm({
       setBusy(false);
     }
     // After the token is cleared: a connected tile replaces this form.
-    if (ok) onConnected();
+    if (!ok) return;
+    if (said === undefined) onConnected();
+    else setRemark(said);
   };
+
+  if (remark !== null) {
+    return (
+      <div style={{ marginTop: 8, fontSize: 12 }}>
+        <output style={{ display: "block" }}>{`${displayName} is connected. ${remark}`}</output>
+        <button
+          type="button"
+          onClick={onConnected}
+          style={{ ...buttonStyle("primary"), marginTop: 8, padding: "4px 12px" }}
+        >
+          OK
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div style={{ marginTop: 8, fontSize: 12 }}>

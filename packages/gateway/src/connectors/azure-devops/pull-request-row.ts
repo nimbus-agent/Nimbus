@@ -88,6 +88,21 @@ function repoOf(raw: Raw): RepoOf | null {
   return Object.values(found).includes("") ? null : found;
 }
 
+const openMark = (projectId: string, id: number): string => `${projectId}/${String(id)}`;
+
+/** The numbers of the project's pull requests that the index holds as open. */
+export function openNumbers(
+  ctx: Pick<SyncContext, "listIndexedMetadataValues">,
+  projectId: string,
+): number[] {
+  const mine = openMark(projectId, 0).slice(0, -1);
+  return ctx
+    .listIndexedMetadataValues(SERVICE_ID, "ado_open")
+    .filter((mark) => mark.startsWith(mine))
+    .map((mark) => Number(mark.slice(mine.length)))
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
+}
+
 /** What one entry says, from a list or alone; null for what is no pull request. */
 export function listedPr(raw: Raw, { org }: PrPlace): ListedPr | null {
   const id = numberField(raw, "pullRequestId") ?? 0;
@@ -102,6 +117,8 @@ export function listedPr(raw: Raw, { org }: PrPlace): ListedPr | null {
   const meta = buildPrMetadata(
     {
       ado_project_id: repo.projectId,
+      // Only while it is open: the sync finds the open ones by it when its own list of them is lost.
+      ado_open: state === "open" ? openMark(repo.projectId, id) : undefined,
       draft: raw["isDraft"] === true,
       labels: labelsOf(raw),
       head_sha: commitId(raw, "lastMergeSourceCommit"),

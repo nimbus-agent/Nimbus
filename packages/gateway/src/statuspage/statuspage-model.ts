@@ -72,12 +72,19 @@ function gatherDora(
   db: Database,
   opts: StatuspageOptions,
   chosen: readonly ServiceConfig[],
+  gaps: string[],
 ): StatuspageModel["dora"] {
   const windowDays = STATUSPAGE_DORA_WINDOW_DAYS;
   if (opts.configError === true) return { status: "config_error", windowDays, rows: [] };
   if (chosen.length === 0) return { status: "no_services", windowDays, rows: [] };
   const rows = chosen.slice(0, STATUSPAGE_MAX_SERVICES).map((cfg) => {
     const r = computeDoraMetrics(db, cfg, opts.nowMs, windowDays * 86_400_000);
+    // The note itself names repositories and projects, which this page never does.
+    if (r.metrics.lead_time_for_changes.note !== undefined) {
+      gaps.push(
+        `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests could be read.`,
+      );
+    }
     return {
       service: cfg.serviceId,
       deployment_frequency: cell(r.metrics.deployment_frequency),
@@ -135,7 +142,7 @@ export function buildStatuspageModel(db: Database, opts: StatuspageOptions): Sta
     },
     incidents,
     onCall,
-    dora: gatherDora(db, opts, chosen),
+    dora: gatherDora(db, opts, chosen, gaps),
     gaps,
   };
 }

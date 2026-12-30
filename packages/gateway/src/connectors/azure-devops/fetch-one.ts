@@ -1,6 +1,7 @@
 /**
  * Opening one ticket or pull request by its address, `https://dev.azure.com/<organization>/<project>` followed by
- * `/_workitems/edit/<id>` or `/_git/<repository>/pullrequest/<id>`. Only the signed-in organization's, only a project the owner lets Nimbus read, and the row is written as the sync writes it.
+ * `/_workitems/edit/<id>` or `/_git/<repository>/pullrequest/<id>`. Only the signed-in organization's, only a
+ * project the owner lets Nimbus read, and the row is written as the sync writes it.
  */
 
 import type { AzureDevopsConfig } from "../../config/azure-devops-toml.ts";

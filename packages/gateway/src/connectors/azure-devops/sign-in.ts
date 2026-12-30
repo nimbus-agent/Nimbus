@@ -15,8 +15,8 @@ export const SIGN_IN_WHAT = "Azure DevOps sign-in";
 const ANONYMOUS_USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
 export type TokenOwner =
-  /** Without the right to read code there are tickets, but no pull requests. */
-  | { readonly kind: "ok"; readonly userId: string; readonly readsCode: boolean }
+  /** `codeRefusedIn`: the project whose pull requests the token could not read. It lacks the right, or its owner has no access there. */
+  | { readonly kind: "ok"; readonly userId: string; readonly codeRefusedIn: string | null }
   | { readonly kind: "anonymous" | "unnamed" | "no_ticket_right" | "no_project_right" };
 
 /** Throws what `adoRequest` throws when an answer is not a good one. */
@@ -43,11 +43,12 @@ export async function lookUpTokenOwner(
     }
   };
   /** Asked through a project. Without one, or when no answer comes, nothing is claimed about the right. */
-  const readsCode = async (projectId: string | undefined): Promise<boolean> => {
-    if (projectId === undefined) return true;
-    const path = [projectId, "_apis", "git", "pullrequests"];
+  const codeRefusedIn = async (project: Record<string, unknown>): Promise<string | null> => {
+    const id = stringField(project, "id");
+    if (id === undefined) return null;
+    const path = [id, "_apis", "git", "pullrequests"];
     const answer = await answerTo({ path, query: { $top: "1" } }).catch(() => undefined);
-    return answer !== null;
+    return answer === null ? (stringField(project, "name") ?? id) : null;
   };
   // The one list that needs the right to read tickets and no project.
   if ((await answerTo({ path: ["_apis", "wit", "workitemrelationtypes"] })) === null) {
@@ -56,5 +57,5 @@ export async function lookUpTokenOwner(
   const projects = await answerTo({ path: ["_apis", "projects"], query: { $top: "1" } });
   if (projects === null) return { kind: "no_project_right" };
   const [first = {}] = extractRecords(projects, "value");
-  return { kind: "ok", userId, readsCode: await readsCode(stringField(first, "id")) };
+  return { kind: "ok", userId, codeRefusedIn: await codeRefusedIn(first) };
 }

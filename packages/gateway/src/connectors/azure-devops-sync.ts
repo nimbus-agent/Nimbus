@@ -1,7 +1,7 @@
 /**
  * The Azure DevOps sync (reads only): the tickets and pull requests of the projects the token can see. Every 15
- * minutes it follows each project's change stream and reads the open and the newly closed pull requests; once a day, and on a sync by hand, it also reads the project list and asks which
- * tickets are assigned to the owner.
+ * minutes it follows each project's change stream and reads the open and the newly closed pull requests; once a day,
+ * and on a sync by hand, it also reads the project list and asks which tickets are assigned to the owner.
  */
 
 import type { AzureDevopsConfig } from "../config/azure-devops-toml.ts";

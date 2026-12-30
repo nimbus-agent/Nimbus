@@ -5,7 +5,8 @@
   merge conflicts of `nimbus deploy preflight` and the incident records. A pull request links to the tickets Azure
   DevOps lists on it. Its address opens it at once, as a ticket's does. Tickets and pull requests are read apart: one
   that fails does not stop the other. When pull requests could not all be read, the reports say why; the lead time,
-  the merge count and the merge conflicts carry it as an optional `note`, also over HTTP and in the preflight Action.
+  the merge count and the merge conflicts carry it as an optional `note`, also over HTTP and in the preflight Action,
+  and the page of `nimbus statuspage` says that a lead time may be incomplete.
   **Stated bounds:** comments on code and changed files are not read, so `nimbus pre-review` runs no check of the
   areas touched. There is no list of reviews that wait for you. A vote has the time at which Nimbus first saw it. At
   most 1,000 open pull requests are read. A change behind the first 400 characters of the text is seen only together

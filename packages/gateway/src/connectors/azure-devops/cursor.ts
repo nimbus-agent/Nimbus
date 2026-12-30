@@ -135,18 +135,19 @@ export function decodeCursor(raw: string | null): AdoCursor | null {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
   const account = rec === null ? undefined : stringField(rec, "account");
   if (rec === null || account === undefined) return null;
+  const floor = numberField(rec, "floor") ?? null;
   return {
     account,
     projectsAt: numberField(rec, "projectsAt") ?? 0,
     wanted: Array.isArray(rec["wanted"]) ? pickStringArray(rec["wanted"]) : null,
     missing: pickStringArray(rec["missing"]),
     projects: extractRecords(rec, "projects").flatMap(projectOf),
-    floor: numberField(rec, "floor") ?? null,
+    floor,
     mineDueAt: numberField(rec, "mineDueAt") ?? 0,
     mine: mineOf(rec["mine"]),
     mineCapped: rec["mineCapped"] === true,
     asking: askingOf(rec["asking"]),
-    prs: decodePrs(rec["prs"]),
+    prs: decodePrs(rec["prs"], floor),
     unfinished: PARTS.filter((part) => pickStringArray(rec["unfinished"]).includes(part)),
     refused: stringField(rec, "refused") ?? null,
   };

@@ -285,7 +285,8 @@ Per project, `pull-requests.ts` reads every open pull request, then those comple
 last reading, then up to 20 it knew as open that no list named, one by one: only a 404 for one of this project's own
 removes a row. Limits: 25 pages and 200 single reads a run, 1,000 open ones. The lists shorten the text and leave out
 the linked tickets, so a new or changed one is read alone; a fingerprint of the list's entry (`ado_seen`) says
-whether it changed (`pull-request-row.ts`). Votes are child rows of type `reviewer_state` (`reviews.ts`). Azure DevOps
+whether it changed (`pull-request-row.ts`). An open one's row carries `ado_open`, by which the sync finds the open ones
+again when its cursor was lost. Votes are child rows of type `reviewer_state` (`reviews.ts`). Azure DevOps
 answers a token without Code (Read) like a dead one, so before the first answer about code a question that such a
 token may ask decides which of the two it is.
 
@@ -295,7 +296,7 @@ token may ask decides which of the two it is.
 **Signing in.** `connector.auth` takes `org` and the token and asks four questions behind one egress row:
 `connectionData`, which must name a user other than the anonymous one, the list of relation types, which needs
 the right Work Items (Read), one project, which needs Project and Team (Read), and through that project one pull request, which needs Code (Read);
-without the last right the sign-in succeeds and its answer carries a `note`. The old token is deleted first and the new one stored last, so an interrupted
+when that last question is refused, the sign-in succeeds and its answer carries a `note`. The old token is deleted first and the new one stored last, so an interrupted
 sign-in never leaves one organization's token beside another's name. `connector.status` adds `organization`,
 `projects`, `projectsNotAllowed`, `projectsNotFound`, `projectsFailed` and `pullRequests`.
 
