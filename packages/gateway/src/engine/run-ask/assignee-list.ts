@@ -185,7 +185,9 @@ export function assigneeAnswer(
   const line = lineOf(asked, whose.words, total, unknown);
   if (items.length === 0) return nothing(line);
   const state = asked.state === undefined ? "" : `${asked.state} `;
-  const title = `${state}tickets ${whose.words}, last changed first`;
+  // A ticket in progress is open too; without this a model leaves it out.
+  const open = asked.state === "open" ? "; all of them count as open, those in progress too" : "";
+  const title = `${state}tickets ${whose.words}, last changed first${open}`;
   const named = (shown: readonly Omit<LocalContextItem, "rank">[]) => withAssignees(db, shown);
   return { line, context: listContext(db, { title, items, total }, clock, named) };
 }

@@ -87,6 +87,7 @@ describe("the tickets of a person", () => {
       "_2 indexed open Jira tickets are assigned to Dana Levi, as of the last sync. For 1 more ticket the index does not say who has it; `nimbus index rebody` can add that._",
     );
     expect(got?.context?.text).toContain('"assignee":"Dana Levi"');
+    expect(got?.context?.text).toContain("all of them count as open, those in progress too");
     expect(got?.context?.text).not.toContain("rebody");
     expect(got?.context?.text).not.toContain("j-dana");
   });
@@ -181,7 +182,7 @@ describe("who has a ticket, in the context", () => {
       "Dana Levi",
       "nobody",
       undefined,
-      "someone whose name Nimbus does not know",
+      "assigned, but Nimbus does not know the name",
       undefined,
     ]);
   });
@@ -199,7 +200,7 @@ describe("who has a ticket, in the context", () => {
     db.run("UPDATE person SET display_name = 's@x.example' WHERE jira_account_id = 'j-sally'");
     const item = (key: string) => ({ sourceId: `jira:${key}`, service: "jira" }) as never;
     for (const got of withAssignees(db, ["S-1", "S-4"].map(item)) as Array<{ assignee?: string }>) {
-      expect(got.assignee).toBe("someone whose name Nimbus does not know");
+      expect(got.assignee).toBe("assigned, but Nimbus does not know the name");
     }
   });
 });

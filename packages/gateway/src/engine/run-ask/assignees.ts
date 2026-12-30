@@ -10,7 +10,7 @@ import { clipContextText, type LocalContextItem } from "./context-item.ts";
  */
 
 const NAME_MAX_CHARS = 80;
-const UNNAMED = "someone whose name Nimbus does not know";
+const UNNAMED = "assigned, but Nimbus does not know the name";
 
 /** Whether the names of a tracker's assignees are stored. */
 export const namesAssignees = (service: string): boolean =>
