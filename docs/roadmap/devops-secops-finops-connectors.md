@@ -16,7 +16,7 @@ Beside the spine, like the [work trackers](./work-trackers.md#work-trackers-beyo
   - Shipped 2026-12-30: [a severe GuardDuty threat opens an incident record by itself](../architecture/security-findings.md#the-record-of-a-threat-2026-12-30), for the owner's command line and desktop app alone (I75).
   - Shipped 2026-12-30: [what AWS Security Hub reports](../architecture/security-findings.md#security-hubs-findings-2026-12-30), failed checks and vulnerabilities, in `nimbus posture` and `nimbus security`, off until `[aws_security]` switches it on. Tried with the real `aws` program against a stand-in server; a run against a real account is still to be done.
   - Shipped 2026-12-30: [the SecOps role pack](../cli/briefs.md#nimbus-pack), which `nimbus init` and the desktop onboarding offer. It shows the six security briefs and switches nothing on.
-- [ ] **3. Azure DevOps** — [item 2 of the work trackers](./work-trackers.md#work-trackers-beyond-jira-and-linear). Tickets, pull requests and builds shipped 2026-12-30; changing tickets is open.
+- [ ] **3. Azure DevOps** — [item 2 of the work trackers](./work-trackers.md#work-trackers-beyond-jira-and-linear). Tickets, pull requests, builds and changing tickets shipped 2026-12-30; comments on code and changed files are open.
 - [ ] **4. ServiceNow** — [item 4 of the work trackers](./work-trackers.md#work-trackers-beyond-jira-and-linear).
 
 Later, connected and searchable: Splunk, Dynatrace, CrowdStrike, Tenable, Buildkite and Cloudability, among others.
