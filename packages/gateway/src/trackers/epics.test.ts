@@ -54,6 +54,21 @@ describe("epic tracker descriptors", () => {
     expect(LINEAR_TRACKER.displayKeySql("item")).not.toContain("external_id");
   });
 
+  test.each(EPIC_TRACKERS.map((t) => [t.service, t] as const))(
+    "%s: what is said of an epic without usable children names it, and what to do",
+    (_service, tracker) => {
+      const none = tracker.noChildrenDetail("THE-EPIC");
+      const unlinked = tracker.noChildrenWithPrsDetail("THE-EPIC", 7);
+      for (const text of [none, unlinked]) {
+        expect(text).toStartWith("`THE-EPIC` has ");
+        expect(text).toContain("pass `--service`, or re-run once");
+      }
+      expect(none).not.toContain("7");
+      expect(unlinked).toContain("has 7 ");
+      expect(unlinked).toContain("none resolve to a merged pull request yet");
+    },
+  );
+
   test("the alias is a closed union", () => {
     const ok: EpicAlias[] = ["item", "epic", "child"];
     expect(ok).toHaveLength(3);
