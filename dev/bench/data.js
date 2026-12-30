@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798640426242,
+  "lastUpdate": 1798641999296,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7656ff3435447778aa378624d468bb992565f502",
-          "message": "fix(cli): prove --since window, mcp-server exits on stdin EOF, stale msi channel, nimbus test on scaffolded extensions (#2219)\n\nFour CLI bugs from a manual test pass on v11.22.0 (Windows). All\nreproduced live.\n\n## BUG-03: `nimbus prove --since 7d`\n- **Bug.** With egress in the window, `runProve` made a second\n`egress.proveWindow` call with no `since`/`until`. That printed the\n`indeterminate` headline twice and listed the oldest 1000 rows of the\nwhole ledger (from 2026-08-09).\n- **Fix.** It now makes one windowed call that answers both the headline\nand the rows (`printWindowRows`), and `--receipt` signs that same call.\n`runEgressReport` gains `until`. The indeterminate line now says \"no\nreadable boot marker at or before the start of this window covers it\".\n- **Not changed, by ruling.** On the tester's DB the 7d window is still\n`indeterminate`. The marker covering it (2026-10-24) predates the\n`registry`/`tool` classes, and `parseCoverage` rejects a marker missing\na known class. SECURITY-INVARIANTS § I29 records this as the accepted\nfail-safe (\"do not relax `parseCoverage`\"), so the I29 coverage\ncomputation is untouched. A new gateway test pins that a 7d window with\na current marker before `since` resolves.\n\n## BUG-13: `nimbus mcp-server --stdio` never exits after stdin EOF\n- The gateway IPC client opened for the agent-tools probe was never\ndisconnected, so its open socket kept the process alive.\n- `AdapterDeps.close()` now awaits any in-flight connect and\ndisconnects. `runMcpServerStdio` calls it when `serveStdio` ends.\n- `makeReconnectingClient` moved unchanged to\n`mcp/reconnecting-client.ts`, keeping `adapter.ts` under its cap\n(baseline lowered).\n\n## BUG-06: `nimbus update --check` says \"download the latest .msi\" for\nan `install.ps1` install\n- **Cause.** An old MSI sets User-scope\n`NIMBUS_DISTRIBUTION_CHANNEL=msi`. On the tester's machine a 6.0.1 MSI\nwas also still registered under an `install.ps1` 11.22.0.\n- **CLI.** It honours `msi` only while the MSI's own\n`HKCU\\Software\\Nimbus` `installed=1` marker exists (new\n`update-channel.ts`, with an injectable reader).\n- **`install.ps1`.** It clears a stale `msi` channel value, and only\nthat value. It warns when an older MSI is still registered, because\nuninstalling that MSI later would delete the files `install.ps1` just\nwrote.\n- **Follow-up.** The gateway updater (`updater/factory.ts`) still calls\n`resolveDistributionChannel()` directly.\n\n## BUG-18: `nimbus scaffold extension` → `nimbus test` fails\n- `nimbus test` validated the scaffolded `nimbus.extension.json` against\nthe SDK's legacy connector contract.\n- It now picks the check by manifest shape: the registry-format parser\nfor the current shape, and the SDK contract only for legacy connector\nmanifests.\n- When run from the compiled binary, it finds `bun` on PATH\n(`process.execPath` is not bun there), with a clear error if bun is\nmissing.\n\n## Test plan\n- New: `prove-window.test.ts`, `adapter-close.test.ts`,\n`update-channel.test.ts`,\n`scripts/install/windows/stale-msi-channel.test.ts`, the scaffold →\n`nimbus test` cases in `test.test.ts`, and a bounded-window block in\n`egress-verify.test.ts`. Plus a spawned EOF-exit test in\n`mcp-server-stdio.test.ts`.\n- `bun test packages/cli packages/gateway/src/egress scripts/install`:\ngreen, except one existing PS 5.1 `install.ps1` test that needs `pwsh`,\nwhich is absent on this machine.\n- `bun run preflight:fast`: passed.\n\nDocs: `docs/cli-reference.md` and the authors build-and-test page. Part\nof a batch; the CHANGELOG, README and status lines for the batch land in\nits last PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* The MCP stdio server now exits when its input closes and releases its\ngateway connection.\n* `nimbus prove --since` reports results from one bounded window.\nWindows without a readable boot marker covering their start are reported\nas indeterminate, with exit code 1.\n* Windows updates no longer follow a stale MSI channel unless an MSI\ninstallation is confirmed. The installer clears stale MSI channel\nsettings and warns when an older MSI installation is detected.\n* **Improvements**\n* `nimbus test` validates manifests using the appropriate format and\nruns tests with Bun, with a clear error if Bun is unavailable.\n  * Update errors now provide a reason when updates aren’t configured.\n* **Documentation**\n  * CLI and build-and-test guides describe these behaviors.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T15:28:11Z",
-          "tree_id": "841c7aaf1b556c6efe2cdc3d15de44ce4b3ca61d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7656ff3435447778aa378624d468bb992565f502"
-        },
-        "date": 1795966747354,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 260.54873485000536,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 260.18223900000083,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 208.7096903500038,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "965e9728697ba03317474220a7980e1b862ddf00",
+          "message": "docs: the architecture document is an index with one page per subsystem (#2915)\n\n`docs/architecture.md` is now an index of 28 KB with the reading guide, the overview, the dependency rules and the data flow; the subsystems have 33 pages in `docs/architecture/`. The text moved word for word: 4,466 lines unchanged, 57 replaced or dropped by the written plan, none lost.\n\nThe sections the dated log links to keep their address on the index; a test holds that. Skills, `CLAUDE.md`, `GEMINI.md` and two code comments name the pages.\n\n**Stated bounds:** any other old link from outside into one section opens the index at its top.\n\n## Tests\n\nThe test that holds the old addresses noticed one that I removed on purpose. The pages were rendered through GitHub's Markdown service: all addresses are there.\n\n`preflight:fast`, the type check of the tests, and every test that reads documents or source files pass locally. Not covered: how the pages look on a phone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T16:37:40+02:00",
+          "tree_id": "29c2f037e3ae97098e345054149032d377c0424d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/965e9728697ba03317474220a7980e1b862ddf00"
+        },
+        "date": 1798641991718,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 268.7664209999992,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 266.02054459999783,
             "unit": "ms"
           }
         ]
