@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798635800270,
+  "lastUpdate": 1798637044881,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "bf6c3e76ae887364e728b36c9cac370f9d3b2a7f",
-          "message": "fix(gateway): write sync_state.last_sync_at, one connected predicate, reconcile sticky unconfigured errors (#2220)\n\nThree connector-state bugs from a manual test pass on v11.22.0, all\nconfirmed on the tester's real database (upgraded from v7.10.1). That DB\nhad 106 `sync_state` rows, **zero** of them with `last_sync_at`, while\n`scheduler_state.last_sync_at` held the real sync times. It also had\n`configured = 0` rows for PagerDuty and Jira, and `configured = 1,\nhealth_state = 'error'` rows for Snowflake and Outlook.\n\n## The bugs\n- **BUG-12.** `sync_state.last_sync_at` had no production writer; only\nthe demo seed and tests wrote it. So `nimbus index health` showed `LAST\nSYNC: never STALE` for every connector, freshness 0%, confidence 0/100.\n- **BUG-04.** \"Connected\" meant \"a `sync_state` row exists\". But the\nscheduler creates a `configured = 0` row for every\nregistered-but-unconfigured connector. So `nimbus incident list` said\n\"Connected: pagerduty, jira, sentry…\", `nimbus briefing status` listed\napple, outlook, slack and others as connected, and `briefing now` said\n\"github never synced\".\n- **BUG-05.** Connectors a v7-era scheduler failed five times sit at\n`scheduler_state.status = 'error'`. They are never dispatched, so they\nnever reach the configured probe, and `nimbus doctor` exits 1 on a\nhealthy install.\n\n## Fix (no migration, invariant or allowlist change)\n- **Single writer:** `sync/connector-sync-state.ts`.\n- `recordSuccessfulRun`, on the scheduler's success path, stamps a\nconfigured connector and clears the stamp on an unconfigured no-op run,\nso unconfigured never reads as fresh.\n- A boot backfill copies `scheduler_state.last_sync_at` into configured\nrows that have no stamp. It is idempotent and never overwrites an\nexisting value.\n- **One \"connected\" predicate:** `db/connector-connected.ts`, a row with\n`configured != 0`. A configured connector that is failing still counts\nas \"connected but failing\". It is used by the briefing sources, gap\nnotes, the incident chat lane, investigate and handoff freshness,\non-call freshness and the agent's `listConnectors`. The file lives in\n`db/` because D45/D46(a) keep briefing and incident code out of\n`connectors/`.\n- **Sticky-error reconcile at scheduler start:** each `status = 'error'`\nrow is probed with the real `isConnectorConfigured`.\n- No credential: the row goes to `not_configured` and its scheduler\nstate is reset.\n- Configured: left exactly as is, so expired credentials stay errors and\nnothing is auto-retried.\n- **`doctor`:** already treats `not_configured` as `[warn]`. The\nreconcile is what fixes the exit code, and a new test pins it.\n\n## Test plan\n- New `sync/connector-sync-state.test.ts` (11 tests). It drives the\n**real** `SyncScheduler` and `transitionHealth` rather than\nhand-inserted `sync_state` rows, which is how this shipped undetected. A\nmutation check confirms the write-through tests fail without the call.\n- New `doctor-not-configured.test.ts`. Extended\n`briefing-queries.test.ts`, `gap-notes.test.ts`, and the real-schema\n`index-health` integration test (a real scheduler success → fresh).\n- Sweep of agents, incident, sync, db, engine, federation, platform,\npreflight, statuspage, integration/index, the negotiate e2e and CLI\ndoctor: 6633 pass, 0 fail.\n- `bun run preflight:fast`: passed.\n\nPart of a batch; the CHANGELOG, README and status lines for the batch\nland in its last PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T13:01:30Z",
-          "tree_id": "9e41201a4ef0a4378c27566be9d95a67c8ac48cb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/bf6c3e76ae887364e728b36c9cac370f9d3b2a7f"
-        },
-        "date": 1795957784825,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 187.26627284999813,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 187.95471175000057,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 252.11343325000053,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d47feff0e105282972fc4fa4f5cc8862f002e5ef",
+          "message": "fix: single-quoted settings, a clearer team error and a line that says no action ran (#2911)\n\nThree small bugs found while testing.\n\n**What changes**\n- **Settings in single quotes work.** `cwd = 'C:\\repo'` is valid TOML and usual for Windows paths, but the value kept its quotes and matched nothing. The shared reader now takes a single-quoted value as written, with `#`, `,` and backslashes in it, also in lists and in a `[posture.target.'id']` header. `[agents]`, `[persona]` and `[telemetry]` had their own readers and now use the shared one.\n- **A team tool says when its connector did not start,** instead of `tool not found`. The reason is in that gateway's log.\n- **Under an answer of the local model that carries the \"may contain instructions for an assistant\" warning, a second line says that Nimbus ran no action.** The model sometimes claimed that it had done what a hostile ticket asked.\n\n**Not loosened**\n- A quote that never closes is still refused where a section is strict. `[posture.target]` refused single quotes only because the reader could not read them.\n- The deliberately strict lists (`[guard]`, `[clips]`, what a role pack may set) still take double quotes only.\n- The \"no action\" line appears only when the model had no tools, so it is always true. On the agent path nothing is said.\n\n**Tested:** new tests for each; the config, policy, packs, engine, teamvault, federation, connectors, ipc, agents, platform, chatops, security-invariants and scripts suites; `preflight:fast`. One PowerShell test in `scripts` failed once with four suites running at the same time and passes alone; this change does not touch it.\n\n**Who must act:** nobody. A single-quoted setting that had no effect until now takes effect.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T15:15:54+02:00",
+          "tree_id": "4b7b93427a0c77413c939af64e1dd2df638d83ba",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d47feff0e105282972fc4fa4f5cc8862f002e5ef"
+        },
+        "date": 1798637037850,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 229.8576807000034,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 232.0600988499995,
             "unit": "ms"
           }
         ]
