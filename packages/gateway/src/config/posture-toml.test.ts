@@ -71,6 +71,12 @@ cluster = maybe
   });
 
   test("single quotes say the same as double quotes", () => {
+    for (const id of ["a#b", 'a"b']) {
+      const [target] = parsePostureTargets(
+        `[posture.target.'${id}'] # the "main" one\ncluster = true\n`,
+      );
+      expect(target?.id).toBe(id);
+    }
     expect(parsePostureTargets("[posture.target.'prod']\naccounts = ['aws-prod', 'b']\n")).toEqual([
       { ...EMPTY, id: "prod", accounts: ["aws-prod", "b"] },
     ]);

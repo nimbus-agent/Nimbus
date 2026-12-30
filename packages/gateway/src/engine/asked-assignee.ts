@@ -1,5 +1,6 @@
 import { type AskedState, askedState, excludesState, withoutStateWords } from "./asked-state.ts";
 import { namedListTypes } from "./index-count-question.ts";
+import { questionSearchTerms } from "./question-search-terms.ts";
 import { namedSources } from "./question-sources.ts";
 
 /** Whose tickets a question asks for. `several`: more than one person, which one list cannot answer. */
@@ -28,7 +29,7 @@ const MORE_THAN_A_LIST = wordSet(
 
 /** Words that end a name. */
 const NAME_ENDS = wordSet(
-  "in on with by for from at to of that which who are is have has open closed right now currently still please and or but not",
+  "in on with by for from at to of about regarding concerning mentioning that which who are is have has open closed right now currently still please and or but not",
 );
 const NOBODY: ReadonlySet<string> = new Set(["nobody", "no one", "no-one", "noone", "none"]);
 const ANYBODY = /^(?:anyone|anybody)\b/i;
@@ -44,16 +45,37 @@ function isNoName(phrase: string): boolean {
 }
 
 const NAME_WORDS = 3;
+/** What ends a phrase; a dot inside a word (an address) does not. */
+const STOPS = /[?!,;:()\n\0]|\.(?=\s|$)/g;
+
+type NameAfter = {
+  readonly name: string;
+  /** Another person follows: "Dana and Kim", not "Dana and open" or "me and in progress". */
+  readonly andAnother: boolean;
+};
+
+/** What may stand between "and" and a state: "assigned to me and are still open". */
+const BEFORE_STATE = /^(?:(?:are|is|that|which|still|currently|now|also)\s+)+/i;
+
+/** Whether the words after "and" or "or" name a person, and not a state or more about the tickets. */
+function namesAnother(tail: string): boolean {
+  const text = tail.trim().replace(BEFORE_STATE, "");
+  const [first = ""] = wordsIn(text);
+  return !NAME_ENDS.has(first) && withoutStateWords(text).startsWith(text.slice(0, 1));
+}
 
 /** The words after "assigned to", up to what ends a name. */
-function nameAfter(text: string): { readonly name: string; readonly next: string } {
-  const [phrase = ""] = text.split(/[?!.,;:()\n\0]/, 1);
+function nameAfter(text: string): NameAfter {
+  const [phrase = ""] = text.split(STOPS, 1);
   const words = phrase.trim().split(/\s+/);
   const end = words.findIndex((w) => NAME_ENDS.has(w.toLowerCase()));
   const kept = end === -1 ? words : words.slice(0, end);
   return {
     name: kept.slice(0, NAME_WORDS).join(" "),
-    next: end === -1 ? "" : (words[end] ?? "").toLowerCase(),
+    andAnother:
+      end !== -1 &&
+      /^(?:and|or)$/i.test(words[end] ?? "") &&
+      namesAnother(words.slice(end + 1).join(" ")),
   };
 }
 
@@ -68,11 +90,26 @@ function assigneeIn(text: string): AskedAssignee | undefined {
   const after = text.slice(first.index + first[0].length);
   if (ANYBODY.test(after.trim())) return negated ? { who: "nobody" } : undefined;
   if (negated) return undefined;
-  const { name, next } = nameAfter(after);
-  if (next === "and" || next === "or") return { who: "several" };
+  const { name, andAnother } = nameAfter(after);
+  if (andAnother) return { who: "several" };
   if (NOBODY.has(name.toLowerCase())) return { who: "nobody" };
   if (/^(?:me|myself)$/i.test(name)) return { who: "me" };
   return name === "" || isNoName(name) ? undefined : { who: "person", name };
+}
+
+/** Words of a request for a list that name nothing to look for. */
+const LIST_WORDS = wordSet(
+  "ticket tickets issue issues task tasks item items bug bugs story stories card cards many number count total there every each get find see using only search check look read right now currently still also nobody no one no-one noone none anyone anybody myself not",
+);
+
+/** Whether the question also asks for a topic or a kind ("about payments", "P1"), which this list cannot filter by. */
+function namesATopic(text: string, assignee: AskedAssignee): boolean {
+  if (assignee.who === "several") return false;
+  const name = new Set(assignee.who === "person" ? assignee.name.split(" ") : []);
+  const rest = withoutStateWords(text.replaceAll(ASSIGNED_TO, " ").replaceAll(UNASSIGNED, " "));
+  const words = rest.replaceAll(STOPS, " ").split(/\s+/);
+  const left = words.filter((word) => !name.has(word) && !LIST_WORDS.has(word.toLowerCase()));
+  return questionSearchTerms(left.join(" ")) !== undefined;
 }
 
 /**
@@ -88,7 +125,7 @@ export function askedAssigneeList(question: string): AskedAssigneeList | undefin
   )
     return undefined;
   const assignee = assigneeIn(text);
-  if (assignee === undefined) return undefined;
+  if (assignee === undefined || namesATopic(text, assignee)) return undefined;
   const state = askedState(question);
   const namesStates = withoutStateWords(question) !== question;
   return { assignee, services, labels, state: state ?? (namesStates ? undefined : "open") };

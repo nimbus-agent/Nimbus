@@ -10,6 +10,7 @@ import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 import { LOCAL_CONTEXT_TOTAL_PROBE_LIMIT } from "./context-selection.ts";
 import { type ListAnswer, listContext } from "./list-context.ts";
 import { namedItems } from "./named-items.ts";
+import type { SourceScope } from "./source-scope.ts";
 
 /**
  * "Which open Jira tickets are assigned to Dana?" as a list the index is asked for, not a word search: a ticket's text
@@ -161,9 +162,14 @@ function whoseTickets(db: Database, asked: AskedAssigneeList): Whose {
 export function askedTicketsOf(
   localIndex: LocalIndex,
   question: string,
+  scope?: Pick<SourceScope, "services" | "strict">,
 ): AskedAssigneeList | undefined {
   const asked = askedAssigneeList(question);
   if (asked === undefined) return undefined;
+  // "Use only Jira: which Linear tickets ...": the limit holds, so this list cannot be given.
+  if (scope?.strict === true && !asked.services.every((s) => scope.services.includes(s))) {
+    return undefined;
+  }
   const trackers = new Set<string>(STATUS_CATEGORY_TRACKERS.map((t) => t.service));
   if (!asked.services.every((s) => trackers.has(s))) return undefined;
   const db = localIndex.getDatabase();

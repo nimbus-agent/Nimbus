@@ -207,13 +207,14 @@ export function questionSources(question: string): QuestionSources | undefined {
   };
 }
 
-/** Every source a question names, as a limit or not, and the question with a stop in the place of each. */
+/** Every source a question names, as a limit or not but for those it leaves out, and the question with a stop in the place of each. */
 export function namedSources(
   question: string,
 ): Pick<QuestionSources, "services" | "labels"> & { readonly text: string } {
   let text = maskQuoted(question);
   const mentions = mentionsIn(text);
+  const wanted = mentions.filter((m) => !NEGATED.test(text.slice(0, m.start)));
+  const sources = new Map(wanted.map((m) => [m.service, m.label]));
   for (const m of mentions.toReversed()) text = `${text.slice(0, m.start)}. ${text.slice(m.end)}`;
-  const sources = new Map(mentions.map((m) => [m.service, m.label]));
   return { services: [...sources.keys()], labels: [...sources.values()], text };
 }

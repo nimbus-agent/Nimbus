@@ -7,11 +7,11 @@ type LineScan = { text: string; unterminated: boolean };
 
 /**
  * The index of the quote that closes the single-quoted (literal) string opening at `at`, or -1 when none
- * opens there. One opens only where a value or an element starts, so an apostrophe inside a bare word is
+ * opens there. One opens only where a value, an element or a part of a dotted name starts, so an apostrophe inside a bare word is
  * not a string.
  */
 function literalEnd(text: string, at: number): number {
-  if (text[at] !== "'" || !/(?:^|[=[,{])$/.test(text.slice(0, at).trimEnd())) return -1;
+  if (text[at] !== "'" || !/(?:^|[=[,{.])$/.test(text.slice(0, at).trimEnd())) return -1;
   return text.indexOf("'", at + 1);
 }
 
