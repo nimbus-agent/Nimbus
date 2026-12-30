@@ -12,6 +12,7 @@ import type { AdoRun } from "./run.ts";
 
 const SERVICE_ID = "azure_devops";
 const WHAT = "Azure DevOps ticket changes";
+const PARENTS = "Azure DevOps parents of tickets";
 const PER_PAGE = 200;
 const PAGES_PER_RUN = 25;
 export const FIRST_SYNC_DAYS = 30;
@@ -80,11 +81,40 @@ async function refreshName(run: AdoRun, project: ProjectState): Promise<void> {
   project.name = name;
 }
 
-function storeRow(run: AdoRun, ticket: Record<string, unknown>, place: TicketPlace): void {
-  const { project } = place;
+function isGone(ticket: Record<string, unknown>, project: AdoProject): boolean {
   const deleted =
     ticket["isDeleted"] === true || asRecord(ticket["fields"])?.["System.IsDeleted"] === true;
-  if (deleted || isElsewhere(ticket, project)) forget(run, ticket, project);
+  return deleted || isElsewhere(ticket, project);
+}
+
+/** The stream leaves a ticket's parent out, however it is asked (seen at Microsoft's own service). */
+async function withParents(
+  run: AdoRun,
+  project: AdoProject,
+  rows: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+  const ids = rows.flatMap((row) => (isGone(row, project) ? [] : (numberField(row, "id") ?? [])));
+  if (ids.length === 0) return rows;
+  const { data } = await run.ask(PARENTS, {
+    path: [project.id, "_apis", "wit", "workitemsbatch"],
+    body: { ids, fields: ["System.Parent"], errorPolicy: "omit" },
+  });
+  if (!Array.isArray(data["value"])) throw unexpectedAnswer(PARENTS);
+  const parents = new Map(
+    extractRecords(data, "value").map((row) => [
+      row["id"],
+      asRecord(row["fields"])?.["System.Parent"],
+    ]),
+  );
+  return rows.map((row) => ({
+    ...row,
+    fields: { ...asRecord(row["fields"]), "System.Parent": parents.get(row["id"]) },
+  }));
+}
+
+function storeRow(run: AdoRun, ticket: Record<string, unknown>, place: TicketPlace): void {
+  const { project } = place;
+  if (isGone(ticket, project)) forget(run, ticket, project);
   else if (upsertTicket(run.ctx, ticket, place) !== null) run.upserted += 1;
 }
 
@@ -98,7 +128,7 @@ async function readProject(run: AdoRun, project: ProjectState): Promise<boolean>
     const { rows, last, token } = await readPage(run, project);
     run.pages += 1;
     if (rows.some((row) => isElsewhere(row, project))) await refreshName(run, project);
-    for (const row of rows) storeRow(run, row, place);
+    for (const row of await withParents(run, project, rows)) storeRow(run, row, place);
     project.token = token;
     if (!last) continue;
     project.readAt = run.now();

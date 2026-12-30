@@ -29,9 +29,10 @@ describe("the change stream", () => {
     expect(await w.run()).toMatchObject({ itemsUpserted: 1 });
     expect(w.azure.calls.map((c) => c.path)).toEqual([
       "p-pay/_apis/wit/reporting/workitemrevisions",
+      "p-pay/_apis/wit/workitemsbatch",
       "p-web/_apis/wit/reporting/workitemrevisions",
     ]);
-    for (const call of w.azure.calls) {
+    for (const call of w.azure.asked("workitemrevisions")) {
       expect(call.query).toHaveProperty("continuationToken");
       expect(call.query).not.toHaveProperty("startDateTime");
       expect(call.redirect).toBe("manual");

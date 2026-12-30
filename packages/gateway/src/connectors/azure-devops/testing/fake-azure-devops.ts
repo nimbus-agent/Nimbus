@@ -34,6 +34,12 @@ const STATES = [
   { name: "Closed", category: "Completed" },
 ];
 
+/** The change stream never names a ticket's parent, however it is asked. */
+function withoutParent(fields: Record<string, unknown>): Record<string, unknown> {
+  const { "System.Parent": _parent, ...rest } = fields;
+  return rest;
+}
+
 export function signInPage(): Response {
   return new Response("<html>Object moved</html>", {
     status: 302,
@@ -160,7 +166,10 @@ export class FakeAzureDevops {
       values: page.map(({ c }) => ({
         id: c.id,
         rev: 1,
-        fields: { ...c.fields, ...(c.deleted === "field" ? { "System.IsDeleted": true } : {}) },
+        fields: {
+          ...withoutParent(c.fields),
+          ...(c.deleted === "field" ? { "System.IsDeleted": true } : {}),
+        },
         ...(c.deleted === "row" ? { isDeleted: true } : {}),
       })),
       nextLink: "https://evil.example/not-followed",
@@ -191,12 +200,21 @@ export class FakeAzureDevops {
 
   private batch({ body }: AdoCall): Response {
     const ids = body?.["ids"] as number[];
-    if (ids.length > 200) return Response.json({}, { status: 400 });
+    const named = body?.["fields"] as string[] | undefined;
+    const expand = body?.["$expand"];
+    if (ids.length > 200 || (named !== undefined && expand !== undefined))
+      return Response.json({}, { status: 400 });
+    // The parent is a link: only "everything" or its own name brings it.
+    const shown = (fields: Record<string, unknown>): Record<string, unknown> => {
+      if (named !== undefined)
+        return Object.fromEntries(Object.entries(fields).filter(([name]) => named.includes(name)));
+      return expand === "all" ? fields : withoutParent(fields);
+    };
     const byId = new Map(this.current().map((c) => [c.id, c]));
     return Response.json({
       value: ids.map((id) => {
         const c = byId.get(id);
-        return c === undefined ? null : { id, fields: c.fields };
+        return c === undefined ? null : { id, fields: shown(c.fields) };
       }),
     });
   }

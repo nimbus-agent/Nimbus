@@ -103,7 +103,7 @@ export async function fetchTicket(
     const types = await typesOf(ask, { org, projectId: project.id, now: now(), memory });
     const { data } = await ask(WHAT, {
       path: [project.id, "_apis", "wit", "workitemsbatch"],
-      body: { ids: [wanted.id], $expand: "fields", errorPolicy: "omit" },
+      body: { ids: [wanted.id], $expand: "all", errorPolicy: "omit" },
     });
     // Removal has deleted, or is about to delete, everything of Azure DevOps: write nothing after it.
     if (options.removed()) return missed("no_credential");

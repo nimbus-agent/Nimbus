@@ -42,7 +42,7 @@ async function askProject(run: AdoRun, place: TicketPlace, asking: MineAsking): 
 
   const { data } = await run.ask(WHAT, {
     path: [...wit, "workitemsbatch"],
-    body: { ids, $expand: "fields", errorPolicy: "omit" },
+    body: { ids, $expand: "all", errorPolicy: "omit" },
   });
   if (!Array.isArray(data["value"])) throw unexpectedAnswer(WHAT);
   for (const ticket of extractRecords(data, "value")) {
