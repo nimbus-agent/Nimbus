@@ -188,7 +188,7 @@ export function subDownstream(db: Database, lane: LaneInput): SubAgentResult {
   const seen = new Set<string>();
   const findings: WhyFinding[] = [];
   for (const sym of symbols) {
-    for (const r of reverseDependsOn(db, sym.id, 25)) {
+    for (const r of reverseDependsOn(db, [sym.id], 25)) {
       if (seen.has(r.entityId)) continue;
       seen.add(r.entityId);
       findings.push({

@@ -31,6 +31,8 @@ type ResolvedStart = {
   entityId: string;
   entityType: string;
   repoIds: string[];
+  /** Every node the subject has, when it has more than one: a package has one for each version. */
+  entityIds?: readonly string[];
 };
 
 type SubAgentResult = {
@@ -140,6 +142,13 @@ function resolveStartEntity(db: Database, fileOrPrUrl: string): ResolvedStart | 
     return { entityId: file.id, entityType: "source_file", repoIds: [] };
   }
 
+  // A PACKAGE by its exact name, also before the symbols: the `LIKE` arm below would answer about
+  // any function whose name contains the package's.
+  const [first, ...others] = packageNodeIds(db, fileOrPrUrl);
+  if (first !== undefined) {
+    return { entityId: first, entityType: "package", repoIds: [], entityIds: [first, ...others] };
+  }
+
   const escaped = escapeLikeWildcards(fileOrPrUrl);
   const exactSym = db
     .query("SELECT id FROM graph_entity WHERE type = 'symbol' AND label = ? LIMIT 1")
@@ -169,6 +178,18 @@ function resolveStartEntity(db: Database, fileOrPrUrl: string): ResolvedStart | 
   return null;
 }
 
+function packageNodeIds(db: Database, name: string): string[] {
+  const rows = db
+    .query(
+      `SELECT id FROM graph_entity
+        WHERE type = 'package' AND json_valid(metadata)
+          AND json_extract(metadata, '$.packageName') = ?
+        ORDER BY label`,
+    )
+    .all(name) as Array<{ id: string }>;
+  return rows.map((r) => r.id);
+}
+
 function repoIdsForRepoLabel(db: Database, repoLabel: string): string[] {
   const rows = db
     .query("SELECT id FROM graph_entity WHERE type = 'repo' AND label = ? LIMIT 5")
@@ -185,7 +206,7 @@ function subDownstreamCode(db: Database, start: ResolvedStart | null): SubAgentR
       },
     };
   }
-  const rows = reverseDependsOn(db, start.entityId);
+  const rows = reverseDependsOn(db, start.entityIds ?? [start.entityId]);
   if (rows.length === 0) {
     return {
       gap: {

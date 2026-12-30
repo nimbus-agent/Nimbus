@@ -148,7 +148,7 @@ describe("runImpact", () => {
         "('graph:pipeline:err1', 'pipeline_run', 'github:err-run', 'Err Run', 'github', '{}')",
     );
 
-    // Wrap .all() to throw so the sub-agent tasks fail inside coordinator.run.
+    // Wrap .all() to throw for the edges, which only the sub-agent tasks read, inside coordinator.run.
     const fakeDb = new Proxy(realDb, {
       get(target: Database, prop: string | symbol) {
         if (prop === "query") {
@@ -156,7 +156,7 @@ describe("runImpact", () => {
             const stmt = target.query(sql);
             return new Proxy(stmt, {
               get(stmtTarget, stmtProp: string | symbol) {
-                if (stmtProp === "all") {
+                if (stmtProp === "all" && sql.includes("graph_relation")) {
                   return (..._args: unknown[]) => {
                     throw new Error("simulated sub-agent DB failure");
                   };
