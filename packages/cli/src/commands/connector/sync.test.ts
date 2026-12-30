@@ -14,12 +14,10 @@ type Answer = object | Error | Promise<unknown>;
 function watched(statuses: Answer[], syncReply: Answer = { ok: true, accepted: true }) {
   let now = T0;
   let looks = 0;
-  let interrupt!: () => void;
   const drawn: string[] = [];
   const calls: [string, unknown][] = [];
-  const interrupted = new Promise<void>((r) => {
-    interrupt = r;
-  });
+  const stop = new AbortController();
+  const interrupt = (): void => stop.abort();
   const deps: WatchDeps = {
     call: async <R>(method: string, params: unknown): Promise<R> => {
       calls.push([method, params]);
@@ -34,9 +32,9 @@ function watched(statuses: Answer[], syncReply: Answer = { ok: true, accepted: t
       await new Promise((r) => setTimeout(r, 0));
     },
     draw: (text) => void drawn.push(text),
-    interrupted,
+    interrupted: stop.signal,
   };
-  return { run: () => watchSync(deps, { serviceId: "jira" }), drawn, calls, interrupt };
+  return { run: () => watchSync(deps, { serviceId: "jira" }), drawn, calls, interrupt, deps, stop };
 }
 
 describe("watchSync", () => {
@@ -118,6 +116,39 @@ describe("watchSync", () => {
     setTimeout(w.interrupt, 5);
     expect(await run).toEqual({ kind: "left" });
     expect(w.calls.filter(([method]) => method === "connector.sync")).toHaveLength(1);
+  });
+
+  test("a long sync leaves no listener per look behind, and Ctrl+C ends the pause at once", async () => {
+    const working = at({ phase: "working", startedAt: T0, itemsSaved: 1 });
+    const w = watched([...Array.from({ length: 50 }, () => working), OK]);
+    const signal = w.stop.signal;
+    let open = 0;
+    const add = signal.addEventListener.bind(signal);
+    const remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = ((...a: Parameters<typeof add>) => {
+      open += 1;
+      add(...a);
+    }) as typeof signal.addEventListener;
+    signal.removeEventListener = ((...a: Parameters<typeof remove>) => {
+      open -= 1;
+      remove(...a);
+    }) as typeof signal.removeEventListener;
+    expect((await w.run()).kind).toBe("done");
+    expect(open).toBe(0);
+
+    const left = watched([OK, working]);
+    const pauses: AbortSignal[] = [];
+    const deps: WatchDeps = {
+      ...left.deps,
+      sleep: (_ms, stop) => {
+        pauses.push(stop);
+        return new Promise((r) => stop.addEventListener("abort", () => r(), { once: true }));
+      },
+    };
+    setTimeout(left.interrupt, 5);
+    expect(await watchSync(deps, { serviceId: "jira" })).toEqual({ kind: "left" });
+    // The pause of the line drawn while the gateway had not answered ended with its answer.
+    expect(pauses.every((stop) => stop.aborted)).toBe(true);
   });
 
   test("an older gateway answers late: the time is shown, and nothing after Ctrl+C", async () => {
