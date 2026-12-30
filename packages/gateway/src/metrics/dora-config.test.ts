@@ -45,6 +45,13 @@ describe("parseDoraRepoUrn", () => {
       expect(result.providerId).toBe("gh/acme/api");
     });
 
+    it("brings the name of an Azure repository to its one form", () => {
+      expect(parseDoraRepoUrn("azure_devops:Acme/Pay Team/API")).toEqual({
+        provider: "azure_devops",
+        providerId: "acme/pay%20team/api",
+      });
+    });
+
     it("preserves a provider-id that itself contains colons", () => {
       // slice(colon+1) includes everything after the first colon
       const result = parseDoraRepoUrn("github:org:repo");
@@ -82,6 +89,12 @@ describe("parseDoraRepoUrn", () => {
       expect(message).toContain("jenkins");
       expect(message).toContain("circleci");
     });
+  });
+
+  it("an Azure repository without its project is refused, with the form it needs", () => {
+    expect(() => parseDoraRepoUrn("azure_devops:acme/api")).toThrow(
+      "azure_devops:<organization>/<project>/<repository>",
+    );
   });
 
   describe("error: empty provider-specific id", () => {
@@ -166,6 +179,12 @@ describe("providerServiceColumns", () => {
     const result = providerServiceColumns("bitbucket");
     expect(result.prServices).toEqual(["bitbucket"]);
     expect(result.ciServices).toEqual(["bitbucket"]);
+  });
+
+  it("returns azure_devops for both sorts of an Azure repository", () => {
+    const result = providerServiceColumns("azure_devops");
+    expect(result.prServices).toEqual(["azure_devops"]);
+    expect(result.ciServices).toEqual(["azure_devops"]);
   });
 
   it("returns empty prServices and jenkins ciServices for jenkins", () => {

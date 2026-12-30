@@ -36,6 +36,7 @@ export function repoLikeMatchesUrn(
   switch (urn.provider) {
     case "github":
     case "bitbucket":
+    case "azure_devops":
       // lane-census: scope=ci_run,pr service=github_actions,github,bitbucket
       return metadata["repo"] === urn.providerId;
     case "gitlab":

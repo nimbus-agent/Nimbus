@@ -19,6 +19,7 @@ import { githubAlertGaps } from "./github-alert-words.ts";
 import { metaOf, str } from "./posture-sources.ts";
 import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
+  azureRepoGaps,
   coverageGaps,
   invalidRepoGaps,
   projectedSources,
@@ -340,7 +341,9 @@ function scopeGaps(
   input: SecurityInput,
   { scope, repos }: Extract<Resolved, { ok: true }>,
 ): GapNote[] {
-  if (scope.kind === "all") return invalidRepoGaps(views, plain, true);
+  if (scope.kind === "all") {
+    return [...invalidRepoGaps(views, plain, true), ...azureRepoGaps(views, plain, true)];
+  }
   if (scope.kind === "repo") return [];
   const [inScope, unbound] =
     scope.kind === "service"
@@ -352,8 +355,10 @@ function scopeGaps(
           filterServiceViews(views, { ownedBy: (input.team ?? "").trim() }),
           `The services team \`${scope.team}\` owns bind no repository, so no finding can be attributed to them.`,
         ];
-  const gaps = invalidRepoGaps(inScope, plain, false);
-  if (repos.length === 0) gaps.push({ category: "missing_relation_emit", detail: unbound });
+  const azure = azureRepoGaps(inScope, plain, false);
+  const gaps = [...invalidRepoGaps(inScope, plain, false), ...azure];
+  if (repos.length === 0 && azure.length === 0)
+    gaps.push({ category: "missing_relation_emit", detail: unbound });
   return gaps;
 }
 

@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
+import { azureGitPath, parseAzureRepoName } from "../util/azure-repo-name.ts";
 import { stripAffixChars } from "../util/strip-affixes.ts";
 
 export type RemoteRef = { readonly service: string; readonly ownerName: string };
@@ -40,6 +41,31 @@ async function runGit(
   }
 }
 
+const AZURE_SSH_HOSTS: ReadonlySet<string> = new Set([
+  "ssh.dev.azure.com",
+  "vs-ssh.visualstudio.com",
+]);
+const AZURE_OLD_HOST = /^([a-z0-9-]+)\.visualstudio\.com$/;
+
+/** The repository a remote of Azure Repos names; undefined for a host that is not Azure's. */
+function azureRemote(host: string, path: string): RemoteRef | null | undefined {
+  let name: string | null;
+  if (AZURE_SSH_HOSTS.has(host)) {
+    const [version, ...parts] = stripAffixChars(path, "/").split("/");
+    name = version === "v3" ? parseAzureRepoName(parts.join("/")) : null;
+  } else {
+    const oldOrg = AZURE_OLD_HOST.exec(host)?.[1];
+    if (oldOrg === undefined && host !== "dev.azure.com") return undefined;
+    const [, org = "", ...rest] = (oldOrg === undefined ? path : `/${oldOrg}${path}`).split("/");
+    const at = azureGitPath(`/${rest.join("/")}`);
+    name =
+      at === null || !["", "/"].includes(at.rest)
+        ? null
+        : parseAzureRepoName([org, at.project, at.repo].map(encodeURIComponent).join("/"));
+  }
+  return name === null ? null : { service: "azure_devops", ownerName: name };
+}
+
 /** `host` + `owner/name` from an ssh or https remote URL; null if the host is
  * not one we can form a `repo` entity id for, or the path is not `owner/name`.
  * `extraHosts` adds configured self-hosted hosts (host to service) to the SaaS table. */
@@ -67,6 +93,8 @@ export function parseRemoteUrl(
   }
 
   const lowered = host.toLowerCase();
+  const azure = azureRemote(lowered, path);
+  if (azure !== undefined) return azure;
   // `extraHosts` is the owner's configured self-hosted forge hosts (exact, lower-case hostnames
   // from `configuredForgeHosts`); the built-in table wins, and a host in neither never maps.
   const service = HOST_TO_SERVICE.get(lowered) ?? extraHosts?.get(lowered);

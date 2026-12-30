@@ -1,4 +1,7 @@
-export type DoraProvider = "github" | "gitlab" | "bitbucket" | "jenkins" | "circleci";
+import { parseAzureRepoName } from "../util/azure-repo-name.ts";
+
+export type DoraProvider =
+  "github" | "gitlab" | "bitbucket" | "azure_devops" | "jenkins" | "circleci";
 
 export type ParsedDoraRepoUrn = {
   readonly provider: DoraProvider;
@@ -97,9 +100,20 @@ const KNOWN_PROVIDERS: readonly DoraProvider[] = [
   "github",
   "gitlab",
   "bitbucket",
+  "azure_devops",
   "jenkins",
   "circleci",
 ];
+
+function azureProviderId(raw: string, providerId: string): string {
+  const name = parseAzureRepoName(providerId);
+  if (name === null) {
+    throw new Error(
+      `invalid URN '${raw}': an Azure repository is written azure_devops:<organization>/<project>/<repository>`,
+    );
+  }
+  return name;
+}
 
 export function parseDoraRepoUrn(raw: string): ParsedDoraRepoUrn {
   const colon = raw.indexOf(":");
@@ -116,7 +130,9 @@ export function parseDoraRepoUrn(raw: string): ParsedDoraRepoUrn {
   if (providerId.length === 0) {
     throw new Error(`invalid URN '${raw}': empty provider-specific id`);
   }
-  return { provider: provider as DoraProvider, providerId };
+  return provider === "azure_devops"
+    ? { provider, providerId: azureProviderId(raw, providerId) }
+    : { provider: provider as DoraProvider, providerId };
 }
 
 export function providerServiceColumns(provider: DoraProvider): {
@@ -130,6 +146,8 @@ export function providerServiceColumns(provider: DoraProvider): {
       return { prServices: ["gitlab"], ciServices: ["gitlab"] };
     case "bitbucket":
       return { prServices: ["bitbucket"], ciServices: ["bitbucket"] };
+    case "azure_devops":
+      return { prServices: ["azure_devops"], ciServices: ["azure_devops"] };
     case "jenkins":
       return { prServices: [], ciServices: ["jenkins"] };
     case "circleci":

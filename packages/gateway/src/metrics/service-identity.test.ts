@@ -106,6 +106,22 @@ describe("buildServiceIdentityResolver", () => {
       expect(bound("vercel", "deployment", { target: "production" }).kind).toBe("bound");
     });
 
+    it("an Azure repository binds rows of Azure DevOps and of no other host", () => {
+      const resolve = buildServiceIdentityResolver(
+        configs(
+          baseConfig({
+            serviceId: "pay",
+            repos: [{ provider: "azure_devops", providerId: "acme/pay/api" }],
+          }),
+        ),
+      );
+      const row = (service: string, repo: string) =>
+        resolve({ service, type: "pr", metadata: { repo } });
+      expect(row("azure_devops", "acme/pay/api")).toEqual({ kind: "bound", serviceId: "pay" });
+      expect(row("azure_devops", "acme/pay/web")).toEqual({ kind: "unknown" });
+      expect(row("gitlab", "acme/pay/api")).toEqual({ kind: "unknown" });
+    });
+
     it("never binds a jenkins URN through metadata.jobName (no deployment writer records a job name)", () => {
       const resolve = buildServiceIdentityResolver(
         configs(

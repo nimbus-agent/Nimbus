@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseOrg, ticketAddress, ticketUrl } from "./org.ts";
+import { parseOrg, pullRequestAddress, pullRequestUrl, ticketAddress, ticketUrl } from "./org.ts";
 
 describe("parseOrg", () => {
   test.each([
@@ -86,4 +86,57 @@ test("a ticket's own address goes back through the parser", () => {
   const url = ticketUrl("acme", "Pay & Team", 7);
   expect(url).toBe("https://dev.azure.com/acme/Pay%20%26%20Team/_workitems/edit/7");
   expect(ticketAddress(url, "acme")).toEqual({ project: "Pay & Team", id: 7 });
+});
+
+describe("the address of a pull request", () => {
+  const address = pullRequestUrl("acme", "Pay Team", "API", 12);
+
+  test("is the long form, and names the pull request", () => {
+    expect(address).toBe("https://dev.azure.com/acme/Pay%20Team/_git/API/pullrequest/12");
+    expect(pullRequestAddress(address, "ACME")).toEqual({
+      project: "Pay Team",
+      repo: "API",
+      id: 12,
+    });
+  });
+
+  test.each([
+    [`${address}/`],
+    [`${address}?_a=files&path=/a.ts`],
+    ["https://acme.visualstudio.com/Pay%20Team/_git/API/pullrequest/12"],
+    ["https://acme.visualstudio.com/DefaultCollection/Pay%20Team/_git/API/pullrequest/12"],
+  ])("%s names it too", (raw) => {
+    expect(pullRequestAddress(raw, "acme")).toEqual({ project: "Pay Team", repo: "API", id: 12 });
+  });
+
+  test("without a project, project and repository have the same name", () => {
+    expect(pullRequestAddress("https://dev.azure.com/acme/_git/Pay/pullrequest/7", "acme")).toEqual(
+      {
+        project: "Pay",
+        repo: "Pay",
+        id: 7,
+      },
+    );
+  });
+
+  test.each([
+    ["https://dev.azure.com/other/Pay/_git/API/pullrequest/12"],
+    ["http://dev.azure.com/acme/Pay/_git/API/pullrequest/12"],
+    ["https://dev.azure.com:8443/acme/Pay/_git/API/pullrequest/12"],
+    ["https://me@dev.azure.com/acme/Pay/_git/API/pullrequest/12"],
+    ["https://dev.azure.com.evil.test/acme/Pay/_git/API/pullrequest/12"],
+    ["https://dev.azure.com/acme/%2e%2e/_git/API/pullrequest/12"],
+    ["https://dev.azure.com/acme/Pay/_git/a%2Fb/pullrequest/12"],
+    ["https://dev.azure.com/acme/Pay/_git/API/pullrequest/0"],
+    ["https://dev.azure.com/acme/Pay/_git/API/pullrequest/12/x"],
+    ["https://dev.azure.com/acme/Pay/_git/API/pullrequests"],
+    ["https://dev.azure.com/acme/Pay/_workitems/edit/12"],
+    ["no address"],
+  ])("%s names none", (raw) => {
+    expect(pullRequestAddress(raw, "acme")).toBeNull();
+  });
+
+  test("nobody signed in: none", () => {
+    expect(pullRequestAddress(address, null)).toBeNull();
+  });
 });
