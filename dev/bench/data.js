@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664888319,
+  "lastUpdate": 1798666273617,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "16446203e553566e9c2a5ce3b3c10504d69b90ff",
-          "message": "fix(gateway): ask fails over along route_priority, says so, and names the unreachable provider (#2228)\n\nPass-2 manual-test finding P2-12 (High), owner ruling OR-P2-FAILOVER:\nwith `prefer_local` and the local model down, `ask` falls back along\n`[llm].route_priority` **and says so**. When no route can answer, it\nnames what was down.\n\n## The bug\n- **Repro (live, 11.23.0):** Ollama stopped; `nimbus llm status` showed\nboth Ollama routes `no (provider unreachable)` and Gemini `yes`.\n- **Symptom:** `nimbus ask \"What is 2+2?\"` failed in 2.4 s with \"Could\nnot reach the LLM provider. Check your network connection.\"\n- **Root cause:**\n- Ollama and llama.cpp threw a bare `TypeError`/`Error` on connection\nrefused.\n- `LlmRouter.generate` continues only past a transport-class\n`LlmProviderError`, so a daemon that died after its 30 s-cached\navailability probe aborted the turn instead of moving on.\n  - The error named no provider, and nothing disclosed a fallback.\n\n## Fix\n- **Local providers:** a connection failure becomes a transport\n`LlmProviderError` (`asTransport`, `httpFailure`). HTTP statuses go\nthrough `classifyHttpStatus`, so a 4xx stays non-retryable and can never\npush a prompt on to a remote vendor.\n- **Router:** `generate` records each route it passed over, with the\nreason, and returns them as `failover`. It invalidates a stale \"up\"\nprobe on a transport failure. It throws `NoLlmProviderError{skipped,\nairGapBlocked}` or `AllRoutesFailedError`.\n- **Disclosure:** one line on the answer, streamed and in the reply, on\nboth the conversational and plan paths, and idempotent: `Note: LLM\nfallback — ollama (qwen3:14b, llama3.2:latest) unreachable; answered\nremotely (the prompt left this machine) by gemini/gemini-3.5-flash from\n[llm].route_priority.` `explain last` records `fallbackFrom`.\n- **Errors:** one mapper, `routeFailureError`, serves the classifier and\nthe answer path. The new `no_route` message names each provider\n(\"…unreachable; gemini … not configured (no API key)\" or \"blocked by\nair-gap mode\") instead of \"check your network connection\".\n- **Unchanged:** I29 (a remote fallback goes through the ledgered\nprovider; a test asserts the `model` row), `enforce_air_gap`, task pins,\n`min_reasoning_params` and the demo gateway. No migration, invariant,\nIPC method or allowlist change.\n\n## Verified live\nI ran this branch's gateway from source against a real config with\nOllama stopped. `ask \"What is 2+2?\"` answered `4` through Gemini and\ncarried the note above. `explain last` showed `Model route: gemini /\ngemini-3.5-flash (remote) — fallback, ollama (qwen3:14b,\nllama3.2:latest) unreachable`. The egress ledger had the two Gemini rows\n(`engine.ask.classify`, `llm.generate.agent_step`).\n\n## Test plan\n- New `engine/run-ask/failover.test.ts` (10 tests): a real `LlmRegistry`\nover an in-memory migrated SQLite, with injected providers and no\nnetwork. It covers:\n  - classification failing over, with its egress row;\n  - the answer with the note, streamed and in the reply;\n  - a daemon dying after its probe;\n  - local available (no note, no ledger row);\n  - air-gap (no remote call, error names the block);\n  - nothing available (providers named, no \"network\" text);\n  - all routes failing on transport;\n  - the plan-path note and its idempotence.\n- Touched suites: llm 344, engine 1939, cli commands 5492.\n- `bun run preflight:fast`: passed.\n\nDocs: `docs/architecture.md` (\"Failover is disclosed and named\"). The\nfile-size baseline is lowered for `llm/router.ts`. Part of the pass-2\nfix batch; the CHANGELOG entry lands in the batch's docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Replies now disclose when a preferred route was unavailable and\nidentify the route that answered, including whether the prompt left your\ndevice.\n* When no route can answer, error messages identify unavailable or\nfailed providers and provide relevant guidance, including demo setup\nguidance where applicable.\n* **Bug Fixes**\n* With local routing preferred, classification can continue using the\nlocal index when no model route is available.\n* Provider transport failures are reported more clearly, helping\ndistinguish them from other availability issues.\n* **Documentation**\n* Model routing documentation now explains failover disclosures,\nprovider-specific failures, and air-gap constraints.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T19:32:41Z",
-          "tree_id": "88acbd75b7538701e41989c1af8a60aaf1b39f9a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/16446203e553566e9c2a5ce3b3c10504d69b90ff"
-        },
-        "date": 1795981199647,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 191.7633338999989,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 190.8256876499998,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.60841985000314,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "394266719979ca449bda69f14e8581d4b00417ea",
+          "message": "chore(nix): nimbus 12.29.1 (#2930)\n\nThe Nix flake now fetches v12.29.1: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-30T21:02:00Z",
+          "tree_id": "7125fe0ec863db1f6c2c3080fbf6fdca19df3e04",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/394266719979ca449bda69f14e8581d4b00417ea"
+        },
+        "date": 1798666265609,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.57658974999904,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 223.74619805000182,
             "unit": "ms"
           }
         ]
