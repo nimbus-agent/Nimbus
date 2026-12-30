@@ -16,6 +16,8 @@ export type SyncStatus = {
   healthRetryAfterMs?: number | null;
   /** Present while a sync runs or waits for its turn; an older gateway never sends it. */
   progress?: SyncProgress;
+  /** Why the last sync did not read everything; absent when it did, and from an older gateway. */
+  stoppedEarly?: string;
 };
 
 export type SyncTelemetryEntry = {

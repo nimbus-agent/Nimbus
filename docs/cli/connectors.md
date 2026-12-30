@@ -58,6 +58,8 @@ google_drive   working   6m 2s   1,240 items   no sign of life for 2m 0s: it may
 
 **Without a terminal** (a script, a pipe) there is no live line: the command returns when the first part of the sync is done, and prints `Synced: <name>`. The rest of a long sync goes on in the background.
 
+A sync can end well without reading everything, for example when a source is larger than the most a connector reads in one run. `sync` then adds `It did not read everything: <reason>`, `nimbus connector list` names the connector under its table, `status` has it as `stoppedEarly`, and the desktop app shows it on the connector's tile. The next sync that reads to the end removes it.
+
 **Exit codes:** `0` = synced, or accepted with `--no-wait`; `1` = the sync failed or was refused, with the reason; `130` = Ctrl+C.
 
 ---

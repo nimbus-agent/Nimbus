@@ -65,6 +65,11 @@ export function ConnectorTile({ name, status, highlighted }: Props): ReactNode {
           {status.lastError}
         </div>
       )}
+      {status.stoppedEarly !== undefined && (
+        <div className="text-[var(--color-fg-muted)] text-xs mt-1 break-words">
+          The last sync did not read everything: {status.stoppedEarly}
+        </div>
+      )}
       {status.degradationReason && (
         <div className="text-[var(--color-amber)] text-xs mt-1 truncate">
           {status.degradationReason}

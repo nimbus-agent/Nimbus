@@ -32,6 +32,8 @@ export type ConnectorStatus = {
   // the property's own type to admit `undefined`, not merely allow omission.
   degradationReason?: string | undefined;
   lastError?: string;
+  /** Why the last sync did not read everything; absent when it did. */
+  stoppedEarly?: string;
   itemCount?: number;
   intervalMs?: number;
   depth?: "metadata_only" | "summary" | "full";

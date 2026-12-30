@@ -50,6 +50,7 @@ export function toConnectorStatus(entry: unknown): ConnectorStatus | null {
     if (!Number.isNaN(at.getTime())) status.lastSyncAt = at.toISOString();
   }
   if (typeof rec["lastError"] === "string") status.lastError = rec["lastError"];
+  if (typeof rec["stoppedEarly"] === "string") status.stoppedEarly = rec["stoppedEarly"];
   if (typeof rec["itemCount"] === "number") status.itemCount = rec["itemCount"];
   if (typeof rec["intervalMs"] === "number") status.intervalMs = rec["intervalMs"];
   if (typeof rec["depth"] === "string" && KNOWN_DEPTHS.has(rec["depth"])) {
