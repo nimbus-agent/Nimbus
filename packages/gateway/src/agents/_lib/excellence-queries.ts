@@ -4,9 +4,9 @@
 // `agents/excellence.ts` emits.
 
 import type { Database } from "bun:sqlite";
-
 import { buildFlagsReport, selectFlagRows } from "../../flags/stale-flags.ts";
 import { listRecords } from "../../incident/incident-store.ts";
+import { OUTAGE_RECORDS } from "../../incident/outage-records.ts";
 import { computeDoraMetrics, deploymentFrequency } from "../../metrics/dora.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import { computeStatsSeries } from "../../metrics/stats.ts";
@@ -222,7 +222,7 @@ function isConnectedUnsynced(db: Database, connector: string): boolean {
 function unknownStatusCount(db: Database, service: string, source: string): number {
   const row = db
     .query<{ n: number }, [string, string]>(
-      "SELECT COUNT(*) AS n FROM incident_record WHERE service = ? AND trigger_service = ? AND status = 'unknown'",
+      `SELECT COUNT(*) AS n FROM ${OUTAGE_RECORDS} WHERE service = ? AND trigger_service = ? AND status = 'unknown'`,
     )
     .get(service, source);
   return row?.n ?? 0;
@@ -246,7 +246,7 @@ function incidentSources(c: ServiceConfig): { label: string; connectors: string[
  * longer synced is not counted; that source is named instead).
  */
 export function incidentsLane(db: Database, declared: readonly ServiceConfig[]): IncidentRow[] {
-  const anyRecord = db.query("SELECT 1 AS one FROM incident_record LIMIT 1").get() !== null;
+  const anyRecord = db.query(`SELECT 1 AS one FROM ${OUTAGE_RECORDS} LIMIT 1`).get() !== null;
   return declared.map((c) => {
     const sources = incidentSources(c);
     if (sources.length === 0) return { id: c.serviceId, kind: "no_bindings" };

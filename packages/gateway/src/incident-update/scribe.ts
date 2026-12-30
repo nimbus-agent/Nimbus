@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { OUTAGE_RECORDS } from "../incident/outage-records.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 /**
@@ -158,7 +159,7 @@ export function createIncidentScribe(deps: ScribeDeps): IncidentScribe {
  */
 export function listQueuedDrafts(db: Database, dataDir: string): QueuedDraft[] {
   const dir = dirOf(dataDir);
-  const current = db.query("SELECT version FROM incident_record WHERE id = ?");
+  const current = db.query(`SELECT version FROM ${OUTAGE_RECORDS} WHERE id = ?`);
   const older = db.query(
     "SELECT 1 AS ok FROM incident_record_version WHERE record_id = ? AND version = ?",
   );

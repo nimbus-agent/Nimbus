@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-
 import { decisionOf } from "./alert-decision-store.ts";
+import { OUTAGE_RECORDS } from "./outage-records.ts";
 import { TRIGGER_SOURCES, type TriggerService } from "./trigger-sources.ts";
 
 /**
@@ -40,7 +40,7 @@ type StoredRef = Extract<IncidentRef, { kind: "record" }>;
 
 function recordOf(db: Database, triggerItemId: string): StoredRef | null {
   const rec = db
-    .query("SELECT id FROM incident_record WHERE trigger_item_id = ?")
+    .query(`SELECT id FROM ${OUTAGE_RECORDS} WHERE trigger_item_id = ?`)
     .get(triggerItemId) as { id: string } | null;
   return rec === null ? null : { kind: "record", recordId: rec.id, triggerItemId };
 }
@@ -68,7 +68,7 @@ function asRef(db: Database, row: ItemRow): IncidentRef {
  */
 export function resolveIncidentRef(db: Database, ref: string): IncidentRef {
   const byRecord = db
-    .query("SELECT id, trigger_item_id FROM incident_record WHERE id = ?")
+    .query(`SELECT id, trigger_item_id FROM ${OUTAGE_RECORDS} WHERE id = ?`)
     .get(ref) as { id: string; trigger_item_id: string } | null;
   if (byRecord !== null) {
     return { kind: "record", recordId: byRecord.id, triggerItemId: byRecord.trigger_item_id };

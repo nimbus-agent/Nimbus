@@ -14,6 +14,7 @@ import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { getById } from "./incident-store.ts";
 import { readTimeline } from "./timeline-read.ts";
 import { isClosedStatusWord } from "./trigger-facts.ts";
+import { isTriggerService } from "./trigger-sources.ts";
 
 /**
  * The inputs of a post-mortem draft (Phase 10 IC7a, spec § 5.7): one stored record, its timeline, the Nimbus
@@ -69,7 +70,8 @@ function resolvedFromHistory(
     )
     .all(t.itemId) as StatusHistoryRow[];
   const last = rows[0];
-  if (last === undefined || !isClosedStatusWord(t.service, last.new_value)) return null;
+  if (last === undefined || !isTriggerService(t.service)) return null;
+  if (!isClosedStatusWord(t.service, last.new_value)) return null;
   return { ms: last.source_at_ms ?? last.observed_at_ms, basis: "history" };
 }
 

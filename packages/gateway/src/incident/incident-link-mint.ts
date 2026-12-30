@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
 import { assertIncidentLink, type IncidentLink } from "../engine/incident-link.ts";
 import { IncidentError } from "./assemble.ts";
+import { OUTAGE_RECORDS } from "./outage-records.ts";
 
 /**
  * The ONLY constructor of an {@link IncidentLink} (Phase 10 IC4, static D46(e)): the link names a record
@@ -11,7 +11,7 @@ import { IncidentError } from "./assemble.ts";
  * importer (and is added to the rule's allowed list in the commit that creates it).
  */
 export function mintIncidentLink(db: Database, recordId: string): IncidentLink {
-  const row = db.query("SELECT id, version FROM incident_record WHERE id = ?").get(recordId) as {
+  const row = db.query(`SELECT id, version FROM ${OUTAGE_RECORDS} WHERE id = ?`).get(recordId) as {
     id: string;
     version: number;
   } | null;

@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { connectedSyncTime } from "../db/connector-connected.ts";
-
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import type { ActionEventKind } from "./action-links.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { getById, type RecordRow } from "./incident-store.ts";
 import type { LiveBlock } from "./investigate-live-types.ts";
 import { oneLine } from "./lanes/caps.ts";
+import { OUTAGE_RECORDS } from "./outage-records.ts";
 import { readTimelineWithCaps } from "./timeline-read.ts";
 import { TRIGGER_SERVICES } from "./trigger-sources.ts";
 
@@ -354,13 +354,13 @@ function relatedOf(db: Database, row: RecordRow): Investigation["relatedOpen"] {
   const total = (
     db
       .query(
-        "SELECT count(*) AS n FROM incident_record WHERE status = 'open' AND service = ? AND id <> ?",
+        `SELECT count(*) AS n FROM ${OUTAGE_RECORDS} WHERE status = 'open' AND service = ? AND id <> ?`,
       )
       .get(row.service, row.id) as { n: number }
   ).n;
   const rows = db
     .query(
-      `SELECT id, trigger_service, severity, title, opened_at_ms FROM incident_record
+      `SELECT id, trigger_service, severity, title, opened_at_ms FROM ${OUTAGE_RECORDS}
         WHERE status = 'open' AND service = ? AND id <> ?
         ORDER BY (opened_at_ms IS NULL), opened_at_ms ASC, id ASC LIMIT ?`,
     )

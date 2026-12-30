@@ -12,6 +12,7 @@ import {
 import { writePagerdutyIncident } from "../incident/__fixtures__/trigger-writers.ts";
 import { IncidentError } from "../incident/assemble.ts";
 import { createIncidentEngine } from "../incident/incident-engine.ts";
+import { OUTAGE_RECORDS } from "../incident/outage-records.ts";
 import { draftIncidentUpdate } from "./update-draft.ts";
 
 const dbs: Database[] = [];
@@ -107,7 +108,7 @@ describe("draftIncidentUpdate: a record erased between the two reads", () => {
         const v = Reflect.get(target, prop, receiver);
         if (prop === "query") {
           return (sql: string) =>
-            sql.startsWith("SELECT record_json FROM incident_record")
+            sql.startsWith(`SELECT record_json FROM ${OUTAGE_RECORDS}`)
               ? { get: () => null }
               : (v as (s: string) => unknown).call(target, sql);
         }

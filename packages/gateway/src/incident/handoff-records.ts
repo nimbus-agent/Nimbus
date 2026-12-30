@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { connectedSyncTime } from "../db/connector-connected.ts";
-
 import { codeUnitCompare } from "./lanes/caps.ts";
+import { OUTAGE_RECORDS } from "./outage-records.ts";
 import { TRIGGER_SERVICES } from "./trigger-sources.ts";
 
 /**
@@ -106,7 +106,7 @@ function readCandidates(db: Database, opts: HandoffRecordsOptions): Row[] {
     .query(
       `SELECT id, trigger_item_id, trigger_service, service, title, severity, status, opened_at_ms,
               CASE WHEN json_valid(record_json) THEN json_extract(record_json, '$.trigger.closed.ms') END AS closed_ms
-         FROM incident_record
+         FROM ${OUTAGE_RECORDS}
         WHERE (status = 'open' OR checked_at_ms >= ?)
         ORDER BY id`,
     )
@@ -240,7 +240,7 @@ function trailingGaps(
 }
 
 export function readHandoffRecords(db: Database, opts: HandoffRecordsOptions): HandoffRecords {
-  const total = (db.query("SELECT count(*) AS n FROM incident_record").get() as { n: number }).n;
+  const total = (db.query(`SELECT count(*) AS n FROM ${OUTAGE_RECORDS}`).get() as { n: number }).n;
   const empty: RecordsCounted<never> = { items: [], total: 0 };
   const gaps: { code: string; detail: string }[] = [];
   const freshness = freshnessRows(db);

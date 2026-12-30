@@ -2,6 +2,7 @@
 
 import { serviceFreshness } from "../../agents/_lib/briefing-sources.ts";
 import { listRecords } from "../../incident/incident-store.ts";
+import { OUTAGE_RECORDS } from "../../incident/outage-records.ts";
 import { TRIGGER_SERVICES } from "../../incident/trigger-sources.ts";
 import { cascadeGroups } from "./cascade.ts";
 import {
@@ -84,7 +85,7 @@ export function list(ctx: IncidentRpcCtx, raw: unknown): unknown {
   }));
   let status: "ok" | "none" | "no_data" = "ok";
   if (records.length === 0) {
-    const hasRecords = ctx.db.query("SELECT 1 AS n FROM incident_record LIMIT 1").get() !== null;
+    const hasRecords = ctx.db.query(`SELECT 1 AS n FROM ${OUTAGE_RECORDS} LIMIT 1`).get() !== null;
     status = !hasRecords && !sources.some((s) => s.connected) ? "no_data" : "none";
   }
   const base = { status, records: records.map(summaryOf), sources };

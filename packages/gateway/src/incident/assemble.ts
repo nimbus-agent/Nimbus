@@ -213,9 +213,9 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
   const gaps: GapNote[] = [
     ...substrateGaps(),
     ...ev.bindingGaps,
-    ...monitoringGaps(trigger.service, ev.meta),
+    ...monitoringGaps(ev.service, ev.meta),
   ];
-  const starts = loadServiceHistoryStarts(db).get(trigger.service) ?? null;
+  const starts = loadServiceHistoryStarts(db).get(ev.service) ?? null;
   const history = historyLane(db, {
     itemId: trigger.itemId,
     openedAtMs: open,
@@ -234,7 +234,7 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
       : changeLane(db, {
           cfg: anchor.cfg,
           triggerItemId: trigger.itemId,
-          triggerService: trigger.service,
+          triggerService: ev.service,
           openedAtMs: anchor.open,
         });
   const chat =
@@ -262,17 +262,17 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
       ? null
       : alsoReportedLane(db, {
           triggerItemId: trigger.itemId,
-          triggerService: trigger.service,
+          triggerService: ev.service,
           boundService: anchor.cfg.serviceId,
           openedAtMs: anchor.open,
           resolve: ev.resolve,
           triggerConfig: deps.triggerConfig ?? (() => NO_SEVERITIES),
         });
   const data =
-    trigger.service === "montecarlo" || trigger.service === "bigeye"
+    ev.service === "montecarlo" || ev.service === "bigeye"
       ? dataLane(db, { metadata: ev.meta, openedAtMs: open, nowMs, schemaLookbackHours })
       : pagerdutyDataLane(db, {
-          service: trigger.service,
+          service: ev.service,
           cfg,
           openedAtMs: open,
           nowMs,
@@ -286,7 +286,7 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
   const onCall = oncallLane(db, {
     nowMs,
     cfg,
-    triggerService: trigger.service,
+    triggerService: ev.service,
     pagerdutyServiceId: pdService,
   });
 

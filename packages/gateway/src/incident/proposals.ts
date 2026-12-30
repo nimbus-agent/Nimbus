@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-
 import type { RemediationCatalog } from "../connectors/connector-writes/remediation-catalog.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
+import { OUTAGE_RECORDS } from "./outage-records.ts";
 import type { ProposalDraft, ProposalReversibility } from "./proposal-store.ts";
+import { isThreatService } from "./threat-sources.ts";
 
 /**
  * Remediation proposals for one incident record (Phase 10 IC5a, spec § 5.5). A PURE reading of the record, the
@@ -226,7 +227,7 @@ function priorSuccess(
   return (
     db
       .query(
-        `SELECT 1 AS n FROM incident_proposal p JOIN incident_record r ON r.id = p.record_id
+        `SELECT 1 AS n FROM incident_proposal p JOIN ${OUTAGE_RECORDS} r ON r.id = p.record_id
           WHERE r.service = ? AND p.kind = ? AND p.status = 'executed' AND p.record_id <> ? LIMIT 1`,
       )
       .get(service, kind, recordId) !== null
@@ -327,7 +328,7 @@ function repeats(db: Database, input: DeriveInput, drafts: ProposalDraft[]): voi
   const rows = db
     .query(
       `SELECT p.id, p.record_id, p.tool_id, p.input_json
-         FROM incident_proposal p JOIN incident_record r ON r.id = p.record_id
+         FROM incident_proposal p JOIN ${OUTAGE_RECORDS} r ON r.id = p.record_id
         WHERE r.service = ? AND p.status = 'executed' AND p.record_id <> ? AND p.tool_id IN (${marks})
         ORDER BY p.updated_at_ms DESC, p.id ASC`,
     )
@@ -406,8 +407,12 @@ function alertActions(input: DeriveInput, drafts: ProposalDraft[]): void {
   );
 }
 
-/** The proposals for a record, in a fixed order: rollbacks, repeats, acknowledge, close. */
+/**
+ * The proposals for a record, in a fixed order: rollbacks, repeats, acknowledge, close. None for a security threat's
+ * record: what helps against an outage does not help against an intruder.
+ */
 export function deriveProposals(db: Database, input: DeriveInput): Derived {
+  if (isThreatService(input.record.trigger.service)) return { drafts: [], unavailable: [] };
   const drafts: ProposalDraft[] = [];
   const unavailable: Unavailable[] = [];
   rollbacks(db, input, drafts, unavailable);
