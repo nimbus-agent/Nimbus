@@ -450,6 +450,7 @@ export async function createSchedulerWithMesh(
     loadNimbusBriefingFromConfigDir(paths.configDir).snapshotIntervalMinutes;
   const finops = finopsSyncOptions(paths.configDir);
   const mondayConfig = () => loadNimbusMondayFromConfigDir(paths.configDir);
+  const azureDevopsConfig = () => loadAzureDevopsConfig(paths.configDir);
   const flagBindings = () =>
     loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
       (c) => c.featureFlags,
@@ -462,7 +463,7 @@ export async function createSchedulerWithMesh(
       discordHistoryDays,
       briefingSnapshotIntervalMinutes,
       mondayConfig,
-      azureDevopsConfig: () => loadAzureDevopsConfig(paths.configDir),
+      azureDevopsConfig,
       finops,
       flagBindings,
     });

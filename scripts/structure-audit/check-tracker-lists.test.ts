@@ -23,12 +23,14 @@ const ALLOWED: Readonly<Record<string, { readonly lists: number; readonly why: s
   "catalog/connector-catalog-meta.ts": { lists: 1, why: "the connector catalogue" },
   "config/section-loaders.ts": { lists: 1, why: "every config section's loader" },
   "engine/question-sources.ts": { lists: 1, why: "connector names that are no English words" },
+  "extensions/connector-requirements.ts": { lists: 1, why: "the sign-in flags, per connector" },
   "index/item-set-store.ts": {
     lists: 1,
     why: "which item sets a sync may sweep: Jira's on-call shifts, Linear's projects",
   },
   "index/source-catchup-v74-sql.ts": { lists: 1, why: "a frozen migration" },
-  "ipc/connector-rpc-handlers/auth.ts": { lists: 1, why: "sign-in, per connector" },
+  "ipc/connector-rpc-handlers/auth-gateway-only.ts": { lists: 1, why: "sign-in, per connector" },
+  "ipc/connector-rpc-handlers/auth.ts": { lists: 2, why: "sign-in, per connector" },
   "ipc/index-rebody-rpc/eligibility.ts": {
     lists: 1,
     why: "REBODY_IMPROVABLE_TYPES: which connector item types write a full body",
