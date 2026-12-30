@@ -498,7 +498,7 @@ const streamReq: JSONRPCRequest = {
 // agents.premortem  — the thirteenth built-in agent. Async, returns { sessionId } immediately,
 //   emits premortem.briefReady / premortem.briefError; was renderer-exposed (Tauri count 104 → 105), removed in the role-packs desktop change (111 → 116).
 //   Four SEQUENTIAL lanes, not AgentCoordinator-parallel (each depends on the previous one's
-//   output): resolve `epicRef` (a Jira epic, Linear project or monday.com parent item; `--service` overrides derivation entirely) to
+//   output): resolve `epicRef` (a Jira epic, Linear project, monday.com parent item or Azure DevOps ticket with children; `--service` overrides derivation entirely) to
 //   its affected services, `selectCohort` an IDF-weighted service-overlap cohort of closed
 //   epics, `computeRisks` five structural risks over that cohort (cycle-time overrun, size
 //   overrun, review drag, incident coupling, abandonment), and `themesForServices` recurring
@@ -557,7 +557,7 @@ const streamReq: JSONRPCRequest = {
 //   arrival: Jira keys on
 //   `metadata.issue_type = 'Epic'` (written by `jira-sync/issue-row.ts`), Linear on `type = 'project'`
 //   (`linear:project` items written by `connectors/linear-projects.ts`; `linear-sync.ts` never
-//   writes `issue_type`), and monday.com on an item that has subitems. The cohort, child-count and affected-service queries take the same
+//   writes `issue_type`), and monday.com and Azure DevOps on an item that has children. The cohort, child-count and affected-service queries take the same
 //   `EpicTracker` descriptor (alias-literal SQL fragments: epic row, child join on the epic ROW's
 //   `external_id`, display key), so an epic is only ever compared with epics of its own
 //   tracker. A Linear project's children are the issues whose `project_id`

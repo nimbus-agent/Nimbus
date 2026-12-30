@@ -191,7 +191,7 @@ CREATE TABLE IF NOT EXISTS decision_pass_state (
 -- PR A only: schema + a debounced background pass (discover closed epics -> extract themes via a
 -- local LLM -> reconcile). No user-facing command ships with this migration — `nimbus pre-mortem`
 -- and the `agents.premortem` read brief followed. The discover stage was Jira-only then; it now
--- mines every tracker with an epic in `trackers/registry.ts`: Jira, Linear and monday.com.
+-- mines every tracker with an epic in `trackers/registry.ts`: Jira, Linear, monday.com and Azure DevOps.
 -- `premortem_theme.id` is CONTENT-DERIVED = hash(service, normalized label), never positional —
 -- the same reason `decision_record.id` above is content-derived: a positional key would re-hash
 -- every later theme when text earlier in a document changes, orphaning accumulated evidence rows

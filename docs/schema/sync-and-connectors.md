@@ -116,3 +116,11 @@ Authoritative source: `packages/gateway/src/index/cloudwatch-interval-v128-sql.t
 UPDATE scheduler_state SET interval_ms = 120000
   WHERE service_id = 'cloudwatch' AND interval_ms = 600000;
 ```
+
+## V129 — a person's Azure DevOps account (2026-12-30)
+
+Authoritative source: `packages/gateway/src/index/person-azure-devops-v129-sql.ts`. One new column: Microsoft's id of the person, the same in every organization. Tickets name their assignee by it (`assignee_ids`).
+
+```sql
+ALTER TABLE person ADD COLUMN azure_devops_id TEXT;
+```

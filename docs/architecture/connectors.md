@@ -260,6 +260,36 @@ dropped a position after an hour, the oldest change read, from which a `__last_u
 A subitem board the list does not show is found through its parent board's subitems column, or through
 an item naming it; the column's settings were not seen on a real account.
 
+## Azure DevOps
+
+The gateway reads tickets itself (`packages/gateway/src/connectors/azure-devops-sync.ts` and the folder
+beside it); there is no MCP connector yet, so nothing is written. Every request goes through
+`azure-devops/request.ts`: the host is fixed to `https://dev.azure.com`, each path part is encoded, and no
+redirect is followed. Azure DevOps answers a bad token with a redirect to its sign-in page, so a redirect, a
+401 and a 203 all mean "sign in again", and an answer that is no JSON is a failure, never an empty list.
+
+**Reading.** One change stream per project (`changes.ts`, 200 tickets a page, 25 pages a run), whose place is in
+the cursor. A place that Azure DevOps no longer accepts starts that project's stream again from its last complete
+read. A project the token may not read (403) or that failed is kept by name in the cursor, and the others go on;
+three failures in a row end the run. The project list is read once a day, and at once when the setting changed;
+tickets of a project that is gone from a complete list are removed (`replaceItemSet`, `projects.ts`). Once a day
+`mine.ts` asks each project what is assigned to the token's owner. Ticket types and their state categories differ
+per project and are kept in memory for a day (`run.ts`).
+
+**Signing in.** `connector.auth` takes `org` and the token and asks two questions behind one egress row:
+`connectionData`, which must name a user other than the anonymous one, and the list of relation types, which
+needs the right to read tickets. The old token is deleted first and the new one stored last, so an interrupted
+sign-in never leaves one organization's token beside another's name. `connector.status` adds `organization`,
+`projects`, `projectsNotAllowed`, `projectsNotFound` and `projectsFailed`.
+
+**Opening a ticket.** `fetch-one.ts` takes a ticket's address on `dev.azure.com` or `<organization>.visualstudio.com`,
+only in the stored organization and only in a listed project; any other organization is `unsupported_url`, before an
+egress row.
+
+**In the reports.** Tickets are `issue` rows of the shared tracker shape (`trackers/registry.ts`), and a person has
+an `azure_devops_id` (schema **V129**). `agents/_lib/azure-ticket-gaps.ts` turns what the cursor says into the gap
+lines of the briefing, the stand-up and the pre-mortem.
+
 ## Connector migration
 
 **Readwise unbundling pilot, gateway PR 5** (the V73 `connector_migration` table; HITL type `extension.migrate` in the I2 frozen

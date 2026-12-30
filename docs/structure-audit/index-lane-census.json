@@ -7,14 +7,14 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 888,
-    "writes": 169,
+    "reads": 891,
+    "writes": 171,
     "unmatchedItemReads": 109,
     "totalAbsence": 51,
     "partialCoverage": 58,
     "ambiguousReadCount": 10,
     "parameterizedReads": 43,
-    "nonItemReads": 12,
+    "nonItemReads": 13,
     "unscopedReads": 10,
     "annotationErrors": 0
   },
@@ -24,7 +24,7 @@
       "kind": "metadata-key",
       "value": "due_kind",
       "file": "packages/gateway/src/trackers/registry.ts",
-      "line": 148
+      "line": 170
     },
     {
       "table": "item",
@@ -731,7 +731,7 @@
       "kind": "type",
       "value": "person",
       "file": "packages/gateway/src/people/prune.ts",
-      "line": 49
+      "line": 50
     },
     {
       "table": "graph_entity",
@@ -1473,7 +1473,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 85
+      "line": 87
     },
     {
       "table": "item",
@@ -2488,14 +2488,21 @@
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 126
+      "line": 119
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
+      "line": 137
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "commit",
       "file": "packages/gateway/src/graph/graph-populator/ref-lookup.ts",
-      "line": 154
+      "line": 165
     },
     {
       "table": "graph_entity",
@@ -2972,6 +2979,20 @@
       "value": "draft",
       "file": "packages/gateway/src/engine/item-state.ts",
       "line": 24
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/engine/run-ask/assignee-list.ts",
+      "line": 170
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/engine/run-ask/assignees.ts",
+      "line": 61
     },
     {
       "table": "graph_entity",
@@ -5533,21 +5554,21 @@
       "kind": "metadata-key",
       "value": "issue_type",
       "file": "packages/gateway/src/agents/premortem/epic-lookup.ts",
-      "line": 60
+      "line": 64
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "created_at_ms",
       "file": "packages/gateway/src/agents/premortem/epic-lookup.ts",
-      "line": 61
+      "line": 65
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "created_at_ms",
       "file": "packages/gateway/src/agents/premortem/epic-lookup.ts",
-      "line": 112
+      "line": 124
     },
     {
       "table": "graph_relation",
@@ -6009,35 +6030,35 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/engine/asked-event.ts",
-      "line": 37
+      "line": 33
     },
     {
       "table": "item",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/engine/asked-event.ts",
-      "line": 40
+      "line": 36
     },
     {
       "table": "item",
       "kind": "type",
       "value": "deployment",
       "file": "packages/gateway/src/engine/asked-event.ts",
-      "line": 41
+      "line": 37
     },
     {
       "table": "item",
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/engine/asked-event.ts",
-      "line": 42
+      "line": 38
     },
     {
       "table": "item",
       "kind": "type",
       "value": "response_incident",
       "file": "packages/gateway/src/engine/asked-event.ts",
-      "line": 42
+      "line": 38
     },
     {
       "table": "item",
@@ -8421,7 +8442,7 @@
         "exploit_available"
       ],
       "file": "packages/gateway/src/connectors/securityhub/hub-mapping.ts",
-      "line": 107
+      "line": 113
     },
     {
       "service": "__UNRESOLVED__",
@@ -8670,6 +8691,16 @@
       "line": 104
     },
     {
+      "service": "azure_devops",
+      "itemType": "issue",
+      "metadataKeys": [
+        "ado_project_id",
+        "ado_project"
+      ],
+      "file": "packages/gateway/src/connectors/azure-devops/item-row.ts",
+      "line": 102
+    },
+    {
       "service": "nimbus",
       "itemType": "web_clip",
       "metadataKeys": [
@@ -8841,6 +8872,24 @@
       "line": 0
     },
     {
+      "service": "azure_devops",
+      "itemType": "issue",
+      "metadataKeys": [
+        "assignee_ids",
+        "created_at_ms",
+        "due_at_ms",
+        "issue_type",
+        "meta_v",
+        "parent_key",
+        "resolved_at_ms",
+        "status",
+        "status_category",
+        "status_category_raw"
+      ],
+      "file": "packages/gateway/src/trackers/work-item.ts",
+      "line": 0
+    },
+    {
       "service": "prometheus",
       "itemType": "alert",
       "metadataKeys": [
@@ -8939,7 +8988,7 @@
       "kind": "metadata-key",
       "value": "due_kind",
       "file": "packages/gateway/src/trackers/registry.ts",
-      "line": 148,
+      "line": 170,
       "matchState": "partial",
       "partialCoverage": [
         "monday"
@@ -9305,7 +9354,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 85,
+      "line": 87,
       "matchState": "unmatched"
     },
     {
@@ -10062,11 +10111,11 @@
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 189
+      "line": 191
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 222
+      "line": 224
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",
@@ -10261,6 +10310,11 @@
       "file": "packages/gateway/src/connectors/zendesk-sync.ts",
       "line": 67,
       "value": "has_more"
+    },
+    {
+      "file": "packages/gateway/src/connectors/azure-devops/changes.ts",
+      "line": 59,
+      "value": "ado_project_id"
     }
   ],
   "unscopedReads": [

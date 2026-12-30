@@ -679,7 +679,7 @@ nimbus catchup --since 7d                 # personalized retrospective digest
 nimbus owners src/billing/                # ownership graph
 nimbus glossary                           # mined domain terminology
 nimbus decisions                          # implicit ADRs
-nimbus pre-mortem <epic-ref>              # comparable-history risk brief (Jira epic, linear:<project> or monday:<item id>)
+nimbus pre-mortem <epic-ref>              # comparable-history risk brief (Jira epic, linear:<project>, monday:<item id> or "AB#<number>")
 nimbus negotiate --person <id> --since 90d  # cited contribution brief
 ```
 

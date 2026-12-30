@@ -1,0 +1,76 @@
+---
+title: Azure DevOps
+description: Index the tickets of your Azure DevOps organization. Read-only.
+---
+
+The Azure DevOps connector reads the tickets ("work items") of one organization on `dev.azure.com` into the local index. They then count in the same places as Jira's and Linear's tickets: search, the morning briefing, the stand-up, the pre-mortem, deadline notices and the on-call handoff. It only reads; it changes nothing in Azure DevOps.
+
+Pull requests and builds are not read yet. Azure DevOps Server, installed on a company's own machines, is not supported.
+
+---
+
+## What's indexed
+
+- **Service id:** `azure_devops`
+- **Item types:** `issue`
+
+One item stands for one ticket: its number and title, type, state, project, parent, due date, who made it and who it is assigned to, and its text (the description, the steps to reproduce a bug and the acceptance criteria). Comments, attachments and your own custom fields are not read. Types that Azure DevOps keeps off its boards, such as test cases, are left out.
+
+The first time, Nimbus reads what changed in the last 30 days, and every open ticket assigned to you, however old. After that it asks every 15 minutes what changed. A ticket that was deleted, or moved to a project Nimbus does not read, leaves the index.
+
+## Authenticate
+
+1. Open `https://dev.azure.com/<organization>/_usersSettings/tokens` and make a new token.
+2. Choose this one organization, not "all accessible organizations": Microsoft ends such tokens on 27 January 2027.
+3. Give it the right **Work Items (Read)**.
+
+```bash
+nimbus connector auth azure_devops --org <organization> --token <token>
+```
+
+`--org` takes the name or an address: `acme`, `https://dev.azure.com/acme` or `https://acme.visualstudio.com`. To keep the token out of your shell's history, use the environment instead: `NIMBUS_AZURE_DEVOPS_ORG` and `NIMBUS_AZURE_DEVOPS_TOKEN`. In the desktop app, open **Settings → Connectors → Connect another service**.
+
+Before it stores anything, Nimbus asks Azure DevOps who the token belongs to and whether it may read tickets. If either answer is no, nothing is stored. The organization, your user id and the token are kept in the Vault under `azure_devops.*`. Signing in with another organization or as another user starts the reading over.
+
+One organization can be connected at a time.
+
+## Choose the projects
+
+Without a setting, Nimbus reads every project the token can see. To read only some, list them in `nimbus.toml`:
+
+```toml
+[azure_devops]
+projects = ["Payments", "Web Shop"]   # at most 200
+```
+
+The next sync uses the new list. Tickets of a project that is no longer on it leave the index. If the setting has a mistake, Nimbus reads nothing and removes nothing until it is corrected, and the reports say so.
+
+## What you can do with it
+
+- **Search:** `nimbus query --service azure_devops --type issue`, or ask in words: "Which open Azure DevOps tickets are assigned to me?"
+- **Your work:** your open tickets are in `nimbus standup`, the [morning briefing](/user-guide/morning-briefing/) and the on-call handoff, and Nimbus warns once about each that is due soon.
+- **Before a big piece of work:** `nimbus pre-mortem "AB#123"` compares a ticket that has child tickets with similar past ones. Keep the quotes: `#` starts a comment in most shells.
+- **Pull requests:** a pull request that says `AB#123`, or the ticket's address, in its title or first 512 characters is linked to the ticket. Commits are not linked. For pull requests that were indexed before the ticket, run `nimbus index regraph` once.
+
+## When something is missing
+
+`nimbus connector status azure_devops` shows the organization, how many projects are read, which ones the token may not read (`projectsNotAllowed`), which could not be read last time (`projectsFailed`), and which names in your setting were not found (`projectsNotFound`). The briefing, the stand-up and the pre-mortem say it too, so a project nobody could read never looks like one without tickets.
+
+## Limits
+
+- At most 200 open tickets assigned to you are asked for in each project, the last changed first. The sync still finds older ones when they change.
+- A ticket's due date is a day. For somebody more than 12 hours ahead of UTC it can be shown one day early.
+- Not yet run against a real organization with a token. It was written from Microsoft's API reference and checked against a stand-in server; only the reading of ticket types was checked against Microsoft's public organization.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| "Azure DevOps did not accept this token" | The token is mistyped, expired, or made for another organization. Make a new one. |
+| "The token may not read tickets" | Add the right **Work Items (Read)** to it. |
+| "Azure DevOps knows no organization called …" | Use the first part behind `https://dev.azure.com/`. |
+
+## See also
+
+- [Jira](/connectors/jira/), whose tickets are used in the same reports
+- [Morning briefing](/user-guide/morning-briefing/)
