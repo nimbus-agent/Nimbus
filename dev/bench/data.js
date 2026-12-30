@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798602530239,
+  "lastUpdate": 1798606312585,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0586051dc6c5271b0daaf4f25337d23239db20d2",
-          "message": "feat: the bundled FinOps role pack and the Phase 7 close-out (Phase 7, slice 7) (#2196)\n\n## Summary\n\n**Phase 7, slice 7: the bundled `finops` role pack, plus the Phase 7\nroadmap close-out.** `nimbus pack install finops` installs `finops`\n1.0.0 beside `pm`, `devops` and `developer`.\n\n**Owner rulings (2026-11-27):**\n- **Bundled, not in the official registry.** Registry-published packs\nare not built: nothing installs a pack from the signed index's `packs`\nmap, `nimbus registry maintain` cannot add one, and pack entries have no\npublisher or trust rule. That stays its own unbuilt item.\n- **The I47 pack allowlist is widened to exactly three cost defaults:**\n`[cost] internal_envs`, `[[cost.rule]]` and `[[cost.report]]`.\n- **Phase 7 stays open.** Every later cost source (slice 8 on) is built\nin Phase 7, and the phase closes only after the owner releases the\nagent-door launch copy.\n\n**What the pack sets:**\n- `internal_envs` = `ci`, `dev`, `test`, `staging`;\n- two rules for `product` and `env` tags;\n- one `prod-weekly` report (`env = \"prod\"`, per week, `0 8 * * 1`).\n\n**What it cannot do:**\n- **Choose a destination.** `[[cost.report.channel]]` is not\npack-settable, so the pack's report sends nothing until the owner adds a\nchannel in their own file and approves the workflow `nimbus cost report\nschedule` generates (I55, I29). The allowlist stays local-only, and the\nI47 test pins it.\n- **Set anything the owner's own file could not.** The pack's cost\nsections are checked by the real cost compiler\n(`config/pack-cost-check.ts` runs `resolveCostConfig` over the\nalready-parsed sections), so a bad rule, a report with no scope, or a\nchannel key written inline in a report is refused before the prompt.\n- **Collide with another cost pack.** Only one installed pack may set\ncost defaults, so a second is `ERR_PACK_CONFLICT`. Otherwise \"the\nhighest pack layer's rules win whole\" would decide silently. An update\nof the same pack is not a conflict.\n- **Override the owner.** The owner's own `[[cost.rule]]`,\n`[[cost.report]]` or `internal_envs` replaces the pack's, as for every\narray. The docs say how to keep `prod-weekly` beside the owner's own\nreports.\n\n**Prompt:** install, update and show list a `Cost defaults:` section\n(the envs, the rule count, and each report with \"it sends nothing until\nyou add a [[cost.report.channel]]\") beside the full text. An update that\nchanges only the cost tables says so, and a comment edit does not.\n\n**Roadmap close-out:**\n- ticked: the role pack, the `nimbus cost` briefs and cost in the demo;\n- the acceptance criteria are replaced by the spec's five;\n- moved out, per the spec's owner ruling of 2026-11-26: data FinOps\nattribution, further FinOps and sustainability connectors and cost in\nthe approval to Phase 8, and the deletion half of cost clean-up to Phase\n13;\n- added: the Phase 14 revenue row (Stripe first, sources pluggable).\n\n`CLAUDE.md`/`GEMINI.md` correct the line that still placed cost deletion\nand data FinOps in Phase 7.\n\nPlan reviewed by Antigravity (approved with changes, all applied: reuse\nthe parsed sections, keep the fleet-job check for fleet jobs only, the\nprompt's cost section, the self-update test, the owner-report caveat in\nthe docs).\n\n## Tests\n\n- `config/pack-cost-check.test.ts` (new):\n  - accepted: the bundled fragment, and each default alone;\n- refused: a channel, a channel's keys inline in a report, `[cost]\nauthoritative`, `[cost.focus]`, `[cost.github]`, an unknown placeholder,\na report with no scope, a bad or over-long env list, a non `key = value`\nline;\n  - the prompt summary.\n- `packs/pack-cost-defaults.test.ts` (new):\n- the pack through the real store and layered reader (two rules, a\nchannel-less report, the envs);\n- owner rules and envs replacing the pack's, an owner channel joining\nthe pack's report, and an owner report making that channel refused;\n- a second cost pack conflicting while the self-update and a non-cost\npack do not;\n  - the install and update prompts.\n- `security-invariants/i47-role-pack-layer.test.ts`: a pack can never\nset a report channel, and no bundled pack does.\n- The pinned lists are updated: the allowlist, the bundled ids,\n`pack.list` available (unit and e2e).\n- `bun run preflight:fast` passes in full, as do the config, packs,\npack-rpc, security-invariant, demo and CLI pack/init suites (2262 pass).\n- **Known local failure, not from this change:** one I15 case (`a user\nMCP write grant … grants a clean one`) fails on this Windows machine\nwith the change stashed too, on clean `main` code.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-27T21:47:25Z",
-          "tree_id": "be0bdcc15bfe716911cd62338016d4d1510b789e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0586051dc6c5271b0daaf4f25337d23239db20d2"
-        },
-        "date": 1795816632124,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 252.26973774999496,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 250.69056465000176,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.4763729000013,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9441d12845086941386993bd3bf415729164bf67",
+          "message": "fix(deps): tar 8.2.2 writes no file through a dangling link on Windows (#2886)\n\n`tar` 8.2.0 and 8.2.1 can write a file through a symbolic link whose target does not exist, on Windows (GHSA-h4px-73qx-fmc4, low). The notice came out tonight and turns the required check \"Dependency audit\" red on every pull request. 8.2.2 repairs it.\n\n- The only code change between the two versions is one condition: on Windows the package no longer uses the way of opening a file that follows such a link.\n- Nimbus unpacks its own backups with the package, and extension archives when it checks a registry; the second refuses links already. Both unpack into a new, empty folder.\n- The built copy inside our `registry-action` is rebuilt; it differs only in that condition.\n- `bun.lock` also takes over the workspace version numbers of release 12.28.0.\n\n**Tested:** the tests of extensions, backups and the registry format (3,427) and of the command line (6,534) pass on Windows; `audit:advisories` passes again.\n\n**Who must act:** nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T06:44:10+02:00",
+          "tree_id": "811baa260911163f93967c863b6707565be33b3d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9441d12845086941386993bd3bf415729164bf67"
+        },
+        "date": 1798606306878,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 200.89855560000106,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 201.4083251999986,
             "unit": "ms"
           }
         ]
