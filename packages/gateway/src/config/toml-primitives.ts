@@ -6,6 +6,16 @@
 type LineScan = { text: string; unterminated: boolean };
 
 /**
+ * The index of the quote that closes the single-quoted (literal) string opening at `at`, or -1 when none
+ * opens there. One opens only where a value or an element starts, so an apostrophe inside a bare word is
+ * not a string.
+ */
+function literalEnd(text: string, at: number): number {
+  if (text[at] !== "'" || !/(?:^|[=[,{])$/.test(text.slice(0, at).trimEnd())) return -1;
+  return text.indexOf("'", at + 1);
+}
+
+/**
  * One left-to-right pass. `escapes` decides whether a backslash inside a
  * string consumes the next character.
  *
@@ -18,6 +28,11 @@ function scanLine(line: string, escapes: boolean): LineScan {
   let inString = false;
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i];
+    const literal = inString ? -1 : literalEnd(line, i);
+    if (literal > 0) {
+      i = literal;
+      continue;
+    }
     if (escapes && inString && ch === "\\") {
       i += 1;
       continue;
@@ -34,7 +49,7 @@ function scanLine(line: string, escapes: boolean): LineScan {
 }
 
 /**
- * Strips a trailing `#` comment, ignoring `#` inside a double-quoted value.
+ * Strips a trailing `#` comment, ignoring `#` inside a quoted value.
  *
  * The escape-aware pass runs first; if it ends inside a string the line is
  * re-scanned with backslash as a literal, which is what rescues a Windows
@@ -64,13 +79,15 @@ export function hasUnterminatedString(line: string): boolean {
  * would read `C:\tools\new\table.onnx` as `C:` TAB `ools` NEWLINE `ew` TAB
  * `able.onnx` and break every Windows install pointing at a local binary.
  * `\"` is safe because no plausible path contains it. See spec §3.3.
+ *
+ * A single-quoted value is a TOML literal string: nothing in it is an escape, and it holds no `'`.
  */
 export function parseString(raw: string): string {
   const t = raw.trim();
   if (t.startsWith('"') && t.endsWith('"') && t.length >= 2) {
     return t.slice(1, -1).replaceAll(String.raw`\"`, '"');
   }
-  return t;
+  return /^'[^']*'$/.test(t) ? t.slice(1, -1) : t;
 }
 
 /** TOML booleans. `undefined` for anything else, so a malformed value leaves the default alone. */
@@ -143,14 +160,16 @@ export function forEachKeyValueInSection(
 
 type QuoteSplit = { parts: string[]; unterminated: boolean };
 
-/** One pass: split on commas outside a double-quoted string. `escapes` decides whether a backslash consumes the next character. */
+/** One pass: split on commas outside a quoted string. `escapes` decides whether a backslash consumes the next character. */
 function splitPass(inner: string, escapes: boolean): QuoteSplit {
   const parts: string[] = [];
   let start = 0;
   let quoted = false;
   for (let i = 0; i < inner.length; i += 1) {
     const ch = inner[i];
-    if (escapes && quoted && ch === "\\") i += 1;
+    const literal = quoted ? -1 : literalEnd(inner, i);
+    if (literal > 0) i = literal;
+    else if (escapes && quoted && ch === "\\") i += 1;
     else if (ch === '"') quoted = !quoted;
     else if (ch === "," && !quoted) {
       parts.push(inner.slice(start, i));
@@ -169,7 +188,7 @@ function splitPass(inner: string, escapes: boolean): QuoteSplit {
  */
 function isWholeElement(part: string, escapes: boolean): boolean {
   const t = part.trim();
-  if (t.length === 0 || !t.includes('"')) return true;
+  if (t.length === 0 || !t.includes('"') || /^'[^']*'$/.test(t)) return true;
   if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return false;
   const last = t.length - 1;
   for (let i = 1; i < last; i += 1) {

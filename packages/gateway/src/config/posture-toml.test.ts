@@ -58,12 +58,22 @@ cluster = maybe
     ["[posture.target.]\n", "is not a [posture.target.<id>] table"],
     ["[posture]\n", "is not a [posture.target.<id>] table"],
     ["[posture.target.a\ncluster = true\n", "unclosed table header"],
-    [in1("accounts = ['aws-prod']"), "write each value in double quotes"],
-    ["[posture.target.'prod']\ncluster = true\n", "is not a [posture.target.<id>] table"],
+    [in1("accounts = ['aws-prod]"), "write each value in quotes"],
+    ["[posture.target.'prod]\ncluster = true\n", "is not a [posture.target.<id>] table"],
+    [
+      "[posture.target.'a']\ncluster = true\n[posture.target.a]\ncluster = true\n",
+      "declared twice",
+    ],
     ["[[posture.target.a]]\ncluster = true\n", "is not a [posture.target.<id>] table"],
     [in1("cluster = true"), "cluster is set twice"],
   ])("a bad entry is refused by name, never skipped: %j", (source, message) => {
     expect(() => parsePostureTargets(source)).toThrow(message);
+  });
+
+  test("single quotes say the same as double quotes", () => {
+    expect(parsePostureTargets("[posture.target.'prod']\naccounts = ['aws-prod', 'b']\n")).toEqual([
+      { ...EMPTY, id: "prod", accounts: ["aws-prod", "b"] },
+    ]);
   });
 
   test("a refused value is printed without its control characters", () => {

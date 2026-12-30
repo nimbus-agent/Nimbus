@@ -143,6 +143,12 @@ export async function withConnectorSession<T>(
   }
   try {
     const tools = await client.listTools();
+    // The MCP client logs a server that did not start and lists nothing: no connector has no tools.
+    if (Object.keys(tools).length === 0) {
+      throw new Error(
+        `connector-session: the connector for service "${req.service}" did not start or offers no tools (this gateway's log has the reason)`,
+      );
+    }
     const run = (tool: LazyMeshToolMap[string] | undefined, id: string, args: unknown) => {
       if (tool?.execute === undefined) {
         return Promise.reject(

@@ -99,6 +99,23 @@ describe("withConnectorSession", () => {
     ).rejects.toThrow(/tool "does_not_exist" not found for service "snowflake"/);
   });
 
+  it("says that the connector did not start when it lists no tools, and disconnects it", async () => {
+    let closed = 0;
+    __setSessionSpawnerForTest(() => ({
+      listTools: async () => ({}),
+      disconnect: async () => {
+        closed += 1;
+      },
+    }));
+    await expect(
+      withConnectorSession(
+        { service: "snowflake", vaultView: fakeVault, sandboxCwd: SANDBOX_CWD },
+        async (s) => s.call("snowflake_list", {}),
+      ),
+    ).rejects.toThrow(/connector for service "snowflake" did not start or offers no tools/);
+    expect(closed).toBe(1);
+  });
+
   it("rejects a call when the matched tool has no execute fn", async () => {
     __setSessionSpawnerForTest(() => ({
       listTools: async () => ({ snowflake_list: {} }),
