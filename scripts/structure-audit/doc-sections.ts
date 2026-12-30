@@ -25,12 +25,18 @@ export function blankFences(text: string): string {
     .join("\n");
 }
 
+/** The text without its HTML tags. Cut at each `<`, so that no piece of a tag can form a new one. */
+function withoutTags(text: string): string {
+  const [before = "", ...rest] = text.split("<");
+  return before + rest.map((piece) => piece.slice(piece.indexOf(">") + 1)).join("");
+}
+
 /** A heading's address: its visible text in lower case, spaces as hyphens, punctuation dropped. */
 export function sectionSlug(heading: string): string {
   const linksAsText = heading.replace(/!?\[((?:`[^`]*`|[^\]`])*)\]\([^)]*\)/g, "$1");
   const visible = linksAsText
     .split(/(`[^`]*`)/)
-    .map((part) => (part.startsWith("`") ? part : part.replace(/<[^>]*>/g, "")))
+    .map((part) => (part.startsWith("`") ? part : withoutTags(part)))
     .join("");
   return visible
     .trim()
