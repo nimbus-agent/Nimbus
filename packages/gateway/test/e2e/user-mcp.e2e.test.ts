@@ -375,7 +375,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
           approve: ["echo"],
         }),
       ),
-    ).toContain("ERR_CONNECTOR_WRITES_AGENT_CLIENT");
+    ).toContain("ERR_MCP_FORBIDDEN_METHOD");
   }, 60_000);
 
   test("AD5a: an answer that is not a person's approves nothing", async () => {
@@ -608,9 +608,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
       /ERR_CAPTURE_FORBIDDEN_CLIENT/,
     );
     const other = await openConnection("mcp", undefined);
-    expect(await refusal(other.c.call("approvals.list", {}))).toMatch(
-      /ERR_CAPTURE_FORBIDDEN_CLIENT/,
-    );
+    expect(await refusal(other.c.call("approvals.list", {}))).toMatch(/ERR_MCP_FORBIDDEN_METHOD/);
     // A third connection cannot read another connection's capture: the same answer as an absent id.
     expect(await refusal(other.c.call("capture.state", { id }))).toMatch(/ERR_CAPTURE_NOT_FOUND/);
     expect(await other.c.call<{ captures: unknown[] }>("capture.mine", {})).toEqual({
@@ -695,7 +693,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     );
     expect(refused).toBeInstanceOf(Error);
     expect((refused as Error).message).not.toContain("resolved:");
-    expect((refused as Error).message).toMatch(/ERR_CAPTURE_FORBIDDEN_CLIENT/);
+    expect((refused as Error).message).toMatch(/ERR_MCP_FORBIDDEN_METHOD/);
     await client.call("captures.reject", { id: sub.id });
   }, 30_000);
 

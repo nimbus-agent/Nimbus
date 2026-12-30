@@ -93,7 +93,11 @@ describe("session.setTitle / session.setPinned through the real IPC server (I63)
       const reply = await rpc(client, "session.setTitle", { sessionId: "s1", title: "x" });
       const error = reply["error"] as { code: number; message: string };
       expect(error.code).toBe(-32000);
-      expect(error.message).toMatch(/^ERR_SESSION_FORBIDDEN_CLIENT: session\.setTitle /);
+      expect(error.message).toStartWith(
+        client === mcp
+          ? "ERR_MCP_FORBIDDEN_METHOD: "
+          : "ERR_SESSION_FORBIDDEN_CLIENT: session.setTitle ",
+      );
     }
     expect(store.listSessions()[0]).toMatchObject({ title: null, pinned: false });
   });

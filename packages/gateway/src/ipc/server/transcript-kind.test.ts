@@ -116,7 +116,9 @@ describe("I63: engine.getSessionTranscript through the real IPC server", () => {
     const query = spyOn(db, "query");
     const prepare = spyOn(db, "prepare");
     expectRefused(await read(await LineClient.connect(path)));
-    expectRefused(await read(await declared(path, "mcp")));
+    const mcp = await read(await declared(path, "mcp"));
+    expect(JSON.stringify(mcp["error"])).toContain("ERR_MCP_FORBIDDEN_METHOD");
+    expect(JSON.stringify(mcp)).not.toContain(SECRET_TURN);
     expect(query).toHaveBeenCalledTimes(0);
     expect(prepare).toHaveBeenCalledTimes(0);
   });

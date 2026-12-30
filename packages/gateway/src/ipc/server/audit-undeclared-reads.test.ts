@@ -130,7 +130,9 @@ describe("I63 step 2: the payload-bearing audit reads through the real IPC serve
     const mcp = await declared(path, "mcp");
     const query = spyOn(db, "query");
     const prepare = spyOn(db, "prepare");
-    expectRefused(await rpc(mcp, "audit.list", { limit: 10 }), "audit.list");
+    const reply = await rpc(mcp, "audit.list", { limit: 10 });
+    expect(JSON.stringify(reply["error"])).toContain("ERR_MCP_FORBIDDEN_METHOD");
+    expect(JSON.stringify(reply)).not.toContain("notes.md");
     expect(query).toHaveBeenCalledTimes(0);
     expect(prepare).toHaveBeenCalledTimes(0);
   });

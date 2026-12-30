@@ -97,7 +97,9 @@ test("an outside agent and an undeclared connection may neither scan nor cancel"
       const r = await rpc(c, method, params);
       const err = r["error"] as { code: number; message: string };
       expect(err.code).toBe(-32000);
-      expect(err.message).toMatch(/^ERR_SECURITY_FORBIDDEN_CLIENT: /);
+      expect(err.message).toStartWith(
+        kind === "mcp" ? "ERR_MCP_FORBIDDEN_METHOD: " : "ERR_SECURITY_FORBIDDEN_CLIENT: ",
+      );
     }
     await rpc(c, "gateway.ping", {});
     expect(c.seen(isScanNote)).toEqual([]);

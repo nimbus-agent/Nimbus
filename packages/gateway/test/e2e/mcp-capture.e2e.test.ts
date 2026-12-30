@@ -396,7 +396,7 @@ describe("MCP capture sink — end to end", () => {
         } catch (e) {
           failure = String(e);
         }
-        expect(failure).toContain("ERR_CAPTURE_FORBIDDEN_CLIENT");
+        expect(failure).toContain("ERR_MCP_FORBIDDEN_METHOD");
       }
     } finally {
       ipc.close();

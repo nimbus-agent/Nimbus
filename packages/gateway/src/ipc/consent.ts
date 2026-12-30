@@ -147,6 +147,9 @@ export function vetoingConsent(
   };
 }
 
+/** Why nobody was asked: the connection's kind may not approve (`CONSENT_ANSWER_BY_KIND`, I63). */
+export const MAY_NOT_APPROVE_REASON = "this connection may not approve";
+
 /** The longest `typed` answer `consent.respond` accepts; a confirm text is at most 200 characters. */
 export const CONSENT_TYPED_MAX_LENGTH = 512;
 
@@ -176,6 +179,8 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
     private readonly getWriter: (clientId: string) => ConsentSessionWriter | undefined,
     /** Test seam; production always uses the one fixed owner-prompt bound. */
     private readonly promptTimeoutMs: number = OWNER_PROMPT_TIMEOUT_MS,
+    /** Whether the connection may answer, by its kind. Asked before a question goes out and at the answer. */
+    private readonly mayAnswer: (clientId: string) => boolean = () => true,
   ) {}
 
   requestConsent(
@@ -226,6 +231,10 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
       const write = this.getWriter(clientId);
       if (write === undefined) {
         reject(new ConsentDisconnectedError("No active IPC session for client"));
+        return;
+      }
+      if (!this.mayAnswer(clientId)) {
+        reject(new ConsentDisconnectedError(MAY_NOT_APPROVE_REASON, MAY_NOT_APPROVE_REASON));
         return;
       }
       const { requestId, prompt, details, actionType } = params;
@@ -294,6 +303,11 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
   }
 
   handleRespond(clientId: string, params: unknown): { code: number; message: string } | null {
+    if (!this.mayAnswer(clientId)) {
+      // It was asked before it declared its kind: what it was asked ends as refused, not left waiting.
+      this.dropPendingOf(clientId, MAY_NOT_APPROVE_REASON);
+      return { code: -32000, message: `ERR_CONSENT_FORBIDDEN_CLIENT: ${MAY_NOT_APPROVE_REASON}` };
+    }
     if (typeof params !== "object" || params === null || Array.isArray(params)) {
       return { code: -32602, message: "Invalid params" };
     }
@@ -332,6 +346,10 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
   }
 
   onClientDisconnect(clientId: string): void {
+    this.dropPendingOf(clientId, "client disconnected");
+  }
+
+  private dropPendingOf(clientId: string, reason: string): void {
     const toRemove: string[] = [];
     for (const [requestId, entry] of this.pending) {
       if (entry.clientId === clientId) {
@@ -343,11 +361,11 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
       if (entry !== undefined) {
         this.pending.delete(requestId);
         clearTimeout(entry.timer);
-        entry.reject(new ConsentDisconnectedError());
+        entry.reject(new ConsentDisconnectedError(reason, reason));
         emitGatewayEvent("hitl.resolved", {
           requestId,
           approved: false,
-          reason: "client disconnected",
+          reason,
         });
       }
     }
