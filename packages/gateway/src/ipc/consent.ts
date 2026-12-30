@@ -304,7 +304,6 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
 
   handleRespond(clientId: string, params: unknown): { code: number; message: string } | null {
     if (!this.mayAnswer(clientId)) {
-      // It was asked before it declared its kind: what it was asked ends as refused, not left waiting.
       this.dropPendingOf(clientId, MAY_NOT_APPROVE_REASON);
       return { code: -32000, message: `ERR_CONSENT_FORBIDDEN_CLIENT: ${MAY_NOT_APPROVE_REASON}` };
     }
@@ -343,6 +342,12 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
     });
     emitGatewayEvent("hitl.resolved", { requestId: o["requestId"], approved });
     return known ? null : { code: -32602, message: "Invalid params" };
+  }
+
+  /** A connection asked before it declared a kind that may not answer: its questions end as refused, not left waiting. */
+  onKindDeclared(clientId: string): void {
+    const asked = [...this.pending.values()].some((entry) => entry.clientId === clientId);
+    if (asked && !this.mayAnswer(clientId)) this.dropPendingOf(clientId, MAY_NOT_APPROVE_REASON);
   }
 
   onClientDisconnect(clientId: string): void {

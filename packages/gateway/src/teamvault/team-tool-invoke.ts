@@ -1,4 +1,5 @@
 import { drainPagedList } from "../connectors/connector-list-page.ts";
+import type { TeamSecretAlternative } from "../connectors/connector-secrets-manifest.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { withConnectorSession } from "./connector-session.ts";
 import { createTeamVaultView } from "./team-vault-view.ts";
@@ -20,9 +21,11 @@ export interface TeamSecretDeps {
   readonly sandboxCwd: string;
   /** Required vault secret keys for a service (CONNECTOR_VAULT_SECRET_KEYS[service]); undefined → unknown service. */
   readonly requiredSecretKeysFor: (service: string) => readonly string[] | undefined;
-  /** Alternative-auth groups (TEAM_SECRET_ANYOF_GROUPS[service]): each group needs at least ONE key
-   *  present instead of all (e.g. Snowflake oauth_token | key_pair_jwt). Omitted → every key is AND-required. */
-  readonly anyOfSecretGroupsFor?: (service: string) => readonly (readonly string[])[] | undefined;
+  /** Alternative-auth groups (TEAM_SECRET_ANYOF_GROUPS[service]): each group needs at least ONE
+   *  alternative (a key, or keys that only work together) instead of all (e.g. Snowflake oauth_token | key_pair_jwt). Omitted → every key is AND-required. */
+  readonly anyOfSecretGroupsFor?: (
+    service: string,
+  ) => readonly (readonly TeamSecretAlternative[])[] | undefined;
 }
 
 export interface InvokeTeamToolDeps extends TeamSecretDeps {
@@ -47,6 +50,19 @@ export class TeamToolError extends Error {
   }
 }
 
+/** Whether every key of at least one alternative is present. Stops at the first complete one. */
+async function anyComplete(
+  alternatives: readonly (readonly string[])[],
+  isPresent: (key: string) => Promise<boolean>,
+): Promise<boolean> {
+  for (const keys of alternatives) {
+    let present = 0;
+    while (present < keys.length && (await isPresent(keys[present] ?? ""))) present += 1;
+    if (present === keys.length) return true;
+  }
+  return false;
+}
+
 /**
  * Fail-closed secret guard (I19 D8): validates that `service` has team-injectable secret keys and
  * that every required key is present in the team keyspace for `entry`. Returns the team-scoped vault
@@ -68,7 +84,7 @@ async function assertTeamSecretsPresentAndView(
   }
   const vaultView = createTeamVaultView(deps.vault, entry);
   const anyOfGroups = deps.anyOfSecretGroupsFor?.(service) ?? [];
-  const anyOfKeys = new Set(anyOfGroups.flat());
+  const anyOfKeys = new Set(anyOfGroups.flat(2));
   // Key names are the manifest's, not secrets: without them nobody can tell what to add.
   const missing = (keys: readonly string[]): never => {
     throw new TeamToolError(
@@ -76,26 +92,21 @@ async function assertTeamSecretsPresentAndView(
       `team-vault: entry "${entry}" is missing required secret for ${service}: ${keys.join(" or ")}`,
     );
   };
-  const isPresent = async (key: string): Promise<boolean> => {
-    const value = await vaultView.get(key);
-    return value !== null && value !== "";
-  };
+  // The connectors trim what they read, so a blank value is no value: the default would be used for it.
+  const isPresent = async (key: string): Promise<boolean> =>
+    ((await vaultView.get(key))?.trim() ?? "") !== "";
 
   // Keys outside any alternative-auth group are each individually required (AND).
   for (const key of requiredKeys) {
     if (anyOfKeys.has(key)) continue;
     if (!(await isPresent(key))) missing([key]); // NOSONAR S9382: I19 fail-closed guard - stops at the first missing team secret, so later secrets are never read; Promise.all would read every one first
   }
-  // Each alternative-auth group needs at least ONE key present (e.g. Snowflake oauth_token | key_pair_jwt).
+  // Each alternative-auth group needs at least ONE alternative complete (e.g. Snowflake oauth_token | key_pair_jwt).
   for (const group of anyOfGroups) {
-    let satisfied = false;
-    for (const key of group) {
-      if (await isPresent(key)) {
-        satisfied = true;
-        break;
-      }
+    const alternatives = group.map((one) => (typeof one === "string" ? [one] : one));
+    if (!(await anyComplete(alternatives, isPresent))) {
+      missing(alternatives.map((keys) => keys.join(" with ")));
     }
-    if (!satisfied) missing(group);
   }
   return vaultView;
 }

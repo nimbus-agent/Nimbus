@@ -25,7 +25,7 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function connectAs(kind: string): Promise<LineClient> {
+async function boot(): Promise<{ server: IPCServer; path: string }> {
   let path = String.raw`\\.\pipe\nimbus-own-approval-` + randomUUID();
   if (platform() !== "win32") {
     const dir = mkdtempSync(join(tmpdir(), "nimbus-own-"));
@@ -35,7 +35,11 @@ async function connectAs(kind: string): Promise<LineClient> {
   const server = createIpcServer({ listenPath: path, vault: createMockVault(), version: "0.0.0" });
   servers.push(server);
   await server.start();
-  const client = await LineClient.connect(path);
+  return { server, path };
+}
+
+async function connectAs(kind: string): Promise<LineClient> {
+  const client = await LineClient.connect((await boot()).path);
   await errorOf(client, "session.declareKind", { kind });
   return client;
 }
@@ -62,6 +66,21 @@ describe("I63: an mcp connection over the real server", () => {
     ]) {
       expect(await errorOf(mcp, method, {}), method).toContain("ERR_MCP_FORBIDDEN_METHOD");
     }
+  });
+
+  test("that declares its kind only after it was asked gets its question refused at once", async () => {
+    const { server, path } = await boot();
+    server.setAgentInvokeHandler(async (ctx) => {
+      const ask = server.consent.requestConsent(ctx.clientId, { requestId: "r1", prompt: "p" });
+      return { reply: String(await ask.catch((e: unknown) => (e as Error).message)) };
+    });
+    const client = await LineClient.connect(path);
+    client.send({ jsonrpc: "2.0", id: "ask", method: "agent.invoke", params: { input: "hi" } });
+    await client.next((m) => m["method"] === "consent.request");
+    expect(await errorOf(client, "session.declareKind", { kind: "mcp" })).toBe("null");
+    const reply = await client.next((m) => m["id"] === "ask");
+    expect(reply["result"]).toMatchObject({ reply: MAY_NOT_APPROVE_REASON });
+    expect(server.consent.pendingCount()).toBe(0);
   });
 
   test("still reaches what the MCP server uses", async () => {

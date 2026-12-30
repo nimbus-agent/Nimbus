@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  TEAM_SECRET_ANYOF_GROUPS,
+  teamRequiredSecretKeysFor,
+} from "../connectors/connector-secrets-manifest.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { __setSessionSpawnerForTest } from "./connector-session.ts";
 import {
@@ -103,6 +107,38 @@ describe("invokeTeamTool (I19)", () => {
       invokeTeamTool(d, { entry: "prod-aws", service: "google_drive", toolId: "t", args: {} }),
     ).rejects.toThrow(/no team-injectable secret keys/);
     expect(spawnCalls).toHaveLength(0);
+  });
+
+  it("takes a blank value for a missing one: the connector would use its default for it", async () => {
+    const { d, spawnCalls } = deps({ vault: fakeVault({ "teamvault.prod-aws.github.pat": "  " }) });
+    await expect(
+      invokeTeamTool(d, { entry: "prod-aws", service: "github", toolId: "t", args: {} }),
+    ).rejects.toThrow(/missing required secret for github: github\.pat/);
+    expect(spawnCalls).toHaveLength(0);
+  });
+
+  it("needs one complete sign-in where keys only work together (Bitbucket)", async () => {
+    const run = async (keys: readonly string[]) => {
+      const seed = keys.map((key) => [`teamvault.bb.bitbucket.${key}`, "x"] as const);
+      const { d, spawnCalls } = deps({
+        vault: fakeVault(Object.fromEntries(seed)),
+        requiredSecretKeysFor: teamRequiredSecretKeysFor,
+        anyOfSecretGroupsFor: () => TEAM_SECRET_ANYOF_GROUPS.bitbucket,
+      });
+      const request = { entry: "bb", service: "bitbucket", toolId: "t", args: {} };
+      const message = await invokeTeamTool(d, request).then(
+        () => "ran",
+        (e: unknown) => (e as Error).message,
+      );
+      return [message, spawnCalls.length];
+    };
+    const refused =
+      'team-vault: entry "bb" is missing required secret for bitbucket: ' +
+      "bitbucket.email with bitbucket.api_token or bitbucket.username with bitbucket.app_password";
+    expect(await run(["email", "app_password"])).toEqual([refused, 0]);
+    expect(await run(["username", "api_token"])).toEqual([refused, 0]);
+    expect(await run(["email", "api_token"])).toEqual(["ran", 1]);
+    expect(await run(["username", "app_password"])).toEqual(["ran", 1]);
   });
 
   it("does not expose the secret value in the returned result", async () => {

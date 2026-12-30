@@ -277,7 +277,8 @@ export async function phase3AddProtonmailMcp(
 ): Promise<void> {
   // ProtonMail via Bridge (Tier-4 EMAIL). Gate on the Bridge IMAP credentials;
   // SMTP creds are optional (send tool). Host/port default to the Bridge
-  // loopback listeners (127.0.0.1:1143 IMAP / :1025 SMTP).
+  // loopback listeners (127.0.0.1:1143 IMAP / :1025 SMTP); the SMTP host to the IMAP
+  // one, so a colleague's tool never sends through the owner's own Bridge (I19).
   const username = (await readConnectorSecret(vault, "protonmail", "username"))?.trim() ?? "";
   const password = (await readConnectorSecret(vault, "protonmail", "password"))?.trim() ?? "";
   if (username === "" || password === "") {
@@ -291,7 +292,7 @@ export async function phase3AddProtonmailMcp(
 
   const storedSmtpHost =
     (await readConnectorSecret(vault, "protonmail", "smtp_host"))?.trim() ?? "";
-  const smtpHost = storedSmtpHost === "" ? "127.0.0.1" : storedSmtpHost;
+  const smtpHost = storedSmtpHost === "" ? host : storedSmtpHost;
   const smtpUser = (await readConnectorSecret(vault, "protonmail", "smtp_username"))?.trim() ?? "";
   const smtpPass = (await readConnectorSecret(vault, "protonmail", "smtp_password"))?.trim() ?? "";
   const smtpPortRaw = (await readConnectorSecret(vault, "protonmail", "smtp_port"))?.trim() ?? "";
