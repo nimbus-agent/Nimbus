@@ -37,7 +37,7 @@ const ALLOWED: Readonly<Record<string, { readonly lists: number; readonly why: s
   },
   "metrics/dora-config.ts": { lists: 3, why: "the hosts a service's repository may be on" },
   "metrics/dora/deploys.ts": { lists: 1, why: "the hosts a service's repository may be on" },
-  "metrics/service-identity.ts": { lists: 2, why: "the hosts a service's repository may be on" },
+  "metrics/service-identity.ts": { lists: 1, why: "the hosts a service's repository may be on" },
   "panic/panic-rotation-table.ts": { lists: 1, why: "every connector's credential" },
   "people/linker.ts": { lists: 1, why: "person handles" },
   "platform/assemble/http-sidecar-boot.ts": {

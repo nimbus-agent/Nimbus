@@ -1,9 +1,4 @@
-import {
-  type DoraProvider,
-  type ParsedDoraRepoUrn,
-  providerServiceColumns,
-  type ServiceConfig,
-} from "./dora-config.ts";
+import { forgeOf, isSameRepo, type ParsedDoraRepoUrn, type ServiceConfig } from "./dora-config.ts";
 import { indexAmbiguousBindings, reportAmbiguityIfBound } from "./service-identity/ambiguity.ts";
 import {
   buildIncidentBindingIndex,
@@ -36,31 +31,24 @@ export type {
  * resolver's item shape (`SyncContext.resolveServiceId`) carries no
  * external id, only metadata, so a circleci URN never matches here.
  */
-/** The host a row's own `service` names. Any other service (Vercel) says nothing about its repo's host. */
-const FORGE_OF_SERVICE: ReadonlyMap<string, DoraProvider> = new Map(
-  (["github", "gitlab", "bitbucket", "azure_devops"] as const).flatMap((provider) => {
-    const { ciServices, prServices } = providerServiceColumns(provider);
-    return [...ciServices, ...prServices].map((s): [string, DoraProvider] => [s, provider]);
-  }),
-);
-
 // lane-census: scope=deployment,incident,pr
 function repoMetadataMatchesUrn(
   item: Pick<ServiceIdentityItem, "service" | "metadata">,
   urn: ParsedDoraRepoUrn,
 ): boolean {
   const { metadata } = item;
-  const host = FORGE_OF_SERVICE.get(item.service);
+  const repo = metadata["repo"];
+  const host = forgeOf(item.service, repo);
   if (host !== undefined && host !== urn.provider) return false;
   switch (urn.provider) {
     case "github":
     case "bitbucket":
     case "azure_devops":
-      return metadata["repo"] === urn.providerId;
+      return isSameRepo(item.service, repo, urn.providerId);
     case "gitlab":
       // No deployment writer records a GitLab project id: annotated deployments bind through
       // `nimbus_service_id`; Vercel and premortem's synthetic row carry `repo`.
-      return metadata["repo"] === urn.providerId;
+      return repo === urn.providerId;
     case "jenkins":
     // No deployment writer records a Jenkins job name (annotated deployments bind through
     // `nimbus_service_id`), so a job-name match could never fire.

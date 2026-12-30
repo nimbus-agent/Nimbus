@@ -48,6 +48,9 @@ type PrRow = {
   metadata: string | null;
 };
 
+/** Azure Pipelines keeps a GitHub repository's name as it was written when the pipeline was made. */
+const branchKey = (repo: string, branch: string): string => `${repo.toLowerCase()}\u0000${branch}`;
+
 function ciConclusions(db: Database): Map<string, string> {
   const rows = db
     .query(`SELECT metadata FROM item WHERE type = 'ci_run' ORDER BY modified_at DESC, id LIMIT ?`)
@@ -63,7 +66,7 @@ function ciConclusions(db: Database): Map<string, string> {
     // lane-census: scope=ci_run
     const conclusion = strOf(meta["conclusion"]);
     if (repo === null || branch === null || conclusion === null) continue;
-    const key = `${repo}\u0000${branch}`;
+    const key = branchKey(repo, branch);
     if (!out.has(key)) out.set(key, conclusion);
   }
   return out;
@@ -101,7 +104,7 @@ function listOpenPrs(
     const number = numOf(meta["number"]);
     let conclusion: string | null = null;
     if (ci !== null) {
-      if (repo !== null && branch !== null) conclusion = ci.get(`${repo}\u0000${branch}`) ?? null;
+      if (repo !== null && branch !== null) conclusion = ci.get(branchKey(repo, branch)) ?? null;
       else acc.noBranch += 1;
     }
     out.push({ itemId: r.id, title: r.title, url: r.url, repo, number, branch, ci: conclusion });

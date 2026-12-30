@@ -166,7 +166,7 @@ describe("providerServiceColumns", () => {
   it("returns github PR and CI services for github", () => {
     const result = providerServiceColumns("github");
     expect(result.prServices).toEqual(["github"]);
-    expect(result.ciServices).toEqual(["github_actions"]);
+    expect(result.ciServices).toEqual(["github_actions", "azure_devops"]);
   });
 
   it("returns gitlab PR and CI services for gitlab", () => {

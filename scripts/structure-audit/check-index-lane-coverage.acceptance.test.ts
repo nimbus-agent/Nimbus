@@ -89,7 +89,7 @@ describe("lane census over the real tree", () => {
     const hits = unmatchedAt("workflow_name", "preflight/preflight.ts");
     const hit = hits.find((h) => h.line === line);
     expect(hit?.matchState).toBe("partial");
-    expect(hit?.partialCoverage).toEqual(["github_actions", "jenkins"]);
+    expect(hit?.partialCoverage).toEqual(["azure_devops", "github_actions", "jenkins"]);
   });
 
   test("preflight's branch filter is a partial naming the providers that emit it", () => {
@@ -98,7 +98,7 @@ describe("lane census over the real tree", () => {
     const hits = unmatchedAt("branch", "preflight/preflight.ts");
     const hit = hits.find((h) => h.line === line);
     expect(hit?.matchState).toBe("partial");
-    expect(hit?.partialCoverage).toEqual(["circleci", "github_actions", "gitlab"]);
+    expect(hit?.partialCoverage).toEqual(["azure_devops", "circleci", "github_actions", "gitlab"]);
   });
 
   test("premortem's pr-scoped opened_at_ms reads are matched by the PR contract, and dora's too", () => {

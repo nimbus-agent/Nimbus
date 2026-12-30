@@ -30,6 +30,6 @@ describe("contractEmissions", () => {
     );
     const hit = census.unmatchedItemReads.find((r) => r.value === "branch");
     expect(hit?.matchState).toBe("partial");
-    expect(hit?.partialCoverage).toEqual(["circleci", "github_actions", "gitlab"]);
+    expect(hit?.partialCoverage).toEqual(["azure_devops", "circleci", "github_actions", "gitlab"]);
   });
 });

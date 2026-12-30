@@ -6,16 +6,22 @@ import { parseJsonObject } from "../../util/json-object.ts";
 import { canonicalizeUrl } from "../../util/url-canonical.ts";
 import {
   distinctCiServiceColumns,
+  forgeOf,
+  isSameRepo,
   type ParsedDoraRepoUrn,
   providerServiceColumns,
   type ServiceConfig,
 } from "../dora-config.ts";
+import { type CiRun, type Rollout, rolloutsOf } from "./rollouts.ts";
 import type { Deploy } from "./types.ts";
 
 const DAY_MS = 86_400_000;
 
 /** The providers whose run ids are known to be the number in the stored run's id. */
 const RUN_ID_PROVIDERS: ReadonlySet<string> = new Set(["github-actions", "gitlab"]);
+
+const isRepoOf = (service: string, repo: unknown, urn: ParsedDoraRepoUrn): boolean =>
+  forgeOf(service, repo) === urn.provider && isSameRepo(service, repo, urn.providerId);
 
 /**
  * Whether an indexed row belongs to a configured repository. The row's own `service` must be one the URN's
@@ -37,8 +43,8 @@ export function repoLikeMatchesUrn(
     case "github":
     case "bitbucket":
     case "azure_devops":
-      // lane-census: scope=ci_run,pr service=github_actions,github,bitbucket
-      return metadata["repo"] === urn.providerId;
+      // lane-census: scope=ci_run,pr service=github_actions,github,bitbucket,azure_devops
+      return isRepoOf(item.service, metadata["repo"], urn);
     case "gitlab":
       // lane-census: scope=ci_run,pr service=gitlab
       return metadata["project"] === urn.providerId || metadata["repo"] === urn.providerId;
@@ -74,13 +80,6 @@ type StoredRow = {
   resolve_key: string | null;
 };
 
-type CiRun = {
-  readonly deploy: Deploy;
-  readonly service: string;
-  readonly externalId: string;
-  readonly address: string | null;
-};
-
 type Annotation = {
   readonly deploy: Deploy;
   readonly provider: string;
@@ -113,6 +112,8 @@ function selectCiRuns(db: Database, cfg: ServiceConfig, lo: number, hi: number):
     if (meta?.["conclusion"] !== "success") continue;
     const item = { service: row.service, externalId: row.external_id, metadata: meta };
     if (!cfg.repos.some((u) => repoLikeMatchesUrn(item, u))) continue;
+    // lane-census: scope=ci_run service=github_actions,azure_devops
+    const repo = meta["repo"];
     out.push({
       deploy: {
         id: row.id,
@@ -125,6 +126,7 @@ function selectCiRuns(db: Database, cfg: ServiceConfig, lo: number, hi: number):
       service: row.service,
       externalId: row.external_id,
       address: addressOf(row),
+      repo: typeof repo === "string" ? repo : null,
     });
   }
   return out;
@@ -184,52 +186,59 @@ function ciServiceOf(provider: string): string | undefined {
   return provider === "jenkins" || provider === "bitbucket" ? provider : undefined;
 }
 
-type MatchRule = (a: Annotation, runs: ReadonlySet<CiRun>) => CiRun | undefined;
+type MatchRule = (a: Annotation, rollouts: ReadonlySet<Rollout>) => Rollout | undefined;
 
-const byRunId: MatchRule = (a, runs) => {
+/** An annotation that describes one of two joined runs describes the deployment. */
+const withRun = (
+  rollouts: ReadonlySet<Rollout>,
+  matches: (run: CiRun) => boolean,
+): Rollout | undefined => [...rollouts].find((rollout) => rollout.some(matches));
+
+const byRunId: MatchRule = (a, rollouts) => {
   const ci = RUN_ID_PROVIDERS.has(a.provider) ? CI_BY_PROVIDER[a.provider] : undefined;
   if (ci === undefined || a.runId === null) return undefined;
   const token = ci.token(a.runId);
-  return [...runs].find((r) => r.service === ci.service && r.externalId.endsWith(token));
+  return withRun(rollouts, (r) => r.service === ci.service && r.externalId.endsWith(token));
 };
 
-const byAddress: MatchRule = (a, runs) =>
-  a.address === null ? undefined : [...runs].find((r) => r.address === a.address);
+const byAddress: MatchRule = (a, rollouts) =>
+  a.address === null ? undefined : withRun(rollouts, (r) => r.address === a.address);
 
 /** The nearest run of the same commit, at most a day away: the commit may have been deployed before. */
-const byCommit: MatchRule = (a, runs) => {
+const byCommit: MatchRule = (a, rollouts) => {
   const sha = a.deploy.sha;
   if (sha === null) return undefined;
   const service = ciServiceOf(a.provider);
-  let best: CiRun | undefined;
+  let best: Rollout | undefined;
   let bestDistance = DAY_MS;
-  for (const r of runs) {
+  for (const { rollout, r } of [...rollouts].flatMap((o) => o.map((r) => ({ rollout: o, r })))) {
     if (service !== undefined && r.service !== service) continue;
     const distance = Math.abs(r.deploy.startedAt - a.deploy.startedAt);
     if (r.deploy.sha?.startsWith(sha) !== true || distance > bestDistance) continue;
     if (best !== undefined && distance === bestDistance) continue;
-    best = r;
+    best = rollout;
     bestDistance = distance;
   }
   return best;
 };
 
 /**
- * The runs no annotation describes. Each annotation takes at most one run and each run is taken once. The surest
+ * The rollouts no annotation describes, each by its earlier run. The two runs of one deployment are joined first: an
+ * annotation that finds either takes both, and none is left over to count again. Each rollout is taken once. The surest
  * rule goes over ALL annotations first, so a commit-only one cannot take the run another names exactly.
  */
 function unannotatedRuns(annotations: readonly Annotation[], ciRuns: readonly CiRun[]): CiRun[] {
-  const runs = new Set(ciRuns);
+  const rollouts = new Set(rolloutsOf(ciRuns));
   const open = new Set(annotations);
   for (const rule of [byRunId, byAddress, byCommit]) {
     for (const a of open) {
-      const run = rule(a, runs);
-      if (run === undefined) continue;
-      runs.delete(run);
+      const rollout = rule(a, rollouts);
+      if (rollout === undefined) continue;
+      rollouts.delete(rollout);
       open.delete(a);
     }
   }
-  return [...runs];
+  return [...rollouts].map(([run]) => run);
 }
 
 /**

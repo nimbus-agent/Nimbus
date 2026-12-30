@@ -260,7 +260,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     file: "packages/gateway/src/metrics/service-identity.ts",
     key: "repo",
     category: "by-design",
-    reads: 2,
+    reads: 1,
     reason:
       "Prefect deployment definitions and PagerDuty incidents never carry a repo, so repoMetadataMatchesUrn never binds them by repo: buildServiceIdentityResolver tries nimbus_service_id and pagerduty_service_id first (an incident binds on pagerduty_service_id) and otherwise returns unknown, which graph/graph-populator/timeline-correlation.ts resolveAffectedService resolves from metadata.service.",
   },

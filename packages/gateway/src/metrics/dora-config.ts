@@ -141,7 +141,8 @@ export function providerServiceColumns(provider: DoraProvider): {
 } {
   switch (provider) {
     case "github":
-      return { prServices: ["github"], ciServices: ["github_actions"] };
+      // Azure Pipelines builds code on GitHub too.
+      return { prServices: ["github"], ciServices: ["github_actions", "azure_devops"] };
     case "gitlab":
       return { prServices: ["gitlab"], ciServices: ["gitlab"] };
     case "bitbucket":
@@ -153,6 +154,33 @@ export function providerServiceColumns(provider: DoraProvider): {
     case "circleci":
       return { prServices: [], ciServices: ["circleci"] };
   }
+}
+
+const FORGE_BY_SERVICE: ReadonlyMap<string, DoraProvider> = new Map([
+  ["github", "github"],
+  ["github_actions", "github"],
+  ["gitlab", "gitlab"],
+  ["bitbucket", "bitbucket"],
+]);
+
+/**
+ * The host of the repository a row names; undefined for a service that says nothing about it (Vercel). A build of
+ * Azure Pipelines may be of code on GitHub: that name has two parts, one in Azure Repos has three.
+ */
+export function forgeOf(service: string, repo: unknown): DoraProvider | undefined {
+  if (service !== "azure_devops") return FORGE_BY_SERVICE.get(service);
+  const parts = typeof repo === "string" ? repo.split("/").length : 0;
+  return parts === 2 ? "github" : "azure_devops";
+}
+
+/** Whether a row's repository is the configured one. A pipeline keeps the spelling it was made with. */
+export function isSameRepo(service: string, repo: unknown, providerId: string): boolean {
+  if (repo === providerId) return true;
+  return (
+    service === "azure_devops" &&
+    typeof repo === "string" &&
+    repo.toLowerCase() === providerId.toLowerCase()
+  );
 }
 
 export function distinctCiServiceColumns(repos: readonly ParsedDoraRepoUrn[]): string[] {
