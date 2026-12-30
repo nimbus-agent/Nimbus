@@ -127,6 +127,19 @@ const DONE: Readonly<Record<AskedEvent["word"], string>> = {
 const counted = (n: number, before: string, noun: string): string =>
   `${String(n)} ${before}${n === 1 ? noun.slice(0, -1) : noun}`;
 
+/** "since 2026-12-21 00:00 and before 2026-12-28 00:00"; undefined when only the newest are asked for. */
+function spanOf(event: AskedEvent, clock: Clock): string | undefined {
+  if (event.fromMs === undefined) return undefined;
+  const from = contextTime(event.fromMs, clock.zone) ?? "";
+  const to = event.toMs === undefined ? undefined : contextTime(event.toMs, clock.zone);
+  const until = to === undefined ? "" : ` and before ${to}`;
+  return `since ${from}${until}`;
+}
+
+/** Only the LAST change is known: an earlier one is not in the list. */
+const doneWords = (event: AskedEvent): string =>
+  event.word === "updated" ? "last changed" : event.word;
+
 /** What Nimbus says of the list itself, under the answer. */
 function lineOf(
   event: AskedEvent,
@@ -137,16 +150,12 @@ function lineOf(
   const source = services === undefined ? "" : `${joinWords(services.map(sourceLabel), "and")} `;
   const inState = event.state === undefined ? "" : `${event.state} `;
   const state = `${inState}${source}`;
-  // Only the LAST change is known: an earlier one is not in the list.
-  const done = event.word === "updated" ? "last changed" : event.word;
-  const from = event.fromMs === undefined ? undefined : contextTime(event.fromMs, clock.zone);
-  const to = event.toMs === undefined ? undefined : contextTime(event.toMs, clock.zone);
-  const until = to === undefined ? "" : ` and before ${to}`;
+  const dates = spanOf(event, clock);
   const inSpan = counted(found.total, `indexed ${state}`, event.noun);
   const span =
-    from === undefined
+    dates === undefined
       ? `The newest ${state}${event.noun} by their time of ${DONE[event.word]}`
-      : `${inSpan} ${done} since ${from}${until} (${clock.zone})`;
+      : `${inSpan} ${doneWords(event)} ${dates} (${clock.zone})`;
   const behind = event.word === "merged" || event.word === "resolved" ? `${event.word} ` : "";
   const missing = counted(found.untimed, `${behind}${state}`, event.noun);
   const verbs = found.untimed === 1 ? ["holds", "is"] : ["hold", "are"];
@@ -176,7 +185,9 @@ export function eventAnswer(
   const line = lineOf(event, services, found, clock);
   if (found.items.length === 0) return { context: undefined, line };
   const order = event.word === "updated" ? "last changed" : `newest ${event.word}`;
-  const title = `${event.noun}, ${order} first`;
+  const dates = spanOf(event, clock);
+  const which = dates === undefined ? "" : ` ${doneWords(event)} ${dates}, the time asked about`;
+  const title = `${event.noun}${which}, ${order} first`;
   const total = event.fromMs === undefined ? undefined : found.total;
   return { line, context: listContext(db, { title, items: found.items, total }, clock) };
 }

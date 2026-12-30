@@ -201,7 +201,9 @@ describe("by the last change", () => {
     expect(got?.line).toBe(
       "_3 indexed Jira issues last changed since 2026-12-28 00:00 (UTC). 1 Jira issue holds no time of last change and is not counted here._",
     );
-    expect(got?.context?.text).toContain("issues, last changed first");
+    expect(got?.context?.text).toContain(
+      "issues last changed since 2026-12-28 00:00, the time asked about, last changed first",
+    );
     expect(ids("Which open tickets were updated this week?", ["jira"])).toEqual(["PAY-1"]);
   });
 

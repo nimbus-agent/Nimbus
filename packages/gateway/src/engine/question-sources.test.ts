@@ -111,12 +111,16 @@ test("a source right before the kind limits a question that names a time", () =>
     ["Which Jira tickets were updated this week?", "jira"],
     ["List GitHub pull requests merged yesterday", "github"],
     ["Show me the newest Jira tickets", "jira"],
+    ["What is the last updated Jira ticket?", "jira"],
+    ["What was the most recent GitHub pull request?", "github"],
     ["How many Jira tickets were created last month?", "jira"],
   ] as const) {
     expect([question, questionSources(question)?.services]).toEqual([question, [service]]);
   }
   for (const question of [
     "Was the Jira ticket PAY-12 updated this week?",
+    "What is the Jira ticket PAY-12 updated today about?",
+    "What broke the last Jira ticket?",
     "Which Jira outage started yesterday?",
     "Which monday tickets were updated this week?",
     "Which Jira tickets have a GitHub pull request merged this week?",

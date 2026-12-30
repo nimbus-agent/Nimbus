@@ -100,11 +100,14 @@ const PLACE_BEFORE = /\b(?:on|in|from|at)\s+(?:(?:the|our|my)\s+)?$/i;
 const LIST_OPENING =
   /^\s*(?:please\s+)?(?:which|what|how many|list|show(?: me)?|give me|find|are there)\s/i;
 const LIST_WORDS: ReadonlySet<string> = new Set(
-  "all any the my our of or and open closed merged in progress in-progress newest latest last most recent recently updated".split(
+  "all any the my our of or and open closed merged in progress in-progress newest latest last most recent recently updated is are was were".split(
     " ",
   ),
 );
 const ITEMS_AFTER = /^\s+(?:issues|tickets|bugs|prs|pull requests|mrs|merge requests)\b/i;
+/** "What is the last updated Jira ticket?": one item, but no particular one. */
+const ITEM_AFTER = /^\s+(?:issue|ticket|bug|pr|pull request|mr|merge request)\b/i;
+const NEWEST_WORDS: ReadonlySet<string> = new Set(["newest", "latest", "last", "recent"]);
 const TIED = /^(?:,|&|(?:, ?)?(?:and|or))(?: (?:on|in|from|at))?$/i;
 
 type Mention = Source & { readonly start: number; readonly end: number };
@@ -137,8 +140,10 @@ type Group = {
 /** Whether the text starts by asking for the items of one source in one state or by their time. */
 function asksForItems(text: string, before: string, after: string): boolean {
   const opening = LIST_OPENING.exec(before)?.[0];
-  if (opening === undefined || !ITEMS_AFTER.test(after)) return false;
+  if (opening === undefined) return false;
   const between = before.slice(opening.length).toLowerCase().split(/\s+/);
+  const newest = between.some((w) => NEWEST_WORDS.has(w));
+  if (!ITEMS_AFTER.test(after) && !(newest && ITEM_AFTER.test(after))) return false;
   return (
     between.every((w) => w === "" || LIST_WORDS.has(w)) &&
     (askedState(text) !== undefined || namesTime(text))
