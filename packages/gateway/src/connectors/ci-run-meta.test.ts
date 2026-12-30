@@ -5,6 +5,7 @@ import {
   CI_RUN_EMITTED_KEYS,
   CI_RUN_META_VERSION,
   CI_RUN_NO_SUCCESS_SIGNAL,
+  normalizeAzureBuild,
   normalizeCircleciPipelineState,
   normalizeGithubActionsConclusion,
   normalizeGitlabPipelineStatus,
@@ -30,6 +31,26 @@ describe("normalizeGithubActionsConclusion", () => {
     [undefined, undefined, "unknown"],
   ] as const)("status=%p conclusion=%p -> %p", (status, conclusion, want) => {
     expect(normalizeGithubActionsConclusion(status, conclusion)).toBe(want);
+  });
+});
+
+describe("normalizeAzureBuild", () => {
+  test.each([
+    ["completed", "succeeded", "success"],
+    ["completed", "failed", "failure"],
+    ["completed", "canceled", "cancelled"],
+    // Some step failed and was allowed to: not good, and not a failure either.
+    ["completed", "partiallySucceeded", "unknown"],
+    ["completed", undefined, "unknown"],
+    ["completed", "constructor", "unknown"],
+    ["inProgress", "succeeded", "running"],
+    ["notStarted", undefined, "running"],
+    ["cancelling", undefined, "running"],
+    ["postponed", undefined, "running"],
+    ["none", "succeeded", "unknown"],
+    [undefined, "succeeded", "unknown"],
+  ] as const)("status=%p result=%p -> %p", (status, result, want) => {
+    expect(normalizeAzureBuild(status, result)).toBe(want);
   });
 });
 

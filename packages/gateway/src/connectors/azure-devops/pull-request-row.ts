@@ -1,6 +1,5 @@
 /** How one pull request of Azure Repos becomes an indexed row, and whether a list entry says anything new about it. */
 
-import { createHash } from "node:crypto";
 import { itemPrimaryKey } from "../../index/item-key.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { azureRepoName } from "../../util/azure-repo-name.ts";
@@ -12,6 +11,7 @@ import {
   type PrState,
 } from "../pr-meta.ts";
 import { asRecord, extractRecords, numberField, stringField } from "../unknown-record.ts";
+import { markOf } from "./mark.ts";
 import { pullRequestUrl } from "./org.ts";
 import { personOf } from "./person.ts";
 
@@ -45,9 +45,6 @@ export type ListedPr = {
 };
 
 export const pullRequestExternalId = (id: number): string => `pr-${String(id)}`;
-
-const markOf = (value: unknown): string =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 const branchName = (raw: Raw, key: string): string | undefined =>
   stringField(raw, key)?.replace(/^refs\/heads\//, "");

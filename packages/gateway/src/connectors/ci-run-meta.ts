@@ -1,6 +1,6 @@
 /**
  * The `ci_run` metadata contract shared by every CI writer (GitHub Actions, CircleCI, GitLab,
- * Jenkins). Readers read ONLY the canonical keys this module writes; each provider's own keys stay
+ * Jenkins, Azure Pipelines). Readers read ONLY the canonical keys this module writes; each provider's own keys stay
  * on the row beside them for display.
  *
  * Rules (index lane contract spec, §3.1):
@@ -17,7 +17,7 @@
 /** Bump when a mapper starts writing a key consumers may rely on. Drives `rebody` eligibility. */
 export const CI_RUN_META_VERSION = 1;
 
-export type CiRunService = "github_actions" | "circleci" | "gitlab" | "jenkins";
+export type CiRunService = "github_actions" | "circleci" | "gitlab" | "jenkins" | "azure_devops";
 
 export type CiConclusion = "success" | "failure" | "cancelled" | "running" | "unknown";
 
@@ -69,6 +69,15 @@ export const CI_RUN_EMITTED_KEYS: Readonly<Record<CiRunService, ReadonlySet<Cano
     "meta_v",
   ]),
   jenkins: new Set<CanonicalCiRunKey>(["conclusion", "conclusion_raw", "workflow_name", "meta_v"]),
+  azure_devops: new Set<CanonicalCiRunKey>([
+    "conclusion",
+    "conclusion_raw",
+    "branch",
+    "repo",
+    "workflow_name",
+    "head_sha",
+    "meta_v",
+  ]),
 };
 
 /**
@@ -163,6 +172,27 @@ export function normalizeJenkinsResult(
     return "running";
   }
   return lookup(JENKINS_RESULT, result);
+}
+
+const AZURE_STATUS: Readonly<Record<string, CiConclusion>> = {
+  inProgress: "running",
+  notStarted: "running",
+  cancelling: "running",
+  postponed: "running",
+};
+
+/** `partiallySucceeded` is left out on purpose: a step failed, and nobody knows whether it mattered. */
+const AZURE_RESULT: Readonly<Record<string, CiConclusion>> = {
+  succeeded: "success",
+  failed: "failure",
+  canceled: "cancelled",
+};
+
+export function normalizeAzureBuild(
+  status: string | undefined,
+  result: string | undefined,
+): CiConclusion {
+  return status === "completed" ? lookup(AZURE_RESULT, result) : lookup(AZURE_STATUS, status);
 }
 
 /**

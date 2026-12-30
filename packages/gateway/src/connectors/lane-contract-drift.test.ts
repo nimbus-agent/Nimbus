@@ -7,7 +7,9 @@ import { describe, expect, test } from "bun:test";
 
 import { gitlabMrMetadata } from "./_lib/gitlab/events.ts";
 import { gitlabPipelineMetadata } from "./_lib/gitlab/pipelines.ts";
+import { listedBuild } from "./azure-devops/build-row.ts";
 import { listedPr } from "./azure-devops/pull-request-row.ts";
+import { BUILD, BUILD_PLACE } from "./azure-devops/testing/build.ts";
 import { COMPLETED, PULL_REQUEST } from "./azure-devops/testing/pull-request.ts";
 import { bitbucketPrMetadata } from "./bitbucket-sync.ts";
 import { CANONICAL_CI_RUN_KEYS, CI_RUN_EMITTED_KEYS } from "./ci-run-meta.ts";
@@ -50,6 +52,10 @@ describe("ci_run emitted keys == table", () => {
   test("gitlab", () => {
     const m = gitlabPipelineMetadata("a/b", { id: 1, status: "success", ref: "main", sha: "s" });
     expect(ciKeys(m)).toEqual(new Set(CI_RUN_EMITTED_KEYS.gitlab));
+  });
+  test("azure_devops", () => {
+    const m = listedBuild(BUILD, BUILD_PLACE)?.meta;
+    expect(ciKeys(m ?? {})).toEqual(new Set(CI_RUN_EMITTED_KEYS.azure_devops));
   });
   test("jenkins", () => {
     const m = jenkinsBuildMetadata("f/j", { number: 1, result: "SUCCESS", building: false });

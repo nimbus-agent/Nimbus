@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { parseOrg, pullRequestAddress, pullRequestUrl, ticketAddress, ticketUrl } from "./org.ts";
+import {
+  buildAddress,
+  buildUrl,
+  parseOrg,
+  pullRequestAddress,
+  pullRequestUrl,
+  ticketAddress,
+  ticketUrl,
+} from "./org.ts";
 
 describe("parseOrg", () => {
   test.each([
@@ -138,5 +146,34 @@ describe("the address of a pull request", () => {
 
   test("nobody signed in: none", () => {
     expect(pullRequestAddress(address, null)).toBeNull();
+  });
+});
+
+describe("the address of a build", () => {
+  const address = buildUrl("acme", "Pay Team", 501);
+
+  test("names the build", () => {
+    expect(address).toBe("https://dev.azure.com/acme/Pay%20Team/_build/results?buildId=501");
+    expect(buildAddress(address, "ACME")).toEqual({ project: "Pay Team", id: 501 });
+  });
+
+  test.each([
+    [`${address}&view=logs&j=1`],
+    ["https://dev.azure.com/acme/Pay%20Team/_build/results/?view=results&buildId=501"],
+    ["https://acme.visualstudio.com/Pay%20Team/_build/results?buildId=501"],
+  ])("%s names it too", (raw) => {
+    expect(buildAddress(raw, "acme")).toEqual({ project: "Pay Team", id: 501 });
+  });
+
+  test.each([
+    ["https://dev.azure.com/other/Pay/_build/results?buildId=501"],
+    ["https://dev.azure.com/acme/Pay/_build/results"],
+    ["https://dev.azure.com/acme/Pay/_build/results?buildId=0"],
+    ["https://dev.azure.com/acme/Pay/_build/results?buildId=5x"],
+    ["https://dev.azure.com/acme/Pay/_build?definitionId=5"],
+    ["https://dev.azure.com/acme/%2e%2e/_build/results?buildId=501"],
+    ["no address"],
+  ])("%s names none", (raw) => {
+    expect(buildAddress(raw, "acme")).toBeNull();
   });
 });
