@@ -31,6 +31,8 @@ export class FakeGithub {
   /** An answer in place of the list, or of one alert: `acme/api code`, `acme/api code 4`. */
   readonly answers = new Map<string, () => Response | Promise<Response>>();
   readonly seen: string[] = [];
+  /** Every address asked for, over all runs. */
+  readonly addresses: URL[] = [];
 
   set(repo: string, list: AlertList, alerts: RawAlert[]): void {
     this.alerts.set(`${repo.toLowerCase()} ${list}`, alerts);
@@ -38,6 +40,7 @@ export class FakeGithub {
 
   readonly fetch = (async (input: string): Promise<Response> => {
     const url = new URL(input);
+    this.addresses.push(url);
     const m = /\/repos\/([^/]+\/[^/]+)\/([a-z-]+)\/alerts(?:\/(\d+))?$/.exec(url.pathname);
     const list = LIST_OF[m?.[2] ?? ""];
     if (m === null || list === undefined) throw new Error("not an alert address");

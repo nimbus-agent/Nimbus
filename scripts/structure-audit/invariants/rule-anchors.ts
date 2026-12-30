@@ -35,6 +35,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/honeytoken/match.ts", // D55 -- the matcher every site calls (I69)
   "packages/gateway/src/access/aws-iam.ts", // D58 -- the one module with IAM commands, four reads (I72)
   "packages/gateway/src/identity-events/store.ts", // D59 -- the one writer of Okta's events (I73)
+  "packages/gateway/src/connectors/github-security/alert-request.ts", // D60 -- the one file that asks for them (I74)
   "packages/gateway/src/supplychain/fetch.ts", // D56 -- the one module that asks npm, PyPI and GitHub's storage (I70)
   "packages/gateway/src/vault/sealed-file/open-sealed-vault.ts", // D57 -- the gateway's one way into the sealed vault (I71)
   "packages/gateway/src/runbook/runbook-run.ts", // D46(g) -- the one builder of a runbook step (IC6)
