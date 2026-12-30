@@ -4,7 +4,7 @@
 // Carbon never reaches a cost view (`CARBON_SOURCES` in `finops/cost-view-input.ts`); this is its only reader.
 
 import type { Database } from "bun:sqlite";
-import { weekStartFor } from "../config/time-toml.ts";
+import { weekStartFor } from "../config/nimbus-toml.ts";
 
 import { type CarbonView, carbonView } from "../finops/carbon-view.ts";
 import { readCostLineFreshness, readCostLines } from "../finops/cost-line-store.ts";

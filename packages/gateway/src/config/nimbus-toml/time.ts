@@ -1,6 +1,6 @@
-import { DEFAULT_WEEK_START, WEEK_STARTS, type WeekStart } from "../util/calendar-week.ts";
-import { forEachSectionEntry, loadTomlSectionFromConfig } from "./nimbus-toml/shared.ts";
-import { parseString } from "./toml-primitives.ts";
+import { DEFAULT_WEEK_START, WEEK_STARTS, type WeekStart } from "../../util/calendar-week.ts";
+import { parseString } from "../toml-primitives.ts";
+import { forEachSectionEntry, loadTomlSectionFromConfig } from "./shared.ts";
 
 /** `[time]`: how Nimbus reads the calendar. */
 export interface NimbusTimeToml {

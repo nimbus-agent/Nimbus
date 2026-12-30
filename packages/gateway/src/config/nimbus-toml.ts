@@ -190,6 +190,7 @@ export {
 // the facade that keeps every importer's `./nimbus-toml.ts` path unchanged. Each re-export is
 // listed by name so a module-internal helper never becomes public surface.
 export { loadTomlSectionFromConfig } from "./nimbus-toml/shared.ts";
+export { loadNimbusTimeFromConfigDir, weekStartFor } from "./nimbus-toml/time.ts";
 export {
   DEFAULT_NIMBUS_TOOL_GENERATION_TOML,
   loadNimbusToolGenerationFromConfigDir,

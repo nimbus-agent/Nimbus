@@ -52,6 +52,7 @@ import {
   loadNimbusSecurityFromConfigDir,
   loadNimbusServiceConfigsFromConfigDir,
   loadNimbusShareHttpSink,
+  loadNimbusTimeFromConfigDir,
   loadNimbusToolGenerationFromConfigDir,
   loadNimbusTribalFromConfigDir,
   loadNimbusUpdaterFromConfigDir,
@@ -71,7 +72,6 @@ import { loadNimbusSessionFromConfigDir } from "./session-toml.ts";
 import { loadNimbusStandingFromConfigDir } from "./standing-toml.ts";
 import { loadSupplyChainConfig } from "./supply-chain-toml.ts";
 import { loadNimbusTelemetryFromConfigDir } from "./telemetry-toml.ts";
-import { loadNimbusTimeFromConfigDir } from "./time-toml.ts";
 import { loadNimbusTrivyFromConfigDir } from "./trivy-toml.ts";
 import { loadNimbusWatcherChatopsFromConfigDir } from "./watcher-chatops-toml.ts";
 

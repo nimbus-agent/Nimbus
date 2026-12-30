@@ -9,7 +9,7 @@
 
 import type { Database } from "bun:sqlite";
 import { loadNimbusCostFromConfigDir } from "../config/cost-toml.ts";
-import { weekStartFor } from "../config/time-toml.ts";
+import { weekStartFor } from "../config/nimbus-toml.ts";
 import { buildCostReport } from "../finops/cost-report-model.ts";
 import { reportPeriods } from "../finops/cost-report-period.ts";
 import { gatherCostViewInput } from "../finops/cost-view-input.ts";

@@ -5,7 +5,7 @@ import type {
   CostReportDef,
   CostReportDestination,
 } from "../config/cost-report-toml.ts";
-import { weekStartFor } from "../config/time-toml.ts";
+import { weekStartFor } from "../config/nimbus-toml.ts";
 import { buildCostReport, type CostReportModel } from "../finops/cost-report-model.ts";
 import { reportPeriods } from "../finops/cost-report-period.ts";
 import { CostTemplateFileError, readCostTemplateFile } from "../finops/cost-template-file.ts";

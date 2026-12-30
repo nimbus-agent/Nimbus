@@ -4,7 +4,7 @@ import {
   loadNimbusCostFromConfigDir,
   type NimbusCostConfig,
 } from "../config/cost-toml.ts";
-import { weekStartFor } from "../config/time-toml.ts";
+import { weekStartFor } from "../config/nimbus-toml.ts";
 import {
   type ClusterAllocationRow,
   readClusterAllocations,

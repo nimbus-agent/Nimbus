@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { weekStartFor } from "../../config/time-toml.ts";
+import { weekStartFor } from "../../config/nimbus-toml.ts";
 import { earliestHistoryMs, type PointInTimeFacts } from "../../index/item-history-at.ts";
 import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";

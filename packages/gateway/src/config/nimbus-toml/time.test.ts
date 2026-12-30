@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseNimbusTimeToml, weekStartFor } from "./time-toml.ts";
+import { parseNimbusTimeToml, weekStartFor } from "./time.ts";
 
 let dir: string;
 beforeEach(() => {
