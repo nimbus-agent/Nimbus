@@ -69,10 +69,11 @@ async function assertTeamSecretsPresentAndView(
   const vaultView = createTeamVaultView(deps.vault, entry);
   const anyOfGroups = deps.anyOfSecretGroupsFor?.(service) ?? [];
   const anyOfKeys = new Set(anyOfGroups.flat());
-  const missing = (): never => {
+  // Key names are the manifest's, not secrets: without them nobody can tell what to add.
+  const missing = (keys: readonly string[]): never => {
     throw new TeamToolError(
       "team_secret_missing",
-      `team-vault: entry "${entry}" is missing required secret for ${service}`,
+      `team-vault: entry "${entry}" is missing required secret for ${service}: ${keys.join(" or ")}`,
     );
   };
   const isPresent = async (key: string): Promise<boolean> => {
@@ -83,7 +84,7 @@ async function assertTeamSecretsPresentAndView(
   // Keys outside any alternative-auth group are each individually required (AND).
   for (const key of requiredKeys) {
     if (anyOfKeys.has(key)) continue;
-    if (!(await isPresent(key))) missing(); // NOSONAR S9382: I19 fail-closed guard - stops at the first missing team secret, so later secrets are never read; Promise.all would read every one first
+    if (!(await isPresent(key))) missing([key]); // NOSONAR S9382: I19 fail-closed guard - stops at the first missing team secret, so later secrets are never read; Promise.all would read every one first
   }
   // Each alternative-auth group needs at least ONE key present (e.g. Snowflake oauth_token | key_pair_jwt).
   for (const group of anyOfGroups) {
@@ -94,7 +95,7 @@ async function assertTeamSecretsPresentAndView(
         break;
       }
     }
-    if (!satisfied) missing();
+    if (!satisfied) missing(group);
   }
   return vaultView;
 }

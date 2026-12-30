@@ -8,8 +8,8 @@ import {
 } from "../../config/nimbus-toml.ts";
 import {
   type CONNECTOR_VAULT_SECRET_KEYS,
-  requiredSecretKeysFor as manifestRequiredSecretKeysFor,
   TEAM_SECRET_ANYOF_GROUPS,
+  teamRequiredSecretKeysFor,
 } from "../../connectors/connector-secrets-manifest.ts";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
@@ -225,7 +225,7 @@ export async function bootFederationIntoIpcOpts(
         {
           vault,
           sandboxCwd: paths.sandboxDir,
-          requiredSecretKeysFor: manifestRequiredSecretKeysFor,
+          requiredSecretKeysFor: teamRequiredSecretKeysFor,
           anyOfSecretGroupsFor: (service: string) =>
             TEAM_SECRET_ANYOF_GROUPS[service as keyof typeof CONNECTOR_VAULT_SECRET_KEYS],
           spawnAndCall: spawnTeamToolAndCall,

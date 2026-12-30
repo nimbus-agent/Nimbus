@@ -3,6 +3,7 @@ import { appendAuditEntry } from "../db/audit-chain.ts";
 
 export type TeamVaultDecision =
   | "answered"
+  | "tool_failed"
   | "no_grant"
   | "identity_invalid"
   | "inputs_too_long"

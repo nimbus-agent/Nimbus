@@ -304,6 +304,11 @@ export const TEAM_SECRET_ANYOF_GROUPS: Partial<
   // Phase 6 Slice 9 W1 — the bearer token is the team-shareable auth secret for the GitOps/ML write
   // connectors (the endpoint url/host stays AND-required alongside it). Enrolling marks the token as
   // the credential a team entry must carry for the I19 team-write path.
+  // The API token pair, or the older user name and app password (a mixed pair starts nothing).
+  bitbucket: [
+    ["bitbucket.email", "bitbucket.username"],
+    ["bitbucket.api_token", "bitbucket.app_password"],
+  ],
   argocd: [["argocd.token"]],
   flux: [["flux.token"]],
   mlflow: [["mlflow.token"]],
@@ -378,4 +383,56 @@ export async function clearSnowflakeUsageVaultKeys(vault: NimbusVault): Promise<
     removed.push("snowflake.account");
   }
   return removed;
+}
+
+/**
+ * Keys that a TEAM entry may leave out, beside the manifest's own optional ones: the connector starts
+ * without them and uses the service's default, or a sign-in has another complete form. A key belongs
+ * here only when leaving it out can never make the tool use the owner's OWN sign-in (I19): an AWS
+ * entry without a profile still needs its access key, a Google one its key file.
+ * `connector-secrets-manifest.team.test.ts` starts every connector without each required key to keep this true.
+ */
+const TEAM_OPTIONAL: Partial<Record<ConnectorServiceId, readonly string[]>> = {
+  gitlab: ["gitlab.api_base"],
+  jira: ["jira.cloud_id"],
+  pagerduty: ["pagerduty.from_email"],
+  kubernetes: ["kubernetes.context"],
+  aws: ["aws.profile"],
+  gcp: ["gcp.project_id", "gcp.region", "gcp.auth_source"],
+  sentry: ["sentry.url"],
+  newrelic: ["newrelic.account_id"],
+  datadog: ["datadog.site"],
+  sonarqube: ["sonarqube.url", "sonarqube.organization"],
+  semgrep: ["semgrep.deployment_slug"],
+  wiz: ["wiz.api_url", "wiz.auth_url"],
+  launchdarkly: ["launchdarkly.base_url", "launchdarkly.project_key"],
+  flagsmith: ["flagsmith.api_base"],
+  dbt: ["dbt.api_base", "dbt.account_id"],
+  vercel: ["vercel.team_id"],
+  imap: [
+    "imap.port",
+    "imap.mailbox",
+    "imap.smtp_host",
+    "imap.smtp_port",
+    "imap.smtp_username",
+    "imap.smtp_password",
+  ],
+  fastmail: ["fastmail.base_url"],
+  protonmail: [
+    "protonmail.imap_host",
+    "protonmail.imap_port",
+    "protonmail.mailbox",
+    "protonmail.smtp_host",
+    "protonmail.smtp_port",
+    "protonmail.smtp_username",
+    "protonmail.smtp_password",
+  ],
+};
+
+/** The keys a team entry for `service` must hold (I19): without one of them its tools do not run. */
+export function teamRequiredSecretKeysFor(service: string): readonly string[] | undefined {
+  const optional: readonly string[] = Object.hasOwn(TEAM_OPTIONAL, service)
+    ? (TEAM_OPTIONAL[service as ConnectorServiceId] ?? [])
+    : [];
+  return requiredSecretKeysFor(service)?.filter((key) => !optional.includes(key));
 }

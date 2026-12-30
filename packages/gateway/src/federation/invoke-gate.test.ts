@@ -16,6 +16,24 @@ describe("answerFederatedInvoke (I19)", () => {
     expect(r).toEqual({ kind: "ok", result: { stopped: true } });
   });
 
+  it("leaves an audit row when the tool fails: it may have used the credential", async () => {
+    const { db, ctx } = freshCtx({
+      runTool: async () => {
+        throw new Error("made-up failure");
+      },
+    });
+    const asked = answerFederatedInvoke(ctx, {
+      peerId: "peer:abc",
+      entry: "prod-aws",
+      toolId: "aws.ec2.instance.stop",
+      args: {},
+      purpose: "x",
+    });
+    await expect(asked).rejects.toThrow("made-up failure");
+    const rows = db.query("SELECT action_type FROM audit_log").all();
+    expect(rows).toEqual([{ action_type: "teamvault.invoke.tool_failed" }]);
+  });
+
   it("returns opaque no_grant for an ungranted tool (no entry-existence leak)", async () => {
     const { db, ctx } = freshCtx();
     const r = await answerFederatedInvoke(ctx, {
