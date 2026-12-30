@@ -6,6 +6,7 @@ import { isDatabaseLocked } from "../../db/write.ts";
 import { unauthenticatedHealthEvent } from "../configured-probe.ts";
 import { recordSuccessfulRun } from "../connector-sync-state.ts";
 import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
+import { recordStoppedEarly } from "../stopped-early.ts";
 import {
   RateLimitError,
   SyncRequestFailedError,
@@ -82,6 +83,7 @@ export class RunRecorder {
 
     transitionHealth(this.deps.db, serviceId, { type: "sync_success" });
     recordSuccessfulRun(this.deps.db, serviceId, now);
+    recordStoppedEarly(this.deps.db, serviceId, result.truncated);
     return durationMs;
   }
 

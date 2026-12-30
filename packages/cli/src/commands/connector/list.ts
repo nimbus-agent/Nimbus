@@ -51,6 +51,16 @@ function printRunning(rows: readonly SyncStatus[]): void {
   if (lines.length > 0) console.log(["", "Syncing now:", ...lines].join("\n"));
 }
 
+/** Under the table: a sync that ended well but did not read everything looks complete otherwise. */
+function printStoppedEarly(rows: readonly SyncStatus[]): void {
+  const lines = rows.flatMap((r) =>
+    r.stoppedEarly === undefined ? [] : [`  ${r.serviceId}   ${r.stoppedEarly}`],
+  );
+  if (lines.length > 0) {
+    console.log(["", "The last sync did not read everything:", ...lines].join("\n"));
+  }
+}
+
 export async function runConnectorList(opts: { json?: boolean } = {}): Promise<void> {
   const rows = await withIpc((c) => c.call<SyncStatus[]>("connector.listStatus"));
   if (opts.json === true) {
@@ -101,6 +111,7 @@ export async function runConnectorList(opts: { json?: boolean } = {}): Promise<v
     console.log(line);
   }
   printRunning(rows.filter(isSetUp));
+  printStoppedEarly(rows.filter(isSetUp));
 }
 
 async function runConnectorPause(service: string): Promise<void> {

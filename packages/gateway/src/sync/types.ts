@@ -341,6 +341,8 @@ export interface SyncSchedulerConfig {
 
 export interface SyncStatus {
   serviceId: string;
+  /** Why the last successful run did not read its source to the end; absent when it did. */
+  stoppedEarly?: string;
   status: "ok" | "syncing" | "paused" | "backoff" | "error";
   lastSyncAt: number | null;
   nextSyncAt: number | null;

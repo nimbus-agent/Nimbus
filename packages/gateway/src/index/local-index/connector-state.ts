@@ -1,4 +1,5 @@
 /** A connector's persisted sync state: its status, scheduler row, depth and cursor. */
+
 import type { Database } from "bun:sqlite";
 import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
 import type { ReindexDepth } from "../../connectors/reindex.ts";
@@ -13,6 +14,7 @@ import {
   upsertSchedulerRegistration,
 } from "../../sync/scheduler-store.ts";
 import { statusLastError } from "../../sync/status-last-error.ts";
+import { stoppedEarlyOf } from "../../sync/stopped-early.ts";
 import type { SyncStatus } from "../../sync/types.ts";
 
 function persistedSyncStatus(db: Database, row: SchedulerStateRow): SyncStatus {
@@ -43,6 +45,7 @@ function persistedSyncStatus(db: Database, row: SchedulerStateRow): SyncStatus {
     healthRetryAfterMs: health.retryAfter === undefined ? null : health.retryAfter.getTime(),
     depth,
     enabled: status !== "paused",
+    ...stoppedEarlyOf(db, row.service_id),
   };
 }
 
