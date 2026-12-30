@@ -7,7 +7,7 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 891,
+    "reads": 898,
     "writes": 171,
     "unmatchedItemReads": 109,
     "totalAbsence": 51,
@@ -1991,35 +1991,84 @@
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 283
+      "line": 284
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 284
+      "line": 285
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/incident/candidate-undone.ts",
+      "line": 86
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/incident/candidate-undone.ts",
+      "line": 107
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/incident/candidate-undone.ts",
+      "line": 104
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/incident/candidate-undone.ts",
+      "line": 105
     },
     {
       "table": "item",
       "kind": "type",
       "value": "error_issue",
       "file": "packages/gateway/src/incident/investigate.ts",
-      "line": 190
+      "line": 197
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "project",
       "file": "packages/gateway/src/incident/investigate.ts",
-      "line": 191
+      "line": 198
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "error_issue",
+      "file": "packages/gateway/src/incident/new-errors.ts",
+      "line": 35
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "firstSeen",
+      "file": "packages/gateway/src/incident/new-errors.ts",
+      "line": 32
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "project",
+      "file": "packages/gateway/src/incident/new-errors.ts",
+      "line": 33
     },
     {
       "table": "item",
       "kind": "type",
       "value": "application",
       "file": "packages/gateway/src/incident/proposals.ts",
-      "line": 276
+      "line": 242
     },
     {
       "table": "item",
@@ -2174,13 +2223,6 @@
       "value": "opened_exact",
       "file": "packages/gateway/src/incident/trigger-facts.ts",
       "line": 285
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
-      "value": "correlates_with",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 46
     },
     {
       "table": "item",
@@ -4945,14 +4987,14 @@
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 182
+      "line": 241
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 185
+      "line": 244
     },
     {
       "table": "graph_entity",
@@ -5530,24 +5572,31 @@
     },
     {
       "table": "graph_entity",
+      "kind": "metadata-key",
+      "value": "occurredAt",
+      "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
+      "line": 126
+    },
+    {
+      "table": "graph_entity",
       "kind": "type",
       "value": "symbol",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 177
+      "line": 180
     },
     {
       "table": "graph_entity",
       "kind": "metadata-key",
       "value": "file",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 178
+      "line": 181
     },
     {
       "table": "graph_entity",
       "kind": "metadata-key",
       "value": "repoRoot",
       "file": "packages/gateway/src/agents/why/surroundings-lanes.ts",
-      "line": 179
+      "line": 182
     },
     {
       "table": "item",
