@@ -58,6 +58,12 @@ describe("the builds of each project", () => {
     expect(count(w)).toBe(1100);
   });
 
+  test("many projects without a new build are one run", async () => {
+    const w = world(Array.from({ length: 8 }, (_, i) => ({ id: `p-${i}`, name: `P${i}` })));
+    w.azure.ci.put(1, "p-7");
+    expect(await w.run()).toMatchObject({ itemsUpserted: 1, hasMore: false });
+  });
+
   test("two that finished in the same moment, on both sides of a page's end", async () => {
     const w = world([PAY]);
     for (let i = 1; i <= 250; i++) {

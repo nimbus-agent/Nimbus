@@ -4,6 +4,7 @@ import type { Expectation } from "../config/incident-predict-toml.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { parseJsonObject } from "../util/json-object.ts";
+import { CONFIGURED_CI_RUNS_SQL, configuredRepos } from "./ci-run-scan.ts";
 import type { LastEvent } from "./radar.ts";
 
 /**
@@ -27,10 +28,14 @@ function newestCiSuccess(
 ): { readonly byService: Map<string, number>; readonly capped: boolean } {
   const rows = db
     .query(
-      `SELECT service, metadata, modified_at FROM item WHERE type = 'ci_run'
+      `SELECT service, metadata, modified_at FROM item WHERE ${CONFIGURED_CI_RUNS_SQL}
         ORDER BY modified_at DESC, id LIMIT ?`,
     )
-    .all(CI_SCAN_CAP + 1) as { service: string; metadata: string | null; modified_at: number }[];
+    .all(configuredRepos(configs), CI_SCAN_CAP + 1) as {
+    service: string;
+    metadata: string | null;
+    modified_at: number;
+  }[];
   const capped = rows.length > CI_SCAN_CAP;
   const resolve = buildServiceIdentityResolver(configs);
   const byService = new Map<string, number>();

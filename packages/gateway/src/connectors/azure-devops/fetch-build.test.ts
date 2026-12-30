@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { azureDevopsFetchOneUrlIsSupported } from "./fetch-one.ts";
+import { azureCode } from "./testing/build.ts";
 import { signInPage } from "./testing/fake-azure-devops.ts";
 import { RUNNING } from "./testing/fake-builds.ts";
 import { closeWorlds, PAY, WEB, world } from "./testing/world.ts";
@@ -88,6 +89,52 @@ describe("opening one build by its address", () => {
       isBuild(c.path) ? Response.json({ id: 8, definition: { name: "Deploy" } }) : undefined;
     expect(await opened(w, address(7))).toEqual({ status: "not_found", reason: "absent" });
     expect(w.ids()).toEqual([]);
+  });
+
+  test("an answer that names another project is not stored", async () => {
+    const w = world([PAY]);
+    const elsewhere = { id: 7, definition: { name: "Deploy" }, project: { id: "p-x", name: "X" } };
+    w.azure.intercept = (c) => (isBuild(c.path) ? Response.json(elsewhere) : undefined);
+    expect(await opened(w, address(7))).toEqual({ status: "not_found", reason: "absent" });
+    expect(w.ids()).toEqual([]);
+  });
+
+  describe("code in another project, which the build names by its id", () => {
+    const SHARED = { id: "11111111-2222-3333-4444-555555555555", name: "Shared Code" };
+    const code = azureCode(`https://dev.azure.com/acme/${SHARED.id}/_git/API`);
+    const repoIn = (w: World): unknown => {
+      const row = w.db.query("SELECT metadata FROM item WHERE type = 'ci_run'").get();
+      return JSON.parse((row as { metadata: string }).metadata).repo;
+    };
+
+    test("is stored as the sync stores it, also over the sync's row", async () => {
+      const w = world([PAY, SHARED]);
+      w.azure.ci.put(7, PAY.id, code);
+      await w.run();
+      expect(repoIn(w)).toBe("acme/shared%20code/api");
+      await opened(w, address(7));
+      expect(repoIn(w)).toBe("acme/shared%20code/api");
+      expect(await w.run()).toMatchObject({ itemsUpserted: 0 });
+    });
+
+    test.each([403, 404])(
+      "may not be looked up (%p): the build is stored without it",
+      async (status) => {
+        const w = world([PAY, SHARED]);
+        w.azure.ci.put(7, PAY.id, code);
+        w.azure.intercept = (c) =>
+          c.path === `_apis/projects/${SHARED.id}` ? Response.json({}, { status }) : undefined;
+        expect(await opened(w, address(7))).toMatchObject({ status: "indexed" });
+        expect(repoIn(w)).toBeUndefined();
+      },
+    );
+
+    test("of a project that is not listed is not named", async () => {
+      const w = world([PAY, SHARED], ["payments"]);
+      w.azure.ci.put(7, PAY.id, code);
+      expect(await opened(w, address(7))).toMatchObject({ status: "indexed" });
+      expect(repoIn(w)).toBeUndefined();
+    });
   });
 
   test.each([

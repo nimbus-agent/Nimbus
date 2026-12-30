@@ -292,6 +292,14 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   {
     file: "packages/gateway/src/preflight/preflight.ts",
+    key: "ado_pipeline",
+    category: "by-design",
+    reads: 1,
+    reason:
+      "selectFailingCiRuns uses the pipeline's id as a PARTITION key where Azure DevOps wrote one, since a pipeline may be renamed; every other provider falls back to workflow_name.",
+  },
+  {
+    file: "packages/gateway/src/preflight/preflight.ts",
     key: "branch",
     category: "disclosed",
     reads: 2,
@@ -447,9 +455,9 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     file: "packages/gateway/src/agents/_lib/briefing-work.ts",
     key: "repo",
     category: "by-design",
-    reads: 1,
+    reads: 3,
     reason:
-      "selectReviews shows a CI state for an authored PR only when the newest ci_run carries BOTH repo and branch; a ci_run from a service that writes neither (Jenkins) simply cannot be matched, and the briefing says so ('n PRs have no branch recorded' covers the PR side).",
+      "Two of the reads leave out Azure DevOps builds of code in none of the owner's pull requests. selectReviews shows a CI state for an authored PR only when the newest ci_run carries BOTH repo and branch; a ci_run from a service that writes neither (Jenkins) simply cannot be matched, and the briefing says so ('n PRs have no branch recorded' covers the PR side).",
   },
   {
     file: "packages/gateway/src/agents/_lib/briefing-work.ts",

@@ -191,7 +191,7 @@ function selectFailingCiRuns(
         ROW_NUMBER() OVER (
           PARTITION BY service,
             LOWER(COALESCE(json_extract(metadata, '$.repo'), '')),
-            COALESCE(json_extract(metadata, '$.workflow_name'), '')
+            COALESCE(json_extract(metadata, '$.ado_pipeline'), json_extract(metadata, '$.workflow_name'), '')
           ORDER BY modified_at DESC
         ) AS rn
       FROM item

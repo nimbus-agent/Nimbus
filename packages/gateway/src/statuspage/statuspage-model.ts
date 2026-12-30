@@ -1,9 +1,6 @@
 import type { Database } from "bun:sqlite";
-import {
-  computeDoraMetrics,
-  type DoraMetricsResult,
-  type DoraMetricValue,
-} from "../metrics/dora.ts";
+import { azureRepoNote } from "../agents/_lib/azure-gaps.ts";
+import { computeDoraMetrics, type DoraMetricValue } from "../metrics/dora.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { gatherIncidents } from "./statuspage-model/incidents.ts";
@@ -76,15 +73,15 @@ function cell(m: DoraMetricValue): StatuspageDoraCell {
  * That a number misses something, without the note's own words: they name repositories and projects, which this page
  * never does. Code on GitHub is left out: that Azure DevOps might build it too is no news for the public.
  */
-function incomplete(cfg: ServiceConfig, { metrics }: DoraMetricsResult): string[] {
-  if (!cfg.repos.some((repo) => repo.provider === "azure_devops")) return [];
+function incomplete(db: Database, cfg: ServiceConfig): string[] {
+  const azure = cfg.repos.filter((repo) => repo.provider === "azure_devops");
   const told: string[] = [];
-  if (metrics.deployment_frequency.note !== undefined) {
+  if (azureRepoNote(db, azure, { pullRequests: false, builds: true }) !== null) {
     told.push(
       `The deployment numbers of "${cfg.serviceId}" may be incomplete: not all of its builds could be read.`,
     );
   }
-  if (metrics.lead_time_for_changes.note !== undefined) {
+  if (azureRepoNote(db, azure, { pullRequests: true, builds: true }) !== null) {
     told.push(
       `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests and builds could be read.`,
     );
@@ -103,7 +100,7 @@ function gatherDora(
   if (chosen.length === 0) return { status: "no_services", windowDays, rows: [] };
   const rows = chosen.slice(0, STATUSPAGE_MAX_SERVICES).map((cfg) => {
     const r = computeDoraMetrics(db, cfg, opts.nowMs, windowDays * 86_400_000);
-    gaps.push(...incomplete(cfg, r));
+    gaps.push(...incomplete(db, cfg));
     return {
       service: cfg.serviceId,
       deployment_frequency: cell(r.metrics.deployment_frequency),

@@ -17,8 +17,8 @@ import {
 } from "../../sync/types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
-import { extractRecords, stringField } from "../unknown-record.ts";
-import { listedBuild, upsertBuild } from "./build-row.ts";
+import { asRecord, extractRecords, stringField } from "../unknown-record.ts";
+import { foreignProjectId, listedBuild, upsertBuild } from "./build-row.ts";
 import { isElsewhere } from "./changes.ts";
 import { type AdoProject, upsertTicket } from "./item-row.ts";
 import { buildAddress, type PullRequestAddress, pullRequestAddress, ticketAddress } from "./org.ts";
@@ -136,7 +136,22 @@ async function readPullRequest(
   return { status: "indexed", itemId: itemPrimaryKey(SERVICE_ID, read.externalId) };
 }
 
-/** Only the build's own project is known here: code in another one, named by an id, is filled in by the next sync. */
+/** The projects a build's row may name. The sync knows them all; here one more is asked for when its code lies there. */
+async function projectsOf(
+  reading: Reading,
+  build: Record<string, unknown>,
+  own: AdoProject,
+): Promise<AdoProject[]> {
+  const id = foreignProjectId(build, reading.org, own.id);
+  if (id === null) return [own];
+  const other = await projectNamed(reading, id).catch((err: unknown) => {
+    // A project the token may not see is none of the sync's either.
+    if (err instanceof AdoNotAllowed || isHttpFailure(err, WHAT, 404)) return null;
+    throw err;
+  });
+  return other === null ? [own] : [own, other];
+}
+
 async function readBuild(reading: Reading, wanted: Numbered): Promise<FetchOneResult> {
   const { ctx, org, ask, options } = reading;
   const project = await projectNamed(reading, wanted.project);
@@ -144,8 +159,11 @@ async function readBuild(reading: Reading, wanted: Numbered): Promise<FetchOneRe
   const { data } = await ask(WHAT, {
     path: [project.id, "_apis", "build", "builds", String(wanted.id)],
   });
+  const answered = stringField(asRecord(data["project"]) ?? {}, "id") ?? project.id;
+  if (answered.toLowerCase() !== project.id.toLowerCase()) return missed("absent");
+  const projects = await projectsOf(reading, data, project);
   if (options.removed()) return missed("no_credential");
-  const read = listedBuild(data, { org, project, projects: [project] });
+  const read = listedBuild(data, { org, project, projects });
   if (read?.id !== wanted.id) return missed("absent");
   upsertBuild(ctx, read, options.now());
   return { status: "indexed", itemId: itemPrimaryKey(SERVICE_ID, read.externalId) };

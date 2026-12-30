@@ -54,6 +54,7 @@ describe("the row of a build", () => {
       finished_at_ms: Date.parse("2026-12-30T10:09:00.5Z"),
       ado_project_id: "p-1",
       ado_project: "Pay Team",
+      ado_pipeline: "p-1/7",
       ado_seen: listed.seen,
     });
     expect(people).toEqual([

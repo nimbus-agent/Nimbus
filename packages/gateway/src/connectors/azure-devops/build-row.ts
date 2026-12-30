@@ -65,6 +65,14 @@ function azureRepoOf(repository: Raw, at: BuildPlace): string | undefined {
   return project === undefined || repo === "" ? undefined : azureRepoName(at.org, project, repo);
 }
 
+/** The id of another project that a build's code lies in, when its address names it so. */
+export function foreignProjectId(raw: Raw, org: string, ownId: string): string | null {
+  const repository = asRecord(raw["repository"]) ?? {};
+  if (stringField(repository, "type") !== "TfsGit") return null;
+  const { project = "" } = azureCodeIn(stringField(repository, "url") ?? "", org) ?? {};
+  return GUID.test(project) && project.toLowerCase() !== ownId.toLowerCase() ? project : null;
+}
+
 /** The code a build is of. For any other host Azure's `id` is no name that a setting could hold. */
 function repoOf(raw: Raw, at: BuildPlace): string | undefined {
   const repository = asRecord(raw["repository"]) ?? {};
@@ -139,6 +147,7 @@ export function listedBuild(raw: Raw, at: BuildPlace): ListedBuild | null {
   const queued = timeOf(raw, "queueTime");
   const started = timeOf(raw, "startTime");
   const finished = timeOf(raw, "finishTime");
+  const pipelineId = numberField(definition, "id");
   const title = `${pipeline} #${number ?? String(id)}`.slice(0, MAX_TITLE);
   const url = buildUrl(at.org, at.project.name, id);
   const meta = buildCiRunMetadata(
@@ -153,6 +162,8 @@ export function listedBuild(raw: Raw, at: BuildPlace): ListedBuild | null {
       finished_at_ms: finished,
       ado_project_id: at.project.id,
       ado_project: at.project.name,
+      // It stays when the pipeline is renamed or moved to another folder.
+      ado_pipeline: pipelineId === undefined ? undefined : projectMark(at.project.id, pipelineId),
       // Only while it is unfinished: the sync finds the unfinished ones by it.
       ado_running: isRunning ? projectMark(at.project.id, id) : undefined,
     }),
@@ -202,7 +213,7 @@ export function upsertBuild(
   now: number,
 ): void {
   // Named in the call below for the index-lane census, which looks no further than that.
-  const { reason } = listed.meta;
+  const { reason, ado_pipeline } = listed.meta;
   ctx.upsertItem({
     service: SERVICE_ID,
     type: "ci_run",
@@ -213,7 +224,7 @@ export function upsertBuild(
     canonicalUrl: listed.url,
     modifiedAt: listed.modifiedAt ?? now,
     authorId: authorOf(ctx, listed.requestedFor),
-    metadata: { ...listed.meta, reason, ado_seen: listed.seen },
+    metadata: { ...listed.meta, reason, ado_pipeline, ado_seen: listed.seen },
     pinned: false,
     syncedAt: now,
   });

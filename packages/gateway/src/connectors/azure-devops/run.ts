@@ -57,6 +57,7 @@ export class AdoRun {
   readsCode = false;
   /** Pages of finished builds read in this run. */
   buildPages = 0;
+  buildsRead = 0;
   /** Azure DevOps has answered with builds in this run. */
   readsBuilds = false;
   upserted = 0;

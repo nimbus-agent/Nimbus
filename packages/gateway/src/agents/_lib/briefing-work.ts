@@ -51,9 +51,21 @@ type PrRow = {
 /** Azure Pipelines keeps a GitHub repository's name as it was written when the pipeline was made. */
 const branchKey = (repo: string, branch: string): string => `${repo.toLowerCase()}\u0000${branch}`;
 
+/**
+ * Azure DevOps stores the builds of every project: only those of my pull requests' repositories, or the limit is used
+ * up by others.
+ */
 function ciConclusions(db: Database): Map<string, string> {
   const rows = db
-    .query(`SELECT metadata FROM item WHERE type = 'ci_run' ORDER BY modified_at DESC, id LIMIT ?`)
+    .query(
+      `SELECT metadata FROM item
+        WHERE type = 'ci_run' AND (service != 'azure_devops' OR
+              CASE WHEN json_valid(metadata) THEN LOWER(json_extract(metadata, '$.repo')) IN (
+                SELECT CASE WHEN json_valid(i.metadata) THEN LOWER(json_extract(i.metadata, '$.repo')) END
+                  FROM work_snapshot w JOIN item i ON i.id = w.item_id
+                 WHERE w.service = 'github' AND i.type = 'pr') END)
+        ORDER BY modified_at DESC, id LIMIT ?`,
+    )
     .all(CI_SCAN_CAP) as Array<{ metadata: string | null }>;
   const out = new Map<string, string>();
   for (const r of rows) {

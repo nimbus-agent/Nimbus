@@ -18,6 +18,21 @@ type StoredBuild = {
   readonly raw?: Record<string, unknown>;
 };
 
+/** Builds of code that no service names, written fast. */
+export function storeManyBuilds(db: Database, count: number, at: number): void {
+  const metadata = JSON.stringify({
+    conclusion: "success",
+    repo: "acme/big/other",
+    branch: "main",
+  });
+  db.run(
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+     INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, metadata)
+     SELECT 'azure_devops:many-' || i, 'azure_devops', 'ci_run', 'many-' || i, 'Build', ?, ?, ? FROM n`,
+    [count, at, at, metadata],
+  );
+}
+
 /** Stores one build of `main`, of code on GitHub when nothing else is said; the row's id. */
 export function storeBuild(db: Database, build: StoredBuild): string {
   const { id, at, sha = "a".repeat(40), repo = "org/repo", result = "succeeded" } = build;

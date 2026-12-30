@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
 // Module-private at `dora.ts:60` today. EXPORT it there rather than copying the matcher —
 // two definitions would let a service mean one thing here and another in `metrics dora`.
-import { repoLikeMatchesUrn } from "../metrics/dora.ts";
+import { checksPullRequest, repoLikeMatchesUrn } from "../metrics/dora.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import { type ChangelogCategory, eventTimeFor } from "./_lib/changelog-event-time.ts";
 
 /**
@@ -216,7 +217,14 @@ export function selectDeployments(db: Database, w: Window, pattern: RegExp): Cha
     extraSql:
       " AND json_valid(i.metadata) AND json_extract(i.metadata, '$.conclusion') = 'success'",
   });
-  const fromCi = keepByRepo(rows, raw, w.scope).filter((r) => pattern.test(r.title));
+  const checks = new Set(
+    raw
+      .filter((r) => checksPullRequest(r.service, parseJsonObject(r.metadata) ?? {}))
+      .map((r) => r.id),
+  );
+  const fromCi = keepByRepo(rows, raw, w.scope).filter(
+    (r) => pattern.test(r.title) && !checks.has(r.id),
+  );
   return [...fromCi, ...selectAnnotatedDeployments(db, w)].sort(byRecencyThenId);
 }
 
@@ -227,7 +235,8 @@ export function selectDeployments(db: Database, w: Window, pattern: RegExp): Cha
  * that might hold a string where a number belongs — does not apply. It is a REAL event time, so
  * these entries report `source: "event"`.
  *
- * Unlike `metrics/dora/deploys.ts`, this list does not match an annotation to its CI run, so both can show.
+ * Unlike `metrics/dora/deploys.ts`, this list does not match an annotation to its CI run, nor the runs of two CI
+ * systems of one commit, so both can show.
  *
  * Scoping is `d.nimbus_service_id`, the business service id — NOT `i.service`, which here is the
  * CI connector (`github_actions`, `vercel`) and would match nothing.

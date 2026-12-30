@@ -3,6 +3,7 @@ import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { parseJsonObject } from "../util/json-object.ts";
 import { BUCKET_MS } from "./anomaly-baseline.ts";
+import { CONFIGURED_CI_RUNS_SQL, configuredRepos } from "./ci-run-scan.ts";
 import type { BaselineBucket } from "./finding-store.ts";
 import { triggerFacts } from "./trigger-facts.ts";
 import type { TriggerService } from "./trigger-sources.ts";
@@ -93,9 +94,9 @@ export function countIndexBuckets(
   const runs = db
     .query(
       `SELECT service, type, metadata, modified_at FROM item
-        WHERE type = 'ci_run' AND modified_at >= ? AND modified_at < ? LIMIT ?`,
+        WHERE ${CONFIGURED_CI_RUNS_SQL} AND modified_at >= ? AND modified_at < ? LIMIT ?`,
     )
-    .all(fromMs, toMs, cap + 1) as Row[];
+    .all(configuredRepos(configs), fromMs, toMs, cap + 1) as Row[];
   if (triggers.length > cap || runs.length > cap) return { kind: "capped" };
 
   const counts = zeroCounts(configs, fromMs, toMs);

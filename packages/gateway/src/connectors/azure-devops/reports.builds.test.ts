@@ -18,7 +18,7 @@ import { computeDeployPreflight } from "../../preflight/preflight.ts";
 import { buildStatuspageModel } from "../../statuspage/statuspage-model.ts";
 import { setSchedulerCursor, upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
 import { markSynced } from "../../testing/briefing-fixtures.ts";
-import { azureCode } from "./testing/build.ts";
+import { AZURE_PULL_REQUEST_BUILD, azureCode } from "./testing/build.ts";
 import { DAY, NOW } from "./testing/fake-azure-devops.ts";
 import { closeWorlds, PAY, world } from "./testing/world.ts";
 
@@ -99,9 +99,35 @@ describe("numbers made of builds", () => {
     expect(pageGaps(w)).not.toContain("Build (Read)");
     expect(pageGaps(w, github)).not.toContain("incomplete");
   });
+
+  test("nor when only the code on GitHub may miss a build", async () => {
+    const w = world();
+    w.azure.intercept = (c) =>
+      c.path.startsWith("p-web/_apis/build/") ? Response.json({}, { status: 500 }) : undefined;
+    await synced(w);
+    const both = serviceConfig({ repos: [...azure.repos, ...github.repos] });
+    expect(dora(w, both).deployment_frequency.note).toContain("if it builds acme/shop");
+    expect(pageGaps(w, both)).not.toContain("incomplete");
+  });
 });
 
 describe("reports", () => {
+  test("the changelog lists a deployment, and not the check of a pull request", async () => {
+    const w = world();
+    w.azure.ci.put(1, PAY.id, API);
+    w.azure.ci.put(2, PAY.id, { ...API, ...AZURE_PULL_REQUEST_BUILD });
+    await synced(w);
+    const { deployments } = buildChangelogBrief({
+      db: w.db,
+      nowMs: NOW,
+      lookbackMs: 7 * DAY,
+      scope: { kind: "all" },
+      deployPattern: /deploy/i,
+      startedAtMs: performance.now(),
+    });
+    expect(deployments.map((d) => d.id)).toEqual(["azure_devops:p-pay/build-1"]);
+  });
+
   test("the changelog of everything, and of one service", async () => {
     const w = await withoutRight();
     const gaps = (cfg?: typeof azure): string[] =>

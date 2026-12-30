@@ -21,7 +21,9 @@ const MINUTE_MS = 60_000;
 export const FIRST_BUILD_DAYS = 7;
 const OVERLAP_MS = 10 * MINUTE_MS;
 const PER_PAGE = 200;
-const PAGES_PER_RUN = 5;
+/** Questions for finished builds. A project without a new one costs one, so there are more than the builds need. */
+const PAGES_PER_RUN = 25;
+const BUILDS_PER_RUN = 1000;
 export const MAX_RUNNING = 100;
 const NUMBERS_PER_QUESTION = 100;
 const QUESTIONS_PER_ROUND = 3;
@@ -74,7 +76,8 @@ function store(run: AdoRun, project: ProjectState, rows: readonly Raw[]) {
 /** A page's mark is the finish time of the first build behind it. One that Azure DevOps does not follow repeats itself. */
 async function readFinished(run: AdoRun, { project, place }: ProjectRead): Promise<boolean> {
   for (;;) {
-    if (run.buildPages >= PAGES_PER_RUN) return false;
+    const isFull = run.buildsRead + PER_PAGE > BUILDS_PER_RUN;
+    if (isFull || run.buildPages >= PAGES_PER_RUN) return false;
     const { rows, next } = await askFor(run, project, {
       statusFilter: "completed",
       queryOrder: "finishTimeAscending",
@@ -84,6 +87,7 @@ async function readFinished(run: AdoRun, { project, place }: ProjectRead): Promi
     });
     if (next !== "" && next === place.token) throw unexpectedAnswer(WHAT);
     run.buildPages += 1;
+    run.buildsRead += rows.length;
     const { latest } = store(run, project, rows);
     if (latest !== undefined) place.latest = Math.max(latest, place.latest ?? 0);
     if (next === "") return true;

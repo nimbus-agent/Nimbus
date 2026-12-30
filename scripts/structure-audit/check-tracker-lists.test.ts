@@ -19,6 +19,10 @@ const EXEMPT_FOLDERS = ["trackers/", "connectors/"].map((f) => GATEWAY + f);
  * one more list in the same file still fails.
  */
 const ALLOWED: Readonly<Record<string, { readonly lists: number; readonly why: string }>> = {
+  "agents/_lib/briefing-work.ts": {
+    lists: 1,
+    why: "builds of Azure DevOps beside the pull requests on GitHub",
+  },
   "catalog/catalog-list.ts": { lists: 1, why: "the connector catalogue" },
   "catalog/connector-catalog-meta.ts": { lists: 1, why: "the connector catalogue" },
   "config/section-loaders.ts": { lists: 1, why: "every config section's loader" },

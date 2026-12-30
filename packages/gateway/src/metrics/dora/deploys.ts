@@ -92,7 +92,7 @@ const addressOf = (row: Pick<StoredRow, "resolve_key" | "address">): string | nu
 
 /** A build that checks a pull request runs the pipeline of a deployment and deploys nothing. */
 // lane-census: scope=ci_run service=azure_devops
-const checksPullRequest = (service: string, metadata: Record<string, unknown>): boolean =>
+export const checksPullRequest = (service: string, metadata: Record<string, unknown>): boolean =>
   service === "azure_devops" && metadata["reason"] === "pullRequest";
 
 // lane-census: scope=ci_run

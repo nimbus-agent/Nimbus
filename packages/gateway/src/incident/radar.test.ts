@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-
 import type { Expectation } from "../config/incident-predict-toml.ts";
+import { storeManyBuilds } from "../connectors/azure-devops/testing/stored-build.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import {
@@ -74,6 +74,15 @@ describe("radarReader (the index)", () => {
     expect(read(exp({ kind: "ci_success", service: "other" }))).toEqual({
       known: true,
       atMs: null,
+    });
+  });
+
+  test("builds of code that no service names do not use up the scan", () => {
+    writeCiRun(db, resolverFor(cfg), { conclusion: "success", atMs: T0 - 5 * HOUR });
+    storeManyBuilds(db, CI_SCAN_CAP + 1, T0);
+    expect(radarReader(db, configMap(cfg))(exp({ kind: "ci_success" }))).toEqual({
+      known: true,
+      atMs: T0 - 5 * HOUR,
     });
   });
 

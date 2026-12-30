@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { selectReviews } from "../agents/_lib/briefing-work.ts";
 import { PULL_REQUEST_BUILD } from "../connectors/azure-devops/testing/build.ts";
-import { storeBuild } from "../connectors/azure-devops/testing/stored-build.ts";
+import { storeBuild, storeManyBuilds } from "../connectors/azure-devops/testing/stored-build.ts";
 import { annotateDeployment } from "../deployment/annotate.ts";
 import type { DeploymentProvider } from "../deployment/types.ts";
 import { computeDeployPreflight } from "../preflight/preflight.ts";
@@ -118,6 +118,27 @@ describe("one commit deployed by both", () => {
     expect(deploys()).not.toContain(near);
   });
 
+  test("of two equally near, the pair that began earlier", () => {
+    const before = storeBuild(db, { id: 1, at: T - 1000 });
+    github(T);
+    const after = storeBuild(db, { id: 2, at: T + 1000 });
+    expect(new Set(deploys())).toEqual(new Set([before, after]));
+  });
+
+  test("at the same moment is one; two builds of that moment and one run are two", () => {
+    github(T);
+    storeBuild(db, { id: 1, at: T });
+    expect(deploys()).toHaveLength(1);
+    storeBuild(db, { id: 2, at: T });
+    expect(deploys()).toHaveLength(2);
+  });
+
+  test("a run that names no commit is joined with nothing", () => {
+    storeBuild(db, { id: 1, at: T });
+    insertCiRun(db, "github_actions", "Deploy", T, "org/repo");
+    expect(deploys()).toHaveLength(2);
+  });
+
   test("on both sides of the window's beginning counts in the window of the earlier one", () => {
     const lo = NOW - ONE_DAY;
     const run = github(lo - 1000);
@@ -173,9 +194,17 @@ describe("the other readers", () => {
     expect(failing()).toEqual([]);
   });
 
+  test("a failure is over when the pipeline succeeds in another folder or under a new name", () => {
+    const pipeline = (name: string, path: string) => ({ definition: { id: 7, name, path } });
+    storeBuild(db, { id: 1, at: T, result: "failed", raw: pipeline("Deploy", "\\Shop") });
+    expect(failing()).toHaveLength(1);
+    storeBuild(db, { id: 2, at: T + HOUR, raw: pipeline("Deploy shop", "\\Release") });
+    expect(failing()).toEqual([]);
+  });
+
   test("two pipelines of one name in two folders both count", () => {
     for (const [i, path] of ["\\Shop", "\\Admin"].entries()) {
-      const definition = { name: "Deploy", path };
+      const definition = { id: i + 1, name: "Deploy", path };
       storeBuild(db, { id: i + 1, at: T + i, result: "failed", raw: { definition } });
     }
     expect(failing()).toHaveLength(2);
@@ -202,6 +231,9 @@ describe("the other readers", () => {
       "INSERT INTO work_snapshot (service, relation, item_id, captured_at) VALUES ('github', 'authored_open', ?, ?)",
       [pr, NOW],
     );
+    expect(selectReviews(db).authored.map((p) => p.ci)).toEqual(["failure"]);
+    // However many builds there are of code that is in none of my pull requests.
+    storeManyBuilds(db, 5_001, NOW);
     expect(selectReviews(db).authored.map((p) => p.ci)).toEqual(["failure"]);
   });
 });

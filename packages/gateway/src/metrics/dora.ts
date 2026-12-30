@@ -13,7 +13,7 @@ import {
 } from "./dora/values.ts";
 import type { ServiceConfig } from "./dora-config.ts";
 
-export { ciRunHeadSha, repoLikeMatchesUrn } from "./dora/deploys.ts";
+export { checksPullRequest, ciRunHeadSha, repoLikeMatchesUrn } from "./dora/deploys.ts";
 export { changeFailureRate, mttr } from "./dora/incident-metrics.ts";
 export { leadTimeForChanges } from "./dora/lead-time.ts";
 export type { DoraGap, DoraMetricsResult, DoraMetricValue } from "./dora/types.ts";

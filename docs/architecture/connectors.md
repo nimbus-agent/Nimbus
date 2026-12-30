@@ -293,7 +293,7 @@ token may ask decides which of the two it is.
 
 **Builds.** `builds.ts` reads per project the builds that finished since the last reading (7 days the first time), oldest
 first, then the running ones (at most 100), then by their numbers those the index holds as unfinished and no list named.
-Limits: 5 pages of 200 a run. Azure DevOps continues a list by the finish time of the first build it did not send; a page
+Limits: 1,000 builds and 25 pages a run. Azure DevOps continues a list by the finish time of the first build it did not send; a page
 that names the place it was asked with is a failure, so a list cannot go round in a circle. A build is a `ci_run` row of
 the shared shape (`build-row.ts`, `ci-run-meta.ts`); while it runs it carries `ado_running`. A pull request is built from
 a merge made up for it: its own branch and commit are taken from the trigger (code on GitHub) or from two named keys of

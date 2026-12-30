@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { storeManyBuilds } from "../connectors/azure-devops/testing/stored-build.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import {
@@ -91,6 +92,11 @@ describe("countIndexBuckets", () => {
     const out = countIndexBuckets(db, configMap(cfg), FROM, FROM + HOUR);
     if (out.kind !== "ok") throw new Error("capped");
     expect(out.buckets.every((b) => b.value === 0)).toBe(true);
+  });
+
+  test("builds of code that no service names do not count towards the cap", () => {
+    storeManyBuilds(db, 3, FROM);
+    expect(countIndexBuckets(db, configMap(cfg), FROM, FROM + HOUR, 1).kind).toBe("ok");
   });
 
   test("a scan cut by its cap returns capped and no buckets", () => {
