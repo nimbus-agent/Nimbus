@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798645566351,
+  "lastUpdate": 1798657915889,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a3414e4da832d351fe2470dfe17c6862a2d05303",
-          "message": "chore: release main (#2223)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.23.1</summary>\n\n##\n[11.23.1](https://github.com/nimbus-agent/Nimbus/compare/v11.23.0...v11.23.1)\n(2026-11-29)\n\n\n### Bug Fixes\n\n* ask falls back when file search is unavailable; llm status and\nworkflow output polish\n([#2218](https://github.com/nimbus-agent/Nimbus/issues/2218))\n([43d23e8](https://github.com/nimbus-agent/Nimbus/commit/43d23e807314de02cb91e855d4097f8be98b681f))\n* **cli:** prove --since window, mcp-server exits on stdin EOF, stale\nmsi channel, nimbus test on scaffolded extensions\n([#2219](https://github.com/nimbus-agent/Nimbus/issues/2219))\n([7656ff3](https://github.com/nimbus-agent/Nimbus/commit/7656ff3435447778aa378624d468bb992565f502))\n* **gateway:** honest synthesis provenance, glossary and decisions\nduplicates, demo decisions, memory reason\n([#2221](https://github.com/nimbus-agent/Nimbus/issues/2221))\n([da990e8](https://github.com/nimbus-agent/Nimbus/commit/da990e85014930535c4b787f25216bba789b359d))\n* **gateway:** recreate missing sqlite-vec tables at boot and make the\nembedding backfill terminate\n([#2217](https://github.com/nimbus-agent/Nimbus/issues/2217))\n([affa73d](https://github.com/nimbus-agent/Nimbus/commit/affa73d39ade53eb3de6a5a954199166ab1cd124))\n* **gateway:** write sync_state.last_sync_at, one connected predicate,\nreconcile sticky unconfigured errors\n([#2220](https://github.com/nimbus-agent/Nimbus/issues/2220))\n([bf6c3e7](https://github.com/nimbus-agent/Nimbus/commit/bf6c3e76ae887364e728b36c9cac370f9d3b2a7f))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-29T17:46:45+02:00",
-          "tree_id": "e4b629571339800d48103277fc45735ac9c272e9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a3414e4da832d351fe2470dfe17c6862a2d05303"
-        },
-        "date": 1795967616327,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 191.3227330000027,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 192.2000656000011,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 243.59565299999812,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42f2507c33fd9f67469bd1f1c22aa88c60d680c4",
+          "message": "chore: release main (#2913)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.29.1</summary>\n\n##\n[12.29.1](https://github.com/nimbus-agent/Nimbus/compare/v12.29.0...v12.29.1)\n(2026-12-30)\n\n\n### Bug Fixes\n\n* **ipc:** an agent on the MCP server cannot approve its own request\n([#2914](https://github.com/nimbus-agent/Nimbus/issues/2914))\n([7b290cf](https://github.com/nimbus-agent/Nimbus/commit/7b290cfb29d265af00d739bfc729a73ced32a079))\n* single-quoted settings, a clearer team error and a line that says no\naction ran ([#2911](https://github.com/nimbus-agent/Nimbus/issues/2911))\n([d47feff](https://github.com/nimbus-agent/Nimbus/commit/d47feff0e105282972fc4fa4f5cc8862f002e5ef))\n* **team:** a colleague's Proton Mail tool never uses the owner's own\nBridge ([#2917](https://github.com/nimbus-agent/Nimbus/issues/2917))\n([ac609fa](https://github.com/nimbus-agent/Nimbus/commit/ac609fa164cc204792eaa806947841f0c871042e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-30T21:01:31+02:00",
+          "tree_id": "1ea11eba8fe6cf71dd4b3ce891596cedee80ee3c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/42f2507c33fd9f67469bd1f1c22aa88c60d680c4"
+        },
+        "date": 1798657909928,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 211.68115359999865,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 213.5280732999985,
             "unit": "ms"
           }
         ]
