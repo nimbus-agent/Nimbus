@@ -8,6 +8,8 @@ import type { Door, IndeterminateCause, MismatchCode } from "./vocabulary.ts";
 export interface ChainStatus {
   readonly ok: boolean;
   readonly reason?: string | undefined;
+  /** Audit rows without a checksum (`db/audit-verify.ts`), when they are all that is wrong. */
+  readonly gaps?: readonly number[] | undefined;
 }
 
 export interface ProposerGroup {
@@ -56,6 +58,8 @@ export interface ProposerProof {
      * capture is compared on its own audit and egress rows.
      */
     readonly foreignRows: number;
+    /** With the cause `audit_chain_broken`: the rows without a checksum, when they are all that is wrong. */
+    readonly auditGaps?: readonly number[];
     readonly notChecked: {
       /** Proposals accepted before this version recorded the label source. */
       readonly preVersionCaptures: number;

@@ -11,6 +11,14 @@ export interface ToastState {
   readonly text: string;
 }
 
+function brokenText(result: AuditVerifyResult): string {
+  const reason = result.reason === undefined ? "" : `: ${result.reason}`;
+  if (result.firstBreakAtId === undefined && (result.gaps ?? []).length > 0) {
+    return `Chain NOT PROVEN${reason}, a fault of versions up to 12.27.0. The other ${result.verifiedRows} rows are unbroken; whether entries are missing there cannot be proved.`;
+  }
+  return `Chain BROKEN at id ${result.firstBreakAtId ?? "unknown"}${reason}`;
+}
+
 /** Verifying the whole chain and exporting it to a file, with what each reports. */
 export function useAuditActions() {
   const setInFlight = useNimbusStore((s) => s.setAuditActionInFlight);
@@ -28,11 +36,7 @@ export function useAuditActions() {
           text: `Chain verified — ${result.verifiedRows} rows through id ${result.lastVerifiedId}.`,
         });
       } else {
-        const reasonSuffix = result.reason === undefined ? "" : `: ${result.reason}`;
-        setToast({
-          kind: "error",
-          text: `Chain BROKEN at id ${result.firstBreakAtId ?? "unknown"}${reasonSuffix}`,
-        });
+        setToast({ kind: "error", text: brokenText(result) });
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

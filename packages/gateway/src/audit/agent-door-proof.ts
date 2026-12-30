@@ -110,6 +110,7 @@ export function proveByProposer(db: Database, opts: ProofOptions): ProposerProof
       checkedCaptures: checked,
       unreadableRows: model.unreadable,
       foreignRows: selection.foreign,
+      ...(opts.audit.gaps === undefined ? {} : { auditGaps: opts.audit.gaps }),
       notChecked: { preVersionCaptures: preVersion, prunedGateRows: pruned },
     },
   };

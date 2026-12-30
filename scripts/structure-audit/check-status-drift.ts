@@ -28,8 +28,8 @@ import {
   maxCapture,
 } from "./check-status-drift/ceilings.ts";
 import { auditLanAdmittedSet } from "./check-status-drift/lan-admitted.ts";
-import { read } from "./check-status-drift/repo-files.ts";
 import { auditWriteRouteSurface } from "./check-status-drift/write-routes.ts";
+import { readDocSet, splitDocIssues } from "./doc-sets.ts";
 
 export { canonicalStaticRule } from "./check-status-drift/ceilings.ts";
 
@@ -55,7 +55,7 @@ export function auditStatusDrift(repoRoot: string): AuditResult {
       errors.push(`${rel}: status surface missing`);
       continue;
     }
-    const text = read(repoRoot, rel);
+    const text = readDocSet(repoRoot, rel);
 
     // "invariants through I<N>"
     for (const m of text.matchAll(/invariants?\s+through\s+I(\d+)/gi)) {
@@ -73,18 +73,17 @@ export function auditStatusDrift(repoRoot: string): AuditResult {
     }
   }
 
+  errors.push(...splitDocIssues(repoRoot));
   errors.push(...checkCeilingRanges(repoRoot, invI));
 
   // docs/SECURITY-INVARIANTS.md — the canonical invariant doc.
   const secInvRel = "docs/SECURITY-INVARIANTS.md";
   if (existsSync(join(repoRoot, secInvRel))) {
-    const sec = read(repoRoot, secInvRel);
-    // Highest "## I<N>" heading (line-anchored — ignores inline `## I28` examples).
+    const sec = readDocSet(repoRoot, secInvRel);
+    // Highest "I<N>" heading, a page title or a section (line-anchored — ignores inline `## I28` examples).
     const headingMax = maxCapture(sec, /^#{1,6}\s+I(\d+)\b/gm);
     if (headingMax !== undefined && headingMax !== invI) {
-      errors.push(
-        `${secInvRel}: highest "## I${headingMax}" heading != canonical invariant I${invI}`,
-      );
+      errors.push(`${secInvRel}: highest "I${headingMax}" heading != canonical invariant I${invI}`);
     }
     // "Current ceiling: invariants I1–I<N>"
     for (const m of sec.matchAll(/Current ceiling[^\n]*?I1[–—-]I?(\d+)/gi)) {

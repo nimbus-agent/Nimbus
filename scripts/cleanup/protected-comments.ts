@@ -5,7 +5,7 @@
 // A comment in this repo is frequently not prose. Two independent bodies of work read
 // comments as DATA:
 //
-//   1. `docs/SECURITY-INVARIANTS.md` carries an audited comment inventory - rows of the
+//   1. `docs/SECURITY-INVARIANTS.md` and its pages carry an audited comment inventory - rows of the
 //      form `path/to/file.ts:LINE | I13 | what that comment attests`. Deleting the comment
 //      does not fail a build; it silently turns a documented security attestation into a
 //      citation of nothing. That exact drift was found and fixed on http-routes.ts, where
@@ -24,8 +24,7 @@
 // surveyor and the stripper cannot disagree about what "load-bearing" means: one definition,
 // two readers. The same shape the gateway uses for I31's disclosure anchors.
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readDocSet } from "../structure-audit/doc-sets.ts";
 import { REPO_ROOT } from "./lib.ts";
 
 /**
@@ -113,11 +112,11 @@ export const MIN_CITED_FILES = 40;
 export class ProtectedSetUnavailableError extends Error {}
 
 export async function loadInvariantCitedFiles(
-  readDoc: (path: string) => Promise<string> = (p) => readFile(p, "utf8"),
+  readDoc: (path: string) => Promise<string> | string = (p) => readDocSet(REPO_ROOT, p),
 ): Promise<Set<string>> {
   let text: string;
   try {
-    text = await readDoc(join(REPO_ROOT, INVARIANT_DOC));
+    text = await readDoc(INVARIANT_DOC);
   } catch (cause) {
     throw new ProtectedSetUnavailableError(
       `Cannot read ${INVARIANT_DOC}; refusing to strip comments without knowing which are attested.`,

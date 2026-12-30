@@ -117,6 +117,21 @@ describe("AuditPanel — verify", () => {
     expect(toast.closest('[role="status"]')?.className).toContain("bg-red-700");
   });
 
+  it("explains an entry without a checksum instead of naming an unknown break", async () => {
+    auditVerifyMock.mockResolvedValueOnce({
+      ok: false,
+      verifiedRows: 480,
+      lastVerifiedId: 481,
+      gaps: [236],
+      reason: "row 236 was written by db repair without a checksum",
+    });
+    await renderWithRows(3);
+    fireEvent.click(screen.getByRole("button", { name: "Verify chain" }));
+    const toast = await screen.findByText(/Chain NOT PROVEN: row 236 was written by db repair/);
+    expect(toast.textContent).toContain("The other 480 rows are unbroken");
+    expect(toast.textContent).not.toContain("unknown");
+  });
+
   it("reports an Error rejection as a red verify-failed toast", async () => {
     auditVerifyMock.mockRejectedValueOnce(new Error("socket closed"));
     await renderWithRows(3);

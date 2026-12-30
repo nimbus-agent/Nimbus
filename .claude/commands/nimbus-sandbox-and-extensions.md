@@ -213,7 +213,7 @@ Flow: `nimbus scaffold extension <name> [--publisher <id>]` (a publishable templ
 
 1. **New spawn under `connectors/lazy-mesh/`:** wrap the spec literal in `wrapServerSpec(...)` at the site, pass `env: extensionProcessEnv(...)`, run `bun run audit:invariants`.
 2. **New admission of a confined execution:** gate on `canConfine(policy)` over the policy that actually spawns, before consent — never `isFullyActive()` / `degradedReason()`.
-3. **New or changed defense:** the triple rule — production wiring + `docs/SECURITY-INVARIANTS.md` entry + `security-invariants/` assertion in ONE commit; update the `CLAUDE.md` and `GEMINI.md` summaries (see `nimbus-security-invariants`).
+3. **New or changed defense:** the triple rule — production wiring + a page in `docs/security-invariants/` (listed in `docs/SECURITY-INVARIANTS.md`) + `security-invariants/` assertion in ONE commit; update the `CLAUDE.md` and `GEMINI.md` summaries (see `nimbus-security-invariants`).
 4. **Confinement claim:** add a per-platform integration test with a positive control (prove the unconfined run CAN do the thing first), and self-validate premises instead of `skipIf`.
 5. **New IPC method:** `checkLanMethodAllowed` is a denylist — add RCE-class / owner-approval methods to `ipc/lan-rpc.ts`; keep them off `ALLOWED_METHODS` in `packages/ui/src-tauri/src/gateway_bridge.rs` and add a Rust assertion (see `nimbus-ipc`, `nimbus-tauri-allowlist`); wire the outer routing match, not just the handler.
 6. **New run-grant field or check:** extend `readVerifiedExtensionForSpawn` AND `approveExtensionRun` through the one env builder `buildExtensionRunGrantEnv` — two copies drift into `ERR_EXTENSION_RUN_CHANGED` on every spawn.

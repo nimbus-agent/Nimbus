@@ -169,6 +169,23 @@ describe("formatReplay", () => {
     );
   });
 
+  it("an entry without a checksum is no break, and both are told when there are both", () => {
+    const audit = (over: object) =>
+      formatReplay(
+        replay({
+          ok: false,
+          verification: { audit: range({ ok: false, gaps: [6], ...over }), egress: null },
+        }) as never,
+      );
+    const gap = audit({ firstBreak: null, reason: "row 6" });
+    expect(gap).toContain("audit chain: NOT PROVEN over rows after #4 up to #9");
+    expect(gap).toContain("Row 6 was written by `nimbus db repair` without its checksum");
+    expect(gap).not.toContain("BROKEN");
+    const both = audit({ firstBreak: 8, reason: "row_hash mismatch at id 8" });
+    expect(both).toContain("audit chain: BROKEN at #8");
+    expect(both).toContain("mismatch at id 8. Row 6 was written by");
+  });
+
   it("no linked action says so", () => {
     expect(formatReplay(replay({ actions: [] }) as never)).toContain("No linked actions.");
   });

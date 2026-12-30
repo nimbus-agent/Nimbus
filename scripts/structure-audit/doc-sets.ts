@@ -4,7 +4,8 @@
  * The old path of a split document stays as its index, so a page that nobody lists there is a page nobody finds.
  * `doc-folders.test.ts` holds the two together. To split another document, add it to {@link SPLIT_DOCS}.
  */
-import { posix } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 
 import { blankFences } from "./doc-sections.ts";
 
@@ -16,8 +17,39 @@ export interface SplitDoc {
 }
 
 export const SPLIT_DOCS: readonly SplitDoc[] = [
+  { index: "docs/SECURITY-INVARIANTS.md", folder: "docs/security-invariants" },
   { index: "docs/schema-reference.md", folder: "docs/schema" },
 ];
+
+/** The pages of a split document, file name to text, in a stable order. */
+export function readPages(repoRoot: string, doc: SplitDoc): Map<string, string> {
+  const dir = join(repoRoot, doc.folder);
+  if (!existsSync(dir)) return new Map();
+  const names = readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .sort();
+  return new Map(names.map((f) => [f, readFileSync(join(dir, f), "utf8")]));
+}
+
+/** A document as one text: its index followed by all its pages, or just the file when it is not split. */
+export function readDocSet(repoRoot: string, path: string): string {
+  const index = readFileSync(join(repoRoot, path), "utf8");
+  const doc = SPLIT_DOCS.find((d) => d.index === path);
+  return doc === undefined ? index : [index, ...readPages(repoRoot, doc).values()].join("\n");
+}
+
+/**
+ * {@link docSetIssues} of every split document in a repository. An index that links no page is read as a document that is
+ * not split: the small repositories in tests hold such files. `doc-folders.test.ts` asks the real ones without that.
+ */
+export function splitDocIssues(repoRoot: string): string[] {
+  return SPLIT_DOCS.flatMap((doc) => {
+    const path = join(repoRoot, doc.index);
+    const index = existsSync(path) ? readFileSync(path, "utf8") : "";
+    if (pagesLinkedFrom(doc, index).size === 0) return [];
+    return docSetIssues(doc, index, readPages(repoRoot, doc));
+  });
+}
 
 /** What is wrong between an index and its pages (file name to text); empty when they agree. */
 export function docSetIssues(

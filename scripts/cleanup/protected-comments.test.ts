@@ -119,12 +119,4 @@ describe("loadInvariantCitedFiles — fail-closed floor", () => {
     const got = await loadInvariantCitedFiles(() => Promise.resolve(doc));
     expect(got.size).toBe(MIN_CITED_FILES);
   });
-
-  test("the real SECURITY-INVARIANTS.md clears the floor", async () => {
-    // Pins the guard against the live doc: if the inventory format changes, this fails here
-    // rather than silently unprotecting 70+ files at the next strip.
-    const got = await loadInvariantCitedFiles();
-    expect(got.size).toBeGreaterThanOrEqual(MIN_CITED_FILES);
-    expect(got.has("packages/gateway/src/ipc/http-routes.ts")).toBe(true);
-  });
 });

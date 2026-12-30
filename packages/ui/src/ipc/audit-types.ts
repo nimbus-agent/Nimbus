@@ -20,6 +20,8 @@ export interface AuditVerifyResult {
   readonly verifiedRows: number;
   readonly lastVerifiedId: number;
   readonly firstBreakAtId?: number;
+  /** Rows an old `nimbus db repair` wrote without their checksum; the check fails and goes on behind them. */
+  readonly gaps?: readonly number[];
   readonly reason?: string;
 }
 

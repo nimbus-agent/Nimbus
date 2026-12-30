@@ -16,7 +16,7 @@ description: >
 Every structural security defense in Nimbus must exist as **three things simultaneously** or it is not considered real:
 
 1. **Production wiring site** — an actual call site in production code, not just a function definition.
-2. **Entry in `docs/SECURITY-INVARIANTS.md`** — names the defense, its invariant ID (format `I<N>`), and the production wiring file and line.
+2. **A page in `docs/security-invariants/`** (`iNN-<slug>.md`, named like the test), with its row in the index `docs/SECURITY-INVARIANTS.md` — names the defense, its invariant ID (format `I<N>`), and the production wiring file and line.
 3. **Assertion in `packages/gateway/src/security-invariants/`** — fails if the wiring is removed.
 
 If any one of the three is missing, **do not claim the defense is active**. Search for all three before marking work done.
@@ -26,7 +26,7 @@ If any one of the three is missing, **do not claim the defense is active**. Sear
 The Phase 4 internal audit found three defenses (`extensionProcessEnv`, `checkLanMethodAllowed`, the `<tool_output>` envelope) that were **defined in code but had zero production callers**. The triple rule exists to prevent that failure mode. When adding a new defense, do all three of:
 
 - `grep` for the function name across `packages/gateway/src/` to confirm it has at least one production caller.
-- Add the `I<N>` row to `docs/SECURITY-INVARIANTS.md` with the wiring file:line.
+- Add the page `docs/security-invariants/iNN-<slug>.md` with the wiring file:line, and its row in `docs/SECURITY-INVARIANTS.md`.
 - Add a test in `security-invariants/` that fails if the wiring is removed (e.g., asserts a specific source file imports/calls the defense).
 
 ## HITL Invariants
@@ -92,13 +92,13 @@ A recent static+runtime defense. Same shape as `I15`: every gated action appends
 
 ## I30 — Web-Clipper Token Minting
 
-**The ceiling is `I73` (2026-12-23).** The two skill sections above cover only a few of them; read the full table in `docs/SECURITY-INVARIANTS.md` rather than a range typed here (this note went stale repeatedly). Later ones worth knowing exist: `I31` (disclosure integrity in synthesized briefs), `I33`/`D23` (sandboxed code execution), `I35`/`D26` (computer-use), `I41` (demo-rooted process), `I42` (user-MCP calls need the owner), `I43`/`D33` (extension spawn), `I44` (registry chain), `I47`/`D36` (role packs), `I53`/`D39`-`D41` (connector writes reach the model only through the owner-turn door), `I54`/`D42` (bound writes), `I55`/`D44` (standing approvals; `standing_approved` is produced only inside `approvalPhase`), `I56`/`D47` (LAN Noise sessions; no v1 wire since FS3), `I57`/`D46` (incident engine: (a) read-only assembly, (b) owner-run proposals, (c) owner runbooks), `I58`/`D49` (the agent door: an outside agent proposes only what the owner approved for agents by name), `I59`/`D50` (signed workflow import), `I60`/`D51` (saved generated tools offered to the model), `I61`/`D52` (episodic memory), `I65`/`D33(e)` (web-clip PDF download and its sandboxed extractor), `I66`/`D53` (the deps-update upstream read: one GitHub issue search, never-asked, ledgered), `I67` (customer identifiers masked at the IPC and HTTP write boundaries for every connection that is not the owner's; a reveal only by the owner's typed, human-only `guard.reveal`; a stand-in sent back by an outside origin refused first in `runGateChecks` and last in `modelWriteRefusal`; no static rule, three tests pin the wiring), `I68`/`D54` (a temporary AWS credential for infrastructure children when the owner names a role; never the stored key as a fallback). Static rules run D10–D59; a rule tied to no invariant exists too (D24, D25, D30, D31, D34, D35, D45, D48). Each invariant has a test in `packages/gateway/src/security-invariants/` named `i<NN>-*.test.ts`.
+**The ceiling is `I73` (2026-12-23).** The two skill sections above cover only a few of them; read the full list in `docs/SECURITY-INVARIANTS.md`, one page per invariant, rather than a range typed here (this note went stale repeatedly). Later ones worth knowing exist: `I31` (disclosure integrity in synthesized briefs), `I33`/`D23` (sandboxed code execution), `I35`/`D26` (computer-use), `I41` (demo-rooted process), `I42` (user-MCP calls need the owner), `I43`/`D33` (extension spawn), `I44` (registry chain), `I47`/`D36` (role packs), `I53`/`D39`-`D41` (connector writes reach the model only through the owner-turn door), `I54`/`D42` (bound writes), `I55`/`D44` (standing approvals; `standing_approved` is produced only inside `approvalPhase`), `I56`/`D47` (LAN Noise sessions; no v1 wire since FS3), `I57`/`D46` (incident engine: (a) read-only assembly, (b) owner-run proposals, (c) owner runbooks), `I58`/`D49` (the agent door: an outside agent proposes only what the owner approved for agents by name), `I59`/`D50` (signed workflow import), `I60`/`D51` (saved generated tools offered to the model), `I61`/`D52` (episodic memory), `I65`/`D33(e)` (web-clip PDF download and its sandboxed extractor), `I66`/`D53` (the deps-update upstream read: one GitHub issue search, never-asked, ledgered), `I67` (customer identifiers masked at the IPC and HTTP write boundaries for every connection that is not the owner's; a reveal only by the owner's typed, human-only `guard.reveal`; a stand-in sent back by an outside origin refused first in `runGateChecks` and last in `modelWriteRefusal`; no static rule, three tests pin the wiring), `I68`/`D54` (a temporary AWS credential for infrastructure children when the owner names a role; never the stored key as a fallback). Static rules run D10–D59; a rule tied to no invariant exists too (D24, D25, D30, D31, D34, D35, D45, D48). Each invariant has a test in `packages/gateway/src/security-invariants/` named `i<NN>-*.test.ts`.
 
 A web-clipper bearer token is minted **only** behind a live, owner-opened, single-use pairing window (`clips/pairing-window.ts`, opened via `nimbus clip pair`): with no window, `POST /v1/clips/pair/confirm` returns HTTP 403 (fail-closed, no mint); the window is in-memory only (a restart drops it) and minted tokens are Vault-stored + revocable. A runtime triple — production wiring (`clips/pairing-window.ts` + `ipc/http-write-routes/clips.ts` + `clips/clip-token-store.ts`) + the `SECURITY-INVARIANTS.md` I30 row + the no-mint-witness `I30` block in `i30-clip-pairing.test.ts`. Unlike `I29`, I30 has **no** static `D`-rule (runtime enforcement only). Deep dive: `docs/SECURITY-INVARIANTS.md` I30 + the web-clip HTTP surface in the `nimbus-http-write-surface` skill.
 
 ## When to Create a New Invariant Entry
 
-Add an invariant entry (`I<N>` row in `SECURITY-INVARIANTS.md` + test assertion) when you add:
+Add an invariant entry (a page in `docs/security-invariants/`, its row in `SECURITY-INVARIANTS.md` + test assertion) when you add:
 
 - A new HITL action type.
 - A new credential storage path.
@@ -113,8 +113,8 @@ Add an invariant entry (`I<N>` row in `SECURITY-INVARIANTS.md` + test assertion)
 When introducing or modifying a structural defense:
 
 - [ ] Production wiring site exists and has a real caller (`grep` to confirm).
-- [ ] `docs/SECURITY-INVARIANTS.md` has an `I<N>` row naming the defense + wiring file:line.
+- [ ] `docs/security-invariants/iNN-<slug>.md` names the defense + wiring file:line, and `docs/SECURITY-INVARIANTS.md` lists the page.
 - [ ] `packages/gateway/src/security-invariants/` has an assertion that fails if the wiring is removed.
 - [ ] If the defense gates an IPC method exposed to the UI, the method is in `ALLOWED_METHODS` and the count assertion is updated.
 - [ ] If the defense affects credentials, the field name matches the Pino `redact` patterns or is added explicitly.
-- [ ] When changing a wiring site, update both the test and `SECURITY-INVARIANTS.md` in the same commit. When retiring an invariant, delete the row — never leave it as documentation drift.
+- [ ] When changing a wiring site, update both the test and the invariant's page in the same commit. When retiring an invariant, delete the page and its row — never leave it as documentation drift.

@@ -869,7 +869,7 @@ jobs:
           ls -la dist/stage/SHA256SUMS*
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           token: ${{ steps.app-token.outputs.token }}
           files: dist/stage/*
@@ -950,7 +950,7 @@ jobs:
           BASE="https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}"
           bun ../scripts/build-update-manifest.ts --version "$V" --output latest.json --base-url "$BASE"
       - name: Upload latest.json to release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           token: ${{ steps.app-token.outputs.token }}
           files: manifest-build/latest.json

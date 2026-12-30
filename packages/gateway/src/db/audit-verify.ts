@@ -14,12 +14,64 @@ export type AuditVerifyOptions = {
 };
 
 export type AuditVerifyResult = {
+  /** False with a break AND with a gap: neither proves that the log is whole. */
   ok: boolean;
   verifiedRows: number;
   lastVerifiedId: number;
   firstBreakAtId?: number;
+  /**
+   * The entries `nimbus db repair` wrote without their hashes (up to 12.27.0). The writer began a new chain after each,
+   * so the check goes on behind it. Whether entries are missing at such a place cannot be proved. Absent without one.
+   */
+  gaps?: number[];
   reason?: string;
 };
+
+type AuditVerifyRow = {
+  id: number;
+  action_type: string;
+  hitl_status: string;
+  action_json: string;
+  timestamp: number;
+  row_hash: string | null;
+  prev_hash: string | null;
+  federation_json?: string | null;
+};
+
+/** Only this one known fault: any other row without its hashes is a break. */
+function isRepairGap(r: AuditVerifyRow): boolean {
+  return r.action_type === "db.repair" && r.row_hash === null && r.prev_hash === null;
+}
+
+/** Which hash of the row does not fit behind `prev`, if one does not. */
+function brokenHash(r: AuditVerifyRow, prev: string): "prev_hash" | "row_hash" | undefined {
+  if (r.prev_hash !== prev) return "prev_hash";
+  const expected = computeAuditRowHash({
+    prevHash: prev,
+    actionType: r.action_type,
+    hitlStatus: r.hitl_status,
+    actionJson: r.action_json,
+    timestamp: r.timestamp,
+    federationJson: r.federation_json ?? null,
+  });
+  return expected === r.row_hash ? undefined : "row_hash";
+}
+
+function gapReason(gaps: readonly number[]): string {
+  const [first] = gaps;
+  return gaps.length === 1
+    ? `row ${String(first)} was written by db repair without a checksum`
+    : `${String(gaps.length)} rows, the first is ${String(first)}, were written by db repair without a checksum`;
+}
+
+/** The hash the walk after `fromId` starts from. */
+function anchorHash(idx: LocalIndex, fromId: number): string {
+  if (fromId <= 0) return GENESIS_HASH;
+  const row = idx.rawDb.query(`SELECT row_hash FROM audit_log WHERE id = ?`).get(fromId) as {
+    row_hash: string | null;
+  } | null;
+  return row?.row_hash ?? GENESIS_HASH;
+}
 
 export function verifyAuditChain(idx: LocalIndex, opts: AuditVerifyOptions): AuditVerifyResult {
   // `federation_json` is a V33 column; SELECT it only when present so verification works on a
@@ -29,16 +81,6 @@ export function verifyAuditChain(idx: LocalIndex, opts: AuditVerifyOptions): Aud
   const fromId = Math.max(0, Math.floor(opts.fromId));
   const toId = opts.toId === undefined ? Number.MAX_SAFE_INTEGER : Math.floor(opts.toId);
   if (toId < fromId) throw new RangeError("verifyAuditChain: toId is below fromId");
-  type AuditVerifyRow = {
-    id: number;
-    action_type: string;
-    hitl_status: string;
-    action_json: string;
-    timestamp: number;
-    row_hash: string;
-    prev_hash: string;
-    federation_json?: string | null;
-  };
   // Read in id-ordered pages so memory is bounded by one page, not by the table; the walk, its
   // result and its first-break id are the same as one read of every row.
   const page = idx.rawDb.query<AuditVerifyRow, [number, number, number]>(
@@ -46,55 +88,39 @@ export function verifyAuditChain(idx: LocalIndex, opts: AuditVerifyOptions): Aud
        FROM audit_log WHERE id > ? AND id <= ? ORDER BY id ASC LIMIT ?`,
   );
 
-  let prev =
-    opts.fromId > 0
-      ? ((
-          idx.rawDb.query(`SELECT row_hash FROM audit_log WHERE id = ?`).get(opts.fromId) as
-            | { row_hash: string }
-            | undefined
-        )?.row_hash ?? GENESIS_HASH)
-      : GENESIS_HASH;
-
+  let prev = anchorHash(idx, opts.fromId);
   let verified = 0;
   let lastId = opts.fromId;
+  const gaps: number[] = [];
+  const result = (breakAt?: { id: number; hash: string }): AuditVerifyResult => {
+    const base = {
+      ok: breakAt === undefined && gaps.length === 0,
+      verifiedRows: verified,
+      lastVerifiedId: lastId,
+      ...(gaps.length === 0 ? {} : { gaps, reason: gapReason(gaps) }),
+    };
+    if (breakAt === undefined) return base;
+    const { id, hash } = breakAt;
+    return { ...base, firstBreakAtId: id, reason: `${hash} mismatch at id ${String(id)}` };
+  };
 
   let after = fromId;
   for (;;) {
     const rows = page.all(after, toId, VERIFY_PAGE_ROWS);
     for (const r of rows) {
-      if (r.prev_hash !== prev) {
-        return {
-          ok: false,
-          verifiedRows: verified,
-          lastVerifiedId: lastId,
-          firstBreakAtId: r.id,
-          reason: `prev_hash mismatch at id ${String(r.id)}`,
-        };
+      after = r.id;
+      if (isRepairGap(r)) {
+        gaps.push(r.id);
+        prev = GENESIS_HASH;
+        continue;
       }
-      const expected = computeAuditRowHash({
-        prevHash: prev,
-        actionType: r.action_type,
-        hitlStatus: r.hitl_status,
-        actionJson: r.action_json,
-        timestamp: r.timestamp,
-        federationJson: r.federation_json ?? null,
-      });
-      if (expected !== r.row_hash) {
-        return {
-          ok: false,
-          verifiedRows: verified,
-          lastVerifiedId: lastId,
-          firstBreakAtId: r.id,
-          reason: `row_hash mismatch at id ${String(r.id)}`,
-        };
-      }
-      prev = r.row_hash;
+      const hash = brokenHash(r, prev);
+      if (hash !== undefined) return result({ id: r.id, hash });
+      prev = r.row_hash ?? GENESIS_HASH;
       verified += 1;
       lastId = r.id;
-      after = r.id;
     }
     if (rows.length < VERIFY_PAGE_ROWS) break;
   }
-
-  return { ok: true, verifiedRows: verified, lastVerifiedId: lastId };
+  return result();
 }
