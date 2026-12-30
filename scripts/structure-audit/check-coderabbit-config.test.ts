@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { parse } from "yaml";
 
+import { readDocSet } from "./doc-sets.ts";
+
 /**
  * The CodeRabbit config's effect — better review comments — is not machine
  * checkable, and this file does not pretend otherwise. What IS checkable is
@@ -84,13 +86,13 @@ describe("the monorepo's .coderabbit.yaml", () => {
   });
 
   test("every invariant cited in an instruction exists in docs/SECURITY-INVARIANTS.md", () => {
-    const doc = readFileSync(join(ROOT, "docs", "SECURITY-INVARIANTS.md"), "utf8");
+    const doc = readDocSet(ROOT, "docs/SECURITY-INVARIANTS.md");
 
-    // Real invariants are `## I<n> — ...` headings. Mentions elsewhere in the
+    // Real invariants are `# I<n> — ...` page titles. Mentions elsewhere in the
     // doc include a worked example for adding the NEXT invariant, which must
     // not count as existing.
     const defined = new Set(
-      [...doc.matchAll(/^##\s+(I\d+)\b/gm)].map((m) => m[1]).filter((x): x is string => !!x),
+      [...doc.matchAll(/^#{1,2}\s+(I\d+)\b/gm)].map((m) => m[1]).filter((x): x is string => !!x),
     );
     expect(defined.size).toBeGreaterThan(20);
 

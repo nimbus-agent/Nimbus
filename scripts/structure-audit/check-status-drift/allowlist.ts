@@ -1,6 +1,7 @@
 /** The size of the renderer allowlist (I7), as docs and the skill state it. */
 
-import { read, readAll } from "./repo-files.ts";
+import { readDocSet } from "../doc-sets.ts";
+import { readAll } from "./repo-files.ts";
 
 /**
  * I7 — `allowlist_exact_size`. The Rust `assert_eq!` is canonical; the prose ledger in
@@ -16,7 +17,7 @@ export function auditAllowlistSize(repoRoot: string): string[] {
   const asserted = /ALLOWED_METHODS\.len\(\),\s*(\d+)/.exec(rs)?.[1];
   if (asserted === undefined) return ["could not find the ALLOWED_METHODS.len() assertion"];
   const errors: string[] = [];
-  const sec = read(repoRoot, "docs/SECURITY-INVARIANTS.md");
+  const sec = readDocSet(repoRoot, "docs/SECURITY-INVARIANTS.md");
   for (const m of sec.matchAll(/(\d+),?\s*the current `allowlist_exact_size`/gi)) {
     if (m[1] !== asserted) {
       errors.push(

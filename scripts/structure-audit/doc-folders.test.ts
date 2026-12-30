@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { loadInvariantCitedFiles, MIN_CITED_FILES } from "../cleanup/protected-comments.ts";
 import { docSetIssues, SPLIT_DOCS, type SplitDoc, unlistedTables } from "./doc-sets.ts";
 import { REPO_ROOT } from "./lib.ts";
 
@@ -24,6 +25,16 @@ describe("a document split into pages", () => {
     const pages = pagesOf(doc);
     expect([...pages.values()].join("\n")).toContain("CREATE TABLE item (");
     expect(unlistedTables(read(doc.index), pages)).toEqual([]);
+  });
+});
+
+describe("the comments the invariant pages cite", () => {
+  test("the real SECURITY-INVARIANTS.md clears the floor", async () => {
+    // Pins the guard against the live doc: if the inventory format changes, this fails here
+    // rather than silently unprotecting 70+ files at the next strip.
+    const got = await loadInvariantCitedFiles();
+    expect(got.size).toBeGreaterThanOrEqual(MIN_CITED_FILES);
+    expect(got.has("packages/gateway/src/ipc/http-routes.ts")).toBe(true);
   });
 });
 
