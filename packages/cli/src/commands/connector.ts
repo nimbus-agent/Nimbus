@@ -5,9 +5,9 @@ import {
   runConnectorLifecycle,
   runConnectorList,
   runConnectorSetInterval,
-  runConnectorSync,
 } from "./connector/list.ts";
 import { runConnectorReindex, runConnectorRemove } from "./connector/remove.ts";
+import { runConnectorSync } from "./connector/sync.ts";
 import { ADD_MCP_USAGE } from "./connector-add-mcp-args.ts";
 import { runConnectorDetect } from "./connector-detect.ts";
 import { runConnectorMigrate } from "./connector-migrate.ts";

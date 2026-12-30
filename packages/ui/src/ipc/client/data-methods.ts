@@ -1,6 +1,7 @@
 /** Backup, restore and deletion of the data. */
 
 import { invoke } from "@tauri-apps/api/core";
+import { isRecord } from "../is-record";
 import type {
   DataDeleteResult,
   DataExportResult,
@@ -10,7 +11,7 @@ import type {
   ImportPick,
 } from "../types";
 import type { NimbusIpcClient } from "./client-types";
-import { assertShape, isRecord, parseError } from "./replies";
+import { assertShape, parseError } from "./replies";
 
 export const dataMethods: Pick<
   NimbusIpcClient,

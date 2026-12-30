@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/ipc/client");
+vi.mock("../../src/hooks/useRolePacks", () => ({ useRolePacks: () => ({ catalog: null }) }));
 
 import { callMock } from "../../src/ipc/__mocks__/client";
 import { Syncing } from "../../src/pages/onboarding/Syncing";

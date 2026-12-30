@@ -12,6 +12,8 @@ export type ConnectorFlags = {
   kubeconfig?: string;
   kubeContext?: string;
   full?: boolean;
+  /** `sync`: do not wait for the end. */
+  noWait?: boolean;
   enable?: boolean;
   help?: boolean;
   awsAccessKey?: string;
@@ -115,6 +117,9 @@ const FLAG_ACTIONS: Readonly<Record<string, FlagAction>> = {
   "--force": (_q, t) => {
     t.full = true;
   },
+  "--no-wait": (_q, t) => {
+    t.noWait = true;
+  },
   "--enable": (_q, t) => {
     t.enable = true;
   },
@@ -152,9 +157,9 @@ const FLAG_ACTIONS: Readonly<Record<string, FlagAction>> = {
   "--private-key-file": makeTrimmedAssign("--private-key-file", "snowflakePrivateKeyFile"),
 };
 
-/** The flags of a sign-in; `nimbus connector help` names each. The three others belong to help and to `sync`. */
+/** The flags of a sign-in; `nimbus connector help` names each. The four others belong to help and to `sync`. */
 export const SIGN_IN_FLAGS: readonly string[] = Object.keys(FLAG_ACTIONS).filter(
-  (flag) => flag.startsWith("--") && !["--help", "--full", "--force"].includes(flag),
+  (flag) => flag.startsWith("--") && !["--help", "--full", "--force", "--no-wait"].includes(flag),
 );
 
 export function parseFlags(args: string[]): ConnectorFlags {

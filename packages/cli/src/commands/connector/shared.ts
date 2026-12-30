@@ -1,6 +1,7 @@
 import type { IPCClient } from "../../ipc-client/index.ts";
 import type { ConsentChoice } from "../../lib/interactive-ipc-handlers.ts";
 import { withGatewayIpc } from "../../lib/with-gateway-ipc.ts";
+import type { SyncProgress } from "./sync-progress.ts";
 
 export type SyncStatus = {
   serviceId: string;
@@ -13,6 +14,8 @@ export type SyncStatus = {
   consecutiveFailures: number;
   healthState?: string;
   healthRetryAfterMs?: number | null;
+  /** Present while a sync runs or waits for its turn; an older gateway never sends it. */
+  progress?: SyncProgress;
 };
 
 export type SyncTelemetryEntry = {

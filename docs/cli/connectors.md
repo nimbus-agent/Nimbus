@@ -18,6 +18,8 @@ nimbus connector list --json | jq -r '.[] | select(.healthState != "healthy") | 
 
 **`--json` shape.** A JSON array of the raw `connector.listStatus` rows — `serviceId`, `status`, `lastSyncAt`, `nextSyncAt`, `intervalMs`, `itemCount`, `lastError`, `consecutiveFailures`, `healthState`, `healthRetryAfterMs` (timestamps are epoch ms or `null`, not the relative "5m ago" strings the table renders). With no connectors registered the output is `[]`, not the human "No connectors registered yet" hint.
 
+**A sync that runs or waits for its turn** is named under the table ("Syncing now:") with its time, the items saved so far and its last activity, or how many other syncs are ahead of it. In `--json`, and in `connector status`, that is the row's `progress`: `phase` (`queued`, `working` or `waiting`), `startedAt`, `itemsSaved`, `lastActivityAt`, `waitingUntil` and `queuedBehind`. The field is absent when no sync of the service runs or waits.
+
 ---
 
 ## `nimbus connector status <name>`
@@ -40,7 +42,23 @@ Trigger an immediate sync for a connector. It also refreshes what the connector 
 ```bash
 nimbus connector sync github
 nimbus connector sync google_drive
+nimbus connector sync google_drive --no-wait   # Return once the gateway has accepted it
 ```
+
+**In a terminal** one line shows how far the sync is until all of it is done, and then the result:
+
+```text
+google_drive   queued behind 2 other syncs
+google_drive   working   2m 10s   1,240 items   last activity 1s ago
+google_drive   waiting   3m 5s   1,240 items   request limit of the service, goes on in 40s
+google_drive   working   6m 2s   1,240 items   no sign of life for 2m 0s: it may be stuck
+```
+
+"It may be stuck" appears after two minutes without a request or a saved item. Nimbus stops nothing because of it: a connector that makes one long call (a cloud's command-line tool, a large download, IMAP) can look like this and still be working. Items are the ones saved, changed ones included; cost data and code ownership show activity but no count. No percentage is shown, because most services do not say how much there is. Ctrl+C stops the watching, not the sync.
+
+**Without a terminal** (a script, a pipe) there is no live line: the command returns when the first part of the sync is done, and prints `Synced: <name>`. The rest of a long sync goes on in the background.
+
+**Exit codes:** `0` = synced, or accepted with `--no-wait`; `1` = the sync failed or was refused, with the reason; `130` = Ctrl+C.
 
 ---
 

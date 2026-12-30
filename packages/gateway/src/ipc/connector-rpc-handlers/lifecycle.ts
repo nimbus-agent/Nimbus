@@ -117,8 +117,14 @@ export async function handleConnectorSync(
   refuseWhileRateLimited(localIndex.getDatabase(), id);
   // `full` is applied by the scheduler as the forced run starts, not here: a run already in
   // flight would write its cursor back over a clear made now.
+  const opts = { full: rec?.["full"] === true };
+  if (rec?.["wait"] === false) {
+    syncScheduler.enqueueForceSync(id, opts);
+    // `accepted` tells the caller that this gateway knows `wait`; an older one answers when it is done.
+    return { kind: "hit", value: { ok: true, accepted: true } };
+  }
   try {
-    await syncScheduler.forceSync(id, { full: rec?.["full"] === true });
+    await syncScheduler.forceSync(id, opts);
   } catch (err) {
     throw explainSyncFailure(id, err);
   }

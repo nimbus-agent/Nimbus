@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router";
 import { ConnectAnother } from "../../components/connectors/ConnectAnother";
+import { SyncingNow } from "../../components/connectors/SyncingNow";
 import { PanelError } from "../../components/settings/PanelError";
 import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
@@ -10,6 +11,7 @@ import { useGatewayNotifications } from "../../hooks/useGatewayNotifications";
 import { useIpcQuery } from "../../hooks/useIpcQuery";
 import { createIpcClient } from "../../ipc/client";
 import { toConnectorStatuses } from "../../ipc/connector-status";
+import { runningSyncs } from "../../ipc/sync-progress";
 import type {
   ConnectorConfigChangedPayload,
   ConnectorHealth,
@@ -36,8 +38,8 @@ const DEPTH_OPTIONS = [
 const DEBOUNCE_MS = 500;
 
 const STATUS_POLL_MS = 30_000;
-/** While the owner connects a service, perhaps in a terminal. */
-const CONNECTING_POLL_MS = 5_000;
+/** While the owner connects a service, perhaps in a terminal, and while a sync runs. */
+const BUSY_POLL_MS = 5_000;
 
 function dotClass(h: ConnectorHealth): string {
   switch (h) {
@@ -242,6 +244,7 @@ export function ConnectorsPanel() {
   const [searchParams] = useSearchParams();
 
   const [connecting, setConnecting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const openerRef = useRef<HTMLButtonElement>(null);
 
   const offline = connectionState === "disconnected";
@@ -258,11 +261,12 @@ export function ConnectorsPanel() {
     refetch,
   } = useIpcQuery<unknown>(
     "connector.listStatus",
-    connecting ? CONNECTING_POLL_MS : STATUS_POLL_MS,
+    connecting || syncing ? BUSY_POLL_MS : STATUS_POLL_MS,
   );
 
   useEffect(() => {
     if (listStatusRows === null) return;
+    setSyncing(runningSyncs(listStatusRows, Date.now()).length > 0);
     setConnectorsList(toConnectorStatuses(listStatusRows).map(asPersistedRow));
   }, [listStatusRows, setConnectorsList]);
 
@@ -342,6 +346,7 @@ export function ConnectorsPanel() {
           onClose={closeConnecting}
         />
       )}
+      <SyncingNow syncs={runningSyncs(listStatusRows, Date.now())} names={names} />
       <ul className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-md">
         {rows.map(({ row: r, name }) => (
           <ConnectorRow

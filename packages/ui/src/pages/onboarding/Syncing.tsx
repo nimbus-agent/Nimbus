@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { SyncingNow } from "../../components/connectors/SyncingNow";
+import { useConnectorNames } from "../../hooks/useConnectorNames";
+import { useIpcQuery } from "../../hooks/useIpcQuery";
 import { createIpcClient } from "../../ipc/client";
 import { diagConnectorCount, diagItemCount } from "../../ipc/gateway-replies";
+import { runningSyncs } from "../../ipc/sync-progress";
 import type { DiagSnapshot } from "../../ipc/types";
 
 export function Syncing() {
@@ -9,6 +13,8 @@ export function Syncing() {
   const [snap, setSnap] = useState<DiagSnapshot | null>(null);
   const [lastUpdate, setLastUpdate] = useState<number>(Date.now());
   const autoCompleted = useRef(false);
+  const names = useConnectorNames();
+  const { data: statusRows } = useIpcQuery<unknown>("connector.listStatus", 5000);
 
   useEffect(() => {
     const client = createIpcClient();
@@ -97,6 +103,9 @@ export function Syncing() {
             Updated <strong>{ageSeconds}s ago</strong>
           </span>
         </div>
+      </div>
+      <div style={{ marginTop: 16 }}>
+        <SyncingNow syncs={runningSyncs(statusRows, Date.now())} names={names} />
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 32 }}>
         <button

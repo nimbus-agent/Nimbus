@@ -753,7 +753,7 @@
       "packages/ui/src/hooks/useApprovals.ts#isRecord",
       "packages/ui/src/hooks/useCaptures.ts#isRecord",
       "packages/ui/src/hooks/useOncallBriefs.ts#isRecord",
-      "packages/ui/src/ipc/client/replies.ts#isRecord",
+      "packages/ui/src/ipc/is-record.ts#isRecord",
       "packages/ui/src/lib/catalog-names.ts#isRecord",
       "packages/ui/src/onboarding/connect-suggestions.ts#isRecord",
       "packages/ui/src/onboarding/decisions-progress.ts#isRecord",
