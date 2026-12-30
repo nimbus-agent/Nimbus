@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798638836040,
+  "lastUpdate": 1798640426242,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "da990e85014930535c4b787f25216bba789b359d",
-          "message": "fix(gateway): honest synthesis provenance, glossary and decisions duplicates, demo decisions, memory reason (#2221)\n\nFixes from a manual test pass on v11.22.0 with local `qwen3:14b`\nsynthesis (`[agents] synthesis = \"local\"`). BUG-08 and BUG-07 were\nreproduced live.\n\nNote: the tester's diagnosis (qwen3 thinking tokens) is false.\n`think:false` is already sent and pinned by a test. This PR only renames\nthe misleading `OLLAMA_DISABLE_THINKING` to `OLLAMA_THINK`.\n\n## BUG-08 / BUG-16a: \"_Synthesized by qwen3:14b (local)._\" on briefs the\nmodel did not change\n`used: true` only meant \"the model returned contract-passing text\", so\nempty or echoed briefs were stamped. For example, `nimbus decisions\n--since 90d` and `changelog --since 30d` took 0.0–0.3 s and carried the\nstamp. New `agents/_lib/synthesis-guards.ts` adds two checks:\n- **Pre-call.** If the rewritable body (reserved sections excluded) is\nonly headings, blanks and italic notes, the model is not prompted, and\nprovenance is `{attempted:false, reason:\"nothing_to_rewrite\"}`.\n- **Post-call.** If the reassembled rewrite equals the deterministic\nrender (whitespace- and italic-insensitive), provenance is\n`{attempted:true, used:false, reason:\"unchanged\"}`.\n- **I31.** Neither path can make a brief say less, because both ship the\ndeterministic render. The I31 doc entry is updated in the same commit,\nwith a new enforcement test that both paths still ship every reserved\nsection.\n- **CLI.** `incident investigate/postmortem --synthesize` print an\nhonest line instead of \"Prose sections rewritten by …\".\n\n## BUG-16b\n`incident update --synthesize` now instructs the model to replace `_No\nlead written._` with one paragraph of at most 600 characters (shared\n`UPDATE_LEAD_MAX`). It reports `no_lead` when the model did not write\none.\n\n## BUG-17(1)\nThe `nimbus incident` usage line for `update` lists every flag. A drift\ntest pins it against `UPDATE_USAGE`.\n\n## BUG-07: `nimbus glossary` lists every term twice\n- **Duplication.** List mode gave the model a body of just `# Glossary`,\nand it wrote its own term list above the reserved `## Terms`. The\npre-call guard now skips that call.\n- **Case and separator variants.** `quick-ask` / `Quick Ask` are\ncollapsed on read (`glossary/glossary-collapse.ts`, using the existing\nbut unwired `separatorFoldedKey`). Stored rows are not merged.\n\n## BUG-14: demo decisions show \"0 found\", plus a real duplicate-row bug\n- **Duplicate rows, affects real users.** The decisions pass mined\n`${title}. ${body}`, and Slack-style titles are a truncated prefix of\nthe body, so each decision was stored twice. `mineableText()` drops such\na title. Existing duplicates clear with `nimbus decisions --rebuild`.\n- **Demo.** The two demo decisions open with a `Decision:` cue and score\nabout 0.31, over the default 0.3 floor (they were 0.21).\n\n## BUG-15\n`memory.*` now says why episodic memory is unavailable (demo gateway, no\nsession store, or schema below V107), keeping the\n`ERR_MEMORY_UNAVAILABLE:` prefix.\n\n## Test plan\n- New: `synthesis-guards` behaviour in the `synthesize*` and I31 tests,\n`incident-usage-drift.test.ts`, `glossary-collapse.test.ts`, the\ndecisions dedupe and `demo/seed.test.ts` regressions (the latter fails\nwithout the corpus change), and `memory-rpc.test.ts`.\n- Existing runner tests that fed an empty-state brief to a fake runner\nnow expect `nothing_to_rewrite`. The socket, HTTP and ChatOps runner\nproofs use `ownership`, which has prose on an empty index.\n- `bun test` over agents, glossary, decisions, demo, update-synthesis,\nipc, security-invariants, llm and the CLI commands: 13247 pass, 1 fail.\nThe failure is the I15 behavioural write-grant test, which fails\nidentically on clean `main` on this machine, so it is environmental.\n- `bun run preflight:fast`: passed.\n\nNo migration, invariant or allowlist change. Part of a batch; the\nCHANGELOG, README and status lines land in a follow-up docs PR once the\nbatch merges.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T13:38:08Z",
-          "tree_id": "1d1d9e2948ba56fd0536749db5adcf45c12d9264",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/da990e85014930535c4b787f25216bba789b359d"
-        },
-        "date": 1795959937350,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 187.57531034999937,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 189.34028639999923,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 291.24558829999916,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7b290cfb29d265af00d739bfc729a73ced32a079",
+          "message": "fix(ipc): an agent on the MCP server cannot approve its own request (#2914)\n\nThe gateway asks for an approval on the connection that wants the action, and did not check who answers. In a test, a small program declared `mcp`, called `connector.remove`, answered its own question with yes, and the connector was removed. It could also pause a connector, which asks nothing.\n\n**What changes (I63)**\n- A connection that declared `mcp` is never asked for an approval and cannot answer one (`CONSENT_ANSWER_BY_KIND`).\n- It may call only what the Nimbus MCP server uses (`MCP_METHODS` and the read-only `agents.*`). Anything else gets `ERR_MCP_FORBIDDEN_METHOD` before the proof and before routing, so nothing is read or prepared for it.\n- A program that never said what it is may still answer. The gateway's log says once per connection that a later release refuses this, the same two steps as for the audit reads.\n- Terminal, desktop app and VS Code: no change.\n\n**Not claimed**\n- A program's kind is its own claim. One that says it is the CLI, the desktop app or an editor can still approve its own request. It runs with the owner's rights and could read Nimbus's files anyway. The I63 page, the agent guide and the changelog say so.\n\n**Tests**\n- New: over a real connection, every listed method passes for `mcp` and others are refused; a kind declared only after the question cannot approve, and nothing is left waiting.\n- New: the list is compared with the MCP server's own source, so a new tool that forgets it fails in CI.\n- Changed: tests that expected the older per-method refusals for `mcp` now expect the new one. The checks behind it stay covered through the undeclared and editor connections in the same tests. Three masking tests use an undeclared connection, because `mcp` no longer reaches a model turn.\n- Gateway (ipc, security-invariants, engine, connectors, guard), CLI, all gateway end-to-end tests, scripts, `preflight:fast`.\n\nThe design was reviewed by Antigravity (approved with changes, worked in).\n\n**Who must act:** authors of an own program that answers approval questions: declare its kind.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T16:11:13+02:00",
+          "tree_id": "28453020b9b9bbfccf4d907a98f977db88700d39",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7b290cfb29d265af00d739bfc729a73ced32a079"
+        },
+        "date": 1798640420793,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.68420255000365,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 208.7096903500038,
             "unit": "ms"
           }
         ]
