@@ -77,36 +77,42 @@ function requestOf(query: FindingQuery): Record<string, unknown> {
   }
 }
 
-export function guarddutyClient(run: RunAws): GuarddutyClient {
-  const ask = async (
-    thing: string,
-    region: string | null,
-    ids: readonly string[],
-    args: string[],
-    listKey: string,
-  ): Promise<{ readonly list: readonly unknown[]; readonly cut: boolean }> => {
-    const known = region === null || isAwsRegion(region);
-    const what = `GuardDuty ${thing} in ${known ? (region ?? "the profile's own Region") : "an unknown Region"}`;
-    if (!known || !ids.every(isGuarddutyId)) {
-      throw new GuarddutyError("failed", unexpectedAnswer(what));
-    }
-    const answer = await run([...args, ...(region === null ? [] : ["--region", region])]);
-    if (!answer.ok) {
-      const state = NOT_ALLOWED.test(answer.stderr ?? "") ? "not_allowed" : "failed";
-      throw new GuarddutyError(state, awsCliFailed(what, answer.stderr));
-    }
-    const body = parseAwsReply(answer.text);
-    const list = asRecord(body)?.[listKey];
-    if (!Array.isArray(list)) {
-      throw new GuarddutyError("failed", unreadableAnswer(what, answer.text));
-    }
-    return { list, cut: awsNextToken(body, "NextToken") !== null };
-  };
-  const idsOf = (what: string, list: readonly unknown[]): readonly string[] => {
-    if (list.every(isGuarddutyId)) return list;
-    throw new GuarddutyError("failed", unexpectedAnswer(what));
-  };
+type Asked = {
+  readonly thing: string;
+  readonly region: string | null;
+  /** The ids in the command. Checked before it is started. */
+  readonly ids: readonly string[];
+  readonly args: string[];
+  readonly listKey: string;
+};
 
+async function askList(
+  run: RunAws,
+  { thing, region, ids, args, listKey }: Asked,
+): Promise<{ readonly list: readonly unknown[]; readonly cut: boolean }> {
+  const known = region === null || isAwsRegion(region);
+  const where = known ? (region ?? "the profile's own Region") : "an unknown Region";
+  const what = `GuardDuty ${thing} in ${where}`;
+  if (!known || !ids.every(isGuarddutyId)) {
+    throw new GuarddutyError("failed", unexpectedAnswer(what));
+  }
+  const answer = await run([...args, ...(region === null ? [] : ["--region", region])]);
+  if (!answer.ok) {
+    const state = NOT_ALLOWED.test(answer.stderr ?? "") ? "not_allowed" : "failed";
+    throw new GuarddutyError(state, awsCliFailed(what, answer.stderr));
+  }
+  const body = parseAwsReply(answer.text);
+  const list = asRecord(body)?.[listKey];
+  if (!Array.isArray(list)) throw new GuarddutyError("failed", unreadableAnswer(what, answer.text));
+  return { list, cut: awsNextToken(body, "NextToken") !== null };
+}
+
+function idsOf(what: string, list: readonly unknown[]): readonly string[] {
+  if (list.every(isGuarddutyId)) return list;
+  throw new GuarddutyError("failed", unexpectedAnswer(what));
+}
+
+export function guarddutyClient(run: RunAws): GuarddutyClient {
   return {
     async profileRegion() {
       const { ok, text } = await run(["configure", "get", "region"]);
@@ -115,29 +121,42 @@ export function guarddutyClient(run: RunAws): GuarddutyClient {
     },
     async detector(region) {
       const args = ["guardduty", "list-detectors"];
-      const { list } = await ask("detectors", region, [], args, "DetectorIds");
+      const { list } = await askList(run, {
+        thing: "detectors",
+        region,
+        ids: [],
+        args,
+        listKey: "DetectorIds",
+      });
       return idsOf("GuardDuty detectors", list)[0] ?? null;
     },
     async findingIds(region, detectorId, query, max) {
       const request = JSON.stringify({ DetectorId: detectorId, ...requestOf(query) });
-      const { list, cut } = await ask(
-        "list of findings",
+      const { list, cut } = await askList(run, {
+        thing: "list of findings",
         region,
-        [detectorId, ...(query.kind === "ids" ? query.ids : [])],
-        ["guardduty", "list-findings", "--cli-input-json", request, "--max-items", String(max)],
-        "FindingIds",
-      );
+        ids: [detectorId, ...(query.kind === "ids" ? query.ids : [])],
+        args: [
+          "guardduty",
+          "list-findings",
+          "--cli-input-json",
+          request,
+          "--max-items",
+          String(max),
+        ],
+        listKey: "FindingIds",
+      });
       return { ids: idsOf("GuardDuty list of findings", list), cut };
     },
     async findings(region, detectorId, ids) {
       const request = JSON.stringify({ DetectorId: detectorId, FindingIds: ids });
-      const { list } = await ask(
-        "findings",
+      const { list } = await askList(run, {
+        thing: "findings",
         region,
-        [detectorId, ...ids],
-        ["guardduty", "get-findings", "--cli-input-json", request],
-        "Findings",
-      );
+        ids: [detectorId, ...ids],
+        args: ["guardduty", "get-findings", "--cli-input-json", request],
+        listKey: "Findings",
+      });
       return list;
     },
   };

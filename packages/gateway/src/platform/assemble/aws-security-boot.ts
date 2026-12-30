@@ -11,6 +11,7 @@ import {
 } from "../../connectors/guardduty-sync.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { PlatformPaths } from "../paths.ts";
+import { registerAccessSyncable } from "./access-boot.ts";
 import { liftOwnPause } from "./own-pause.ts";
 
 /** Returns what gateway shutdown stops, or undefined when nothing was registered. */
@@ -30,3 +31,8 @@ export function registerGuarddutySyncable(args: {
   liftOwnPause(db, GUARDDUTY_SERVICE_ID, isAwsSecurityRefusal);
   return syncable;
 }
+
+/** The syncs that read AWS's own view of its security, each behind its own section of nimbus.toml. */
+export const registerAwsSecuritySyncables = (
+  args: Parameters<typeof registerAccessSyncable>[0],
+) => ({ awsAccess: registerAccessSyncable(args), guardduty: registerGuarddutySyncable(args) });

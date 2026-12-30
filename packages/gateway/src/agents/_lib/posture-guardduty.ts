@@ -41,7 +41,37 @@ type Row = {
   readonly metadata: string | null;
 };
 
+type OpenThreat = {
+  readonly account: string | null;
+  readonly region: string;
+  readonly finding: Omit<PostureFinding, "place">;
+};
+
 // lane-census: scope=threat service=guardduty
+function openThreat(row: Row): OpenThreat | null {
+  const metadata = metaOf(row.metadata);
+  const severity = SEVERITIES.find((s) => s === metadata["severity"]);
+  if (severity === undefined || metadata["state"] !== "open") return null;
+  const firstSeen = metadata["first_seen_ms"];
+  return {
+    account: text(metadata, "account_id"),
+    region: text(metadata, "region") ?? "Region not known",
+    finding: {
+      lane: "runtime",
+      source: "guardduty",
+      id: row.id,
+      title: row.title,
+      severity,
+      firstSeen: typeof firstSeen === "number" ? firstSeen : row.modified_at,
+      resource: text(metadata, "resource_name") ?? "resource not named",
+      wizType: null,
+      businessImpact: null,
+      serviceTag: text(metadata, "resource_service"),
+      repo: null,
+    },
+  };
+}
+
 export function readThreats(
   db: Database,
   scope: PostureScope,
@@ -58,30 +88,16 @@ export function readThreats(
   const names = accountNames(db);
   const match = matcher(scope.cloud);
   for (const row of rows) {
-    const metadata = metaOf(row.metadata);
-    const severity = SEVERITIES.find((s) => s === metadata["severity"]);
-    if (severity === undefined || metadata["state"] !== "open") continue;
+    const threat = openThreat(row);
+    if (threat === null) continue;
     stored += 1;
-    const account = text(metadata, "account_id");
-    const called = account === null ? [] : (names.get(account) ?? []);
+    const { account, region, finding } = threat;
+    const called = names.get(account ?? "") ?? [];
     const where = match(account, called);
     if (where === "unplaced") unplaced += 1;
     if (where !== "in") continue;
-    const firstSeen = metadata["first_seen_ms"];
-    findings.push({
-      lane: "runtime",
-      source: "guardduty",
-      id: row.id,
-      title: row.title,
-      severity,
-      firstSeen: typeof firstSeen === "number" ? firstSeen : row.modified_at,
-      resource: text(metadata, "resource_name") ?? "resource not named",
-      place: `${called[0] ?? account ?? "account not known"}, ${text(metadata, "region") ?? "Region not known"}`,
-      wizType: null,
-      businessImpact: null,
-      serviceTag: text(metadata, "resource_service"),
-      repo: null,
-    });
+    const owner = called[0] ?? account ?? "account not known";
+    findings.push({ ...finding, place: `${owner}, ${region}` });
   }
   return { findings, unplaced, stored };
 }
