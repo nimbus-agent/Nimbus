@@ -450,23 +450,23 @@ export async function createSchedulerWithMesh(
     loadNimbusBriefingFromConfigDir(paths.configDir).snapshotIntervalMinutes;
   const finops = finopsSyncOptions(paths.configDir);
   const mondayConfig = () => loadNimbusMondayFromConfigDir(paths.configDir);
-  const azureDevopsConfig = () => loadAzureDevopsConfig(paths.configDir);
   const flagBindings = () =>
     loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
       (c) => c.featureFlags,
     );
+  const meshSyncables = {
+    db,
+    pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
+    workdayConfig: workdayCfg,
+    discordHistoryDays,
+    briefingSnapshotIntervalMinutes,
+    mondayConfig,
+    azureDevopsConfig: () => loadAzureDevopsConfig(paths.configDir),
+    finops,
+    flagBindings,
+  };
   if (syncEnabled) {
-    registerConnectorMeshSyncables(policyFilteredRegistrar, {
-      db,
-      pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
-      workdayConfig: workdayCfg,
-      discordHistoryDays,
-      briefingSnapshotIntervalMinutes,
-      mondayConfig,
-      azureDevopsConfig,
-      finops,
-      flagBindings,
-    });
+    registerConnectorMeshSyncables(policyFilteredRegistrar, meshSyncables);
     registerUserMcpSyncablesFromDatabase(db, policyFilteredRegistrar, connectorMesh);
     syncScheduler.start();
   }
