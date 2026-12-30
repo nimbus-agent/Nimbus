@@ -167,6 +167,37 @@
         }
       ],
       [
+        "datadog:alert",
+        {
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "keys": [
+            {
+              "always": true,
+              "key": "status"
+            },
+            {
+              "key": "muted"
+            }
+          ],
+          "modifiedAtTracksChange": true,
+          "sourceAt": [
+            {
+              "key": "status",
+              "metadataKey": "closed_at_ms",
+              "newValue": "closed"
+            },
+            {
+              "key": "status",
+              "metadataKey": "reopened_at_ms",
+              "newValue": "open"
+            }
+          ]
+        }
+      ],
+      [
         "filesystem:dependency",
         {
           "keys": [
@@ -255,6 +286,37 @@
               "key": "merged",
               "newValue": "true",
               "metadataKey": "merged_at"
+            }
+          ]
+        }
+      ],
+      [
+        "grafana:alert",
+        {
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "keys": [
+            {
+              "always": true,
+              "key": "status"
+            },
+            {
+              "key": "muted"
+            }
+          ],
+          "modifiedAtTracksChange": true,
+          "sourceAt": [
+            {
+              "key": "status",
+              "metadataKey": "closed_at_ms",
+              "newValue": "closed"
+            },
+            {
+              "key": "status",
+              "metadataKey": "reopened_at_ms",
+              "newValue": "open"
             }
           ]
         }
@@ -437,6 +499,37 @@
               "key": "status",
               "newValue": "triggered",
               "metadataKey": "status_changed_at_ms"
+            }
+          ]
+        }
+      ],
+      [
+        "prometheus:alert",
+        {
+          "born": {
+            "key": "opened_at_ms",
+            "kind": "ms"
+          },
+          "keys": [
+            {
+              "always": true,
+              "key": "status"
+            },
+            {
+              "key": "muted"
+            }
+          ],
+          "modifiedAtTracksChange": true,
+          "sourceAt": [
+            {
+              "key": "status",
+              "metadataKey": "closed_at_ms",
+              "newValue": "closed"
+            },
+            {
+              "key": "status",
+              "metadataKey": "reopened_at_ms",
+              "newValue": "open"
             }
           ]
         }

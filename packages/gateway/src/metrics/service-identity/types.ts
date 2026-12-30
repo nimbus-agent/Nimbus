@@ -42,6 +42,7 @@ export type AmbiguousBindingWarning = {
     | "pagerduty_service_id"
     | "repo_urn"
     | "jsm_alert_tag"
+    | "alert_service"
     | "sentry_project"
     | "data_model_glob";
   readonly key: string;

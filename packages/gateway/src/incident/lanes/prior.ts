@@ -3,15 +3,16 @@ import { incidentIdFor } from "../incident-id.ts";
 import type { GapNote, PriorLane, PriorView } from "../incident-record-types.ts";
 import { executedCount } from "../proposal-store.ts";
 import { type TriggerFacts, triggerFacts } from "../trigger-facts.ts";
-import { TRIGGER_SOURCES, type TriggerService } from "../trigger-sources.ts";
+import { servicesOfClass, TRIGGER_SOURCES, type TriggerService } from "../trigger-sources.ts";
 import { codeUnitCompare, gap, oneLine, PRIOR_CAP } from "./caps.ts";
 
 /**
- * Lane 4, prior incidents (Phase 10 IC3, design C step 6): earlier triggers of ANY of the four trigger kinds
+ * Lane 4, prior incidents (Phase 10 IC3, design C step 6): earlier triggers of ANY trigger kind
  * bound to the same service by the graph (`graph_entity.metadata.affectedService`), opened earlier than this
  * record, newest first, the trigger itself excluded. SAME SERVICE, not "similar": the index holds no alert-rule
  * id or fingerprint. How an earlier incident was resolved is not in the index (a gap says so). Since IC5a each
- * entry also counts the remediations Nimbus EXECUTED for it (`actions`, from `incident_proposal`).
+ * entry also counts the remediations Nimbus EXECUTED for it (`actions`, from `incident_proposal`). An alert of a
+ * monitoring tool counts only when it is an incident of its own: it has a record, or was decided to get one.
  */
 
 export type PriorResult = { readonly lane: PriorLane; readonly gaps: readonly GapNote[] };
@@ -21,9 +22,15 @@ const ENTITY_TYPES = ["incident", "alert", "error_issue", "data_quality_test"] a
 const PAIR_CLAUSE = `(${TRIGGER_SOURCES.map(() => "(i.service = ? AND i.type = ?)").join(" OR ")})`;
 const PAIR_PARAMS: string[] = TRIGGER_SOURCES.flatMap((s) => [s.service, s.type]);
 
+const MONITORING = servicesOfClass("monitoring");
+const OWN_INCIDENT = `(i.service NOT IN (${MONITORING.map(() => "?").join(",")})
+  OR EXISTS (SELECT 1 FROM incident_record r WHERE r.trigger_item_id = i.id)
+  OR EXISTS (SELECT 1 FROM incident_alert_decision d WHERE d.item_id = i.id AND d.state = 'own'))`;
+
 // The entity's metadata may be malformed or absent: json_extract RAISES on bad JSON, so it is guarded.
 const WHERE = `e.type IN (${ENTITY_TYPES.map(() => "?").join(",")})
   AND ${PAIR_CLAUSE}
+  AND ${OWN_INCIDENT}
   AND e.external_id <> ?
   AND CASE WHEN json_valid(e.metadata) THEN json_extract(e.metadata, '$.affectedService') END = ?
   AND CASE WHEN json_valid(e.metadata) THEN json_extract(e.metadata, '$.occurredAt') END < ?`;
@@ -80,6 +87,7 @@ export function priorLane(
   const params = [
     ...ENTITY_TYPES,
     ...PAIR_PARAMS,
+    ...MONITORING,
     input.triggerItemId,
     input.service,
     input.openedAtMs,

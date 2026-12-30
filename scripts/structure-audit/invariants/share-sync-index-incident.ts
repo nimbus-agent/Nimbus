@@ -313,7 +313,9 @@ export function checkItemHistoryConfinement(files: readonly FileEntry[]): Violat
 // `pruneIncidentRecordsWithBriefs` only there and in `incident/incident-retention.ts`. The pushed briefs built from
 // a record are deleted only through `deletePushedBriefsForErasure` (and counted through
 // `countPushedBriefsForErasure`), named only in `oncall-push/push-store.ts` and `incident/incident-erasure.ts`, and a
-// write verb on `pushed_brief` itself stays in `oncall-push/push-store.ts` (and the V64 DDL). Reads are unrestricted.
+// write verb on `pushed_brief` itself stays in `oncall-push/push-store.ts` (and the V64 DDL). What was decided about
+// a monitoring alert (`incident_alert_decision`) is written only in `incident/alert-decision-store.ts`. Reads are
+// unrestricted.
 // Stated bounds: a text scan, so a dynamically composed table name evades it; `iterateGlob` skips every `-sql.ts`
 // file, so the real scan never visits the DDL files (they stay in the allow-list for a synthetic file set).
 const D46D_SRC = "packages/gateway/src/";
@@ -329,9 +331,11 @@ const D46D_VERBS =
   "(?:INSERT\\s+(?:OR\\s+\\w+\\s+)?INTO|REPLACE\\s+INTO|DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|DROP\\s+TABLE(?:\\s+IF\\s+EXISTS)?|ALTER\\s+TABLE)";
 export const d46dWriteRe = (table: string): RegExp =>
   new RegExp(`\\b${D46D_VERBS}\\s+(?:["'\`[]?\\w+["'\`\\]]?\\s*\\.\\s*)?["'\`[]?${table}\\b`, "gi");
-const D46D_RECORD_WRITE_RE = d46dWriteRe("incident_record(?:_version)?");
-const D46D_BRIEF_WRITE_RE = d46dWriteRe("pushed_brief");
-const D46D_IDENTIFIERS: readonly { readonly re: RegExp; readonly allowed: readonly string[] }[] = [
+const D46D_DECISION_STORE = `${D46D_SRC}incident/alert-decision-store.ts`;
+const D46D_CONFINED: readonly { readonly re: RegExp; readonly allowed: readonly string[] }[] = [
+  { re: d46dWriteRe("incident_record(?:_version)?"), allowed: [D46D_STORE, D46D_DDL] },
+  { re: d46dWriteRe("pushed_brief"), allowed: [D46D_PUSH_STORE, D46D_PUSH_DDL] },
+  { re: d46dWriteRe("incident_alert_decision"), allowed: [D46D_DECISION_STORE] },
   { re: /\bupsertIncidentRecord\b/g, allowed: [D46D_STORE, D46D_ASSEMBLE] },
   { re: /\bmarkRecordChecked\b/g, allowed: [D46D_STORE, D46D_ENGINE] },
   { re: /\beraseIncidentRecordsForService\b/g, allowed: [D46D_STORE, D46D_ERASURE] },
@@ -359,15 +363,9 @@ export function checkIncidentRecordConfinement(files: readonly FileEntry[]): Vio
     if (f.relPath.endsWith(".test.ts") || f.relPath.endsWith(".test-helpers.ts")) continue;
     if (!f.relPath.startsWith(D46D_SRC)) continue;
     const commentFree = stripComments(f.contents);
-    if (f.relPath !== D46D_STORE && f.relPath !== D46D_DDL) {
-      for (const m of commentFree.matchAll(D46D_RECORD_WRITE_RE)) add(f, commentFree, m.index);
-    }
-    if (f.relPath !== D46D_PUSH_STORE && f.relPath !== D46D_PUSH_DDL) {
-      for (const m of commentFree.matchAll(D46D_BRIEF_WRITE_RE)) add(f, commentFree, m.index);
-    }
-    for (const id of D46D_IDENTIFIERS) {
-      if (id.allowed.includes(f.relPath)) continue;
-      for (const m of commentFree.matchAll(id.re)) add(f, commentFree, m.index);
+    for (const { re, allowed } of D46D_CONFINED) {
+      if (allowed.includes(f.relPath)) continue;
+      for (const m of commentFree.matchAll(re)) add(f, commentFree, m.index);
     }
   }
   return out;

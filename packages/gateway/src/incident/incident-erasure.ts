@@ -4,6 +4,7 @@ import {
   countPushedBriefsForErasure,
   deletePushedBriefsForErasure,
 } from "../oncall-push/push-store.ts";
+import { settleDecisionsAfterErasure } from "./alert-decision-store.ts";
 import { noteErasure } from "./erasure-generation.ts";
 import {
   eraseIncidentRecordsForService,
@@ -40,6 +41,7 @@ export function eraseIncidentDataForService(db: Database, service: string): Inci
   return dbTransaction(db, (): IncidentErasure => {
     noteErasure(); // an assembly that gathered evidence before this must not write it after
     const erased = eraseIncidentRecordsForService(db, service);
+    settleDecisionsAfterErasure(db, service, erased.triggerItemIds);
     const pushedBriefsDeleted = deletePushedBriefsForErasure(db, {
       triggerItemIds: erased.triggerItemIds,
       service,

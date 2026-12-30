@@ -44,8 +44,8 @@ export const RISK_SCORING = {
   /** An open JSM alert (P1 or P2) bound to this service or a dependency. Lower priorities are listed but not scored. */
   open_alert_p1_p2: { factor: "system_state", level: "elevated" },
   /**
-   * An OPEN incident record (Phase 10 IC3) from Sentry, Monte Carlo or Bigeye whose service is this one or a
-   * dependency (Phase 10 IC8). PagerDuty and JSM are read from their items above, so they are not counted twice.
+   * An OPEN incident record (Phase 10 IC3) from Sentry, Monte Carlo, Bigeye or a monitoring tool whose service is
+   * this one or a dependency (Phase 10 IC8). PagerDuty and JSM are read from their items above, so they are not counted twice.
    */
   open_record_other_source: { factor: "system_state", level: "elevated" },
   /** The latest deployment of this service in a deploy environment failed within the last 24 hours. */

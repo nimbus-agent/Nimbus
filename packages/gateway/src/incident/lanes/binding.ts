@@ -1,7 +1,7 @@
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import type { ServiceIdentityResolver } from "../../metrics/service-identity.ts";
 import type { BindingBlock, BindingVia, GapNote } from "../incident-record-types.ts";
-import type { TriggerService } from "../trigger-sources.ts";
+import { type TriggerService, triggerClassOf } from "../trigger-sources.ts";
 import { gap } from "./caps.ts";
 
 /**
@@ -23,6 +23,9 @@ const KEY_FOR_SOURCE: Readonly<Record<TriggerService, string>> = {
   sentry: "sentry_projects",
   montecarlo: "data_models",
   bigeye: "data_models",
+  prometheus: "alert_services",
+  grafana: "alert_services",
+  datadog: "alert_services",
 };
 
 const KEY_HINT: Readonly<Record<TriggerService, string>> = {
@@ -31,6 +34,9 @@ const KEY_HINT: Readonly<Record<TriggerService, string>> = {
   sentry: "add this issue's project slug to `sentry_projects`",
   montecarlo: "add a glob that matches the monitored table to `data_models`",
   bigeye: "add a glob that matches the monitored table to `data_models`",
+  prometheus: "add this alert's service name to `alert_services`",
+  grafana: "add this alert's service name to `alert_services`",
+  datadog: "add this alert's service name to `alert_services`",
 };
 
 function str(meta: Record<string, unknown>, key: string): string | null {
@@ -51,6 +57,7 @@ function viaOf(
   if (repo !== null && cfg.repos.some((r) => r.providerId === repo)) return "repo";
   if (service === "jira") return "jsm_alert_tag";
   if (service === "sentry") return "sentry_project";
+  if (triggerClassOf(service) === "monitoring") return "alert_service";
   if (service === "montecarlo" || service === "bigeye") return "data_model";
   return "pagerduty_service";
 }

@@ -23,6 +23,16 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   anthropic_billing: ["anthropic_billing.admin_key"],
   backstage: ["backstage.base_url", "backstage.token"],
   statsig: ["statsig.api_key"],
+  prometheus: [
+    "prometheus.base_url",
+    "prometheus.token",
+    "prometheus.username",
+    "prometheus.password",
+    "prometheus.alertmanager_url",
+    "prometheus.alertmanager_token",
+    "prometheus.alertmanager_username",
+    "prometheus.alertmanager_password",
+  ],
   gitlab: ["gitlab.pat", "gitlab.api_base"],
   // Phase 7 slice 8: the compute-minute cost sync reads `gitlab.pat` and `gitlab.api_base` through its grant.
   gitlab_billing: [],
@@ -308,6 +318,16 @@ export const TEAM_SECRET_ANYOF_GROUPS: Partial<
  */
 export const OPTIONAL_SECRET_KEYS: Partial<Record<ConnectorServiceId, readonly string[]>> = {
   github: ["github.api_base"],
+  // Only the server's address makes Prometheus "configured": many run without a sign-in.
+  prometheus: [
+    "prometheus.token",
+    "prometheus.username",
+    "prometheus.password",
+    "prometheus.alertmanager_url",
+    "prometheus.alertmanager_token",
+    "prometheus.alertmanager_username",
+    "prometheus.alertmanager_password",
+  ],
   // Only the token makes Vantage "configured"; the report, workspace and grouping keys select what to read.
   vantage: ["vantage.cost_report_token", "vantage.workspace_token", "vantage.group_by"],
   // Only the URL makes OpenCost or Kubecost "configured".

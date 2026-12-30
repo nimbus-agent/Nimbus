@@ -170,6 +170,9 @@ endpoint = "https://telemetry.nimbus-agent.dev/v1/ingest"
 [automation]
 # graph_conditions = true
 
+[monitoring]
+# service_label = "service"      # the alert label that names the service (Prometheus, Grafana, Datadog); changing it ends every open alert and stores it anew
+
 [connectors.discord]
 # history_days = 90             # 1 to 3650, or "all"; how far back Discord messages are read
 ```

@@ -53,6 +53,7 @@ const SERVICE_KEYS = [
   "exclude_pr_labels",
   "deploy_environments",
   "jsm_alert_tags",
+  "alert_services",
   "sentry_projects",
   "data_models",
   "depends_on",
@@ -393,6 +394,7 @@ const OPERATIONS: readonly KnownSetting[] = [
     "anomaly_z",
   ),
   arrayTable("incident.expect", "kind", "service", "type", "max_gap"),
+  table("monitoring", "service_label"),
   table("incident.scribe", "enabled"),
   table(
     "finops",

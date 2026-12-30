@@ -34,6 +34,14 @@ export type ConnectorFlags = {
   /** Snowflake key pair (Phase 8 S4b). */
   snowflakeAccount?: string;
   snowflakePrivateKeyFile?: string;
+  password?: string;
+  /** Alertmanager, beside a Prometheus server. */
+  alertmanagerUrl?: string;
+  alertmanagerToken?: string;
+  alertmanagerUsername?: string;
+  alertmanagerPassword?: string;
+  /** Accepts an address without encryption, when no secret is sent to it. */
+  allowHttp?: boolean;
   /** Flexera One (Phase 8 S5a-4b). */
   flexeraOrgId?: string;
   flexeraRegion?: string;
@@ -77,6 +85,12 @@ function takeScopes(q: string[]): string[] {
 function makeTrimmedAssign(label: string, key: keyof ConnectorFlags): FlagAction {
   return (q, target) => {
     (target as Record<string, unknown>)[key] = takeTrimmed(q, label);
+  };
+}
+
+function makeNonEmptyAssign(label: string, key: keyof ConnectorFlags): FlagAction {
+  return (q, target) => {
+    (target as Record<string, unknown>)[key] = takeNonEmptyTrimmed(q, label);
   };
 }
 
@@ -155,6 +169,14 @@ const FLAG_ACTIONS: Readonly<Record<string, FlagAction>> = {
     t.username = takeNonEmptyTrimmed(q, "--user");
   },
   "--private-key-file": makeTrimmedAssign("--private-key-file", "snowflakePrivateKeyFile"),
+  "--password": makeNonEmptyAssign("--password", "password"),
+  "--alertmanager-url": makeNonEmptyAssign("--alertmanager-url", "alertmanagerUrl"),
+  "--alertmanager-token": makeNonEmptyAssign("--alertmanager-token", "alertmanagerToken"),
+  "--alertmanager-username": makeNonEmptyAssign("--alertmanager-username", "alertmanagerUsername"),
+  "--alertmanager-password": makeNonEmptyAssign("--alertmanager-password", "alertmanagerPassword"),
+  "--allow-http": (_q, t) => {
+    t.allowHttp = true;
+  },
 };
 
 /** The flags of a sign-in; `nimbus connector help` names each. The four others belong to help and to `sync`. */

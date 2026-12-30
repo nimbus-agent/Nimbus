@@ -363,9 +363,9 @@ describe("what is never read", () => {
 
   test("the other backends keep a Gap that says no live read is built for them", async () => {
     const out = await run(setup());
-    const dd = out.gaps.find((g) => g.code === "live_datadog");
-    expect(dd?.detail).toContain("no live read is built for this backend yet");
-    expect(dd?.detail).not.toContain("makes no live call");
+    const nr = out.gaps.find((g) => g.code === "live_newrelic");
+    expect(nr?.detail).toContain("no live read is built for this backend yet");
+    expect(nr?.detail).not.toContain("makes no live call");
   });
 
   test("an executor that cannot be built is ERR_INVESTIGATE_LIVE_UNAVAILABLE", async () => {

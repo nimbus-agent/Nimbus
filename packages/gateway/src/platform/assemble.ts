@@ -973,14 +973,14 @@ export async function assemblePlatformServices(
   ipcOpts.depsRead = depsRead;
   const accessDraft = createAccessDraftSlot(); // I72 (f): `access.draft`, bound the same way
   ipcOpts.accessDraft = accessDraft;
-  // Incident records (IC3), remediation (IC5a), runbooks (IC6) and the live read: `gateway-main.ts` binds their
-  // executor factory, never in a demo (I41), and until then all of them refuse.
+  // Incidents (IC3, IC5a, IC6): `gateway-main.ts` binds the executor factory, never in a demo (I41); until then all refuse.
   const { bindIncidentExecutor } = bootIncident({
     db,
     paths,
     ipcOpts,
     incidentEngine,
     oncallPush,
+    sidecarStops,
   });
   // pre-S3 item E: notifications.status / notifications.test (CLI-only; LAN-forbidden, not Tauri).
   ipcOpts.notificationsRpcCtx = { runtime: notificationsRuntime };

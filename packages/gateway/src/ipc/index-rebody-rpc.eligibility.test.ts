@@ -91,6 +91,7 @@ describe("REBODY_IMPROVABLE_TYPES", () => {
       "connectors/github-sync/row-patch.ts",
       "connectors/imap-email-mapping.ts",
       "connectors/launchdarkly-segments.ts",
+      "connectors/monitoring/alert-item.ts",
       "connectors/oncall-shift-items.ts",
       "connectors/statsig-sync.ts",
       "glossary/glossary-project.ts",

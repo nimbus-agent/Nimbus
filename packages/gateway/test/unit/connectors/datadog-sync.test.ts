@@ -9,8 +9,10 @@ import {
 const ENSURE_MCP = { ensureDatadogMcpRunning: async (): Promise<void> => {} };
 const CURSOR_PREFIX = "nimbus-dd1:";
 
-const MONITORS_DEFAULT_URL = "https://api.datadoghq.com/api/v1/monitor";
-const MONITORS_EU_URL = "https://api.datadoghq.eu/api/v1/monitor";
+const MONITORS_DEFAULT_URL =
+  "https://api.datadoghq.com/api/v1/monitor?group_states=alert&page=0&page_size=1000";
+const MONITORS_EU_URL =
+  "https://api.datadoghq.eu/api/v1/monitor?group_states=alert&page=0&page_size=1000";
 
 function encodeCursor(payload: unknown): string {
   return CURSOR_PREFIX + Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -145,15 +147,11 @@ describe("datadog-sync — with shared fixture", () => {
       ).rejects.toThrow("datadog monitors: the answer was not JSON");
     });
 
-    test("non-array root JSON → 0 upserts, success pass cursor", async () => {
+    test("an answer that is no list fails the run", async () => {
       fixture.fetchMock.respond("GET", MONITORS_DEFAULT_URL, { monitors: [] });
-      const res = await createDatadogSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("datadog"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
-      expect(res.cursor!.startsWith(CURSOR_PREFIX)).toBe(true);
+      await expect(
+        createDatadogSyncable(ENSURE_MCP).sync(fixture.createSyncContext("datadog"), null),
+      ).rejects.toThrow("datadog monitors: the answer had an unexpected shape");
     });
   });
 

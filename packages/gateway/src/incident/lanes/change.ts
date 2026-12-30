@@ -17,6 +17,7 @@ import type {
   GapNote,
   PrView,
 } from "../incident-record-types.ts";
+import { isTriggerService, triggerClassOf } from "../trigger-sources.ts";
 import { gap, oneLine } from "./caps.ts";
 
 /**
@@ -51,7 +52,8 @@ function graphCorrelated(
 /** The graph entity type a trigger item is written under (`graph/graph-populator.ts`). */
 export function triggerEntityTypeOf(service: string): string {
   if (service === "pagerduty") return "incident";
-  if (service === "jira") return "alert";
+  const monitored = isTriggerService(service) && triggerClassOf(service) === "monitoring";
+  if (service === "jira" || monitored) return "alert";
   if (service === "sentry") return "error_issue";
   return "data_quality_test";
 }

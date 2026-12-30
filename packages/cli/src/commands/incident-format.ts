@@ -21,7 +21,7 @@ import { INCIDENT_SECURITY_USAGE } from "./incident-security.ts";
 
 export const INCIDENT_USAGE =
   "Usage: nimbus incident list [--open] [--service <id>] [--source <service>] [--limit <n>] [--cascade] [--json]\n" +
-  "       nimbus incident show <id> [--json]\n" +
+  "       nimbus incident show <id> [--own] [--json]\n" +
   "       nimbus incident timeline <id> [--version <n>] [--json]\n" +
   "       nimbus incident investigate <id> [--live [--live-budget <seconds>]] [--synthesize] [--json]\n" +
   `${REMEDIATE_USAGE}\n` +
@@ -33,7 +33,16 @@ export const INCIDENT_USAGE =
   `${RUNBOOK_USAGE_LINE}\n` +
   "  <id> is a record id (inc_...), a trigger item id (pagerduty:...), or the provider's own id.";
 
-export const SOURCES = ["pagerduty", "jira", "sentry", "montecarlo", "bigeye"] as const;
+export const SOURCES = [
+  "pagerduty",
+  "jira",
+  "sentry",
+  "montecarlo",
+  "bigeye",
+  "prometheus",
+  "grafana",
+  "datadog",
+] as const;
 
 export type IncidentArgs =
   | {
@@ -45,7 +54,13 @@ export type IncidentArgs =
       readonly limit?: number;
       readonly cascade: boolean;
     }
-  | { readonly verb: "show"; readonly json: boolean; readonly id: string }
+  | {
+      readonly verb: "show";
+      readonly json: boolean;
+      readonly id: string;
+      /** Give an alert that joined another record a record of its own. */
+      readonly own?: true;
+    }
   | {
       readonly verb: "investigate";
       readonly json: boolean;
@@ -137,11 +152,13 @@ function parseListArgs(rest: readonly string[]): IncidentArgs | undefined {
 
 function parseShowArgs(rest: readonly string[]): IncidentArgs | undefined {
   const json = rest.filter((a) => a === "--json");
-  const ids = rest.filter((a) => a !== "--json");
+  const own = rest.filter((a) => a === "--own");
+  const ids = rest.filter((a) => a !== "--json" && a !== "--own");
   const [id] = ids;
-  if (json.length > 1) return undefined;
+  if (json.length > 1 || own.length > 1) return undefined;
   if (ids.length !== 1 || id === undefined || id.startsWith("--")) return undefined;
-  return { verb: "show", json: json.length === 1, id };
+  const base = { verb: "show", json: json.length === 1, id } as const;
+  return own.length === 1 ? { ...base, own: true } : base;
 }
 
 const VERB_PARSERS: Readonly<

@@ -1,0 +1,124 @@
+---
+title: Prometheus
+description: Index the alerts of your Prometheus server, with Alertmanager's silences. Read-only.
+---
+
+The Prometheus connector asks your own Prometheus server which alerts fired and keeps them in the local index, so you can search them, be told about them and see them next to the deployments of the same service. If you also give it Alertmanager's address, it knows which alerts are muted. It only reads: it never creates a silence and never changes a rule.
+
+It is not the [metrics endpoint](/monitoring/), which is the other direction: there Prometheus reads numbers from Nimbus.
+
+---
+
+## What's indexed
+
+- **Service id:** `prometheus`
+- **Item types:** `alert`
+
+One item stands for one time an alert goes off:
+
+- All firing instances of an alert count as one item, with their number. Forty servers with the same problem are one alert, not forty.
+- Alerts are told apart by name, service, environment and severity. Every other label is ignored and not stored.
+- An alert that is quiet for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again. An alert that was already over, or older than a day, when Nimbus first read Prometheus is an exception: once it has stopped, it comes back as a new item.
+- The item is named after the alert and its service. Its text is the alert's `summary`, when all its instances have the same one.
+- Pending alerts, and alerts with the severity `none` (such as the usual `Watchdog`), are left out.
+
+Nimbus asks every 2 minutes. The first time it reads the last 24 hours. After a longer pause it also goes back at most 24 hours. One run stores at most 500 new alerts, the severe and the latest first, and writes a warning to the log when it leaves some out.
+
+## Authenticate
+
+```bash
+nimbus connector auth prometheus --api-base https://prometheus.example.com
+```
+
+| Option | When you need it |
+|---|---|
+| `--token <token>` | The server wants a bearer token. |
+| `--username <user> --password <password>` | The server wants a user name and password. |
+| `--alertmanager-url <url>` | To know which alerts are muted. |
+| `--alertmanager-token`, or `--alertmanager-username` with `--alertmanager-password` | Alertmanager wants a sign-in of its own. |
+| `--allow-http` | Accept an address without encryption without being asked. |
+
+To keep a password out of your shell's history, use the environment instead: `NIMBUS_PROMETHEUS_URL`, `NIMBUS_PROMETHEUS_TOKEN`, `NIMBUS_PROMETHEUS_USERNAME`, `NIMBUS_PROMETHEUS_PASSWORD`, and the same four names with `NIMBUS_ALERTMANAGER_`.
+
+Nimbus asks both servers once before it stores anything. If one refuses the sign-in, nothing is stored. If one does not answer, the sign-in is stored and Nimbus says that it could not be verified.
+
+Addresses and secrets are stored in the Vault under `prometheus.*`. Signing in again replaces all of them.
+
+**Addresses without encryption.** Many Prometheus servers inside a company answer on plain `http://`. Nimbus accepts that only when no token or password is sent, and asks you first: somebody on the same network could read the alerts, invent some or hide some. An `http://` address on your own computer (`localhost`, `127.0.0.1` or `[::1]`) is always fine.
+
+## Tell Nimbus which service an alert is about
+
+Nimbus reads the alert's `service` label. If your rules use another label, name it in `nimbus.toml`:
+
+```toml
+[monitoring]
+service_label = "app"
+```
+
+Changing it ends every open alert and stores it anew under the new name.
+
+The label is compared with the id of each service you declared, ignoring upper and lower case. If your alerts use another name, add it:
+
+```toml
+[ci.service.checkout]
+repos = ["github:acme/checkout"]
+deploy_environments = ["production"]
+alert_services = ["checkout-api", "web-checkout"]
+```
+
+When an alert has an `environment` or `env` label, it counts for the service only if that is one of its `deploy_environments` (`prod` and `production` are the same). An alert without such a label counts too. If two services claim the same name, the one deployed to the alert's environment gets it. If that fits both, the first one in the file does, and Nimbus logs a warning.
+
+After a change in `nimbus.toml`, restart the gateway and run `nimbus index regraph`, so that alerts already in the index are linked again.
+
+## What you can do with it
+
+- **Search:** `nimbus query --service prometheus --type alert`, or ask in words.
+- **Be told:** a [watcher](/user-guide/watchers/) with the condition `alert_fired` fires for each alert that is not muted, warnings included.
+- **Look back:** Nimbus remembers when an alert was open, closed, muted or not, for questions with `--at <time>`.
+- **Incidents:** an alert of the severity `critical`, `page` or `P1` opens an [incident record](#incident-records), or joins the one that a page of the same service opened.
+- **After a deployment:** `nimbus query --service <ci service> --type deployment --no-downstream-incident` (for example `--service github`) leaves out a deployment that was followed by an alert of the severity `critical`, `page` or `P1` on its service, unless the alert is muted.
+
+## Incident records
+
+One outage makes one record, whichever tool saw it first:
+
+- If PagerDuty or Jira Service Management also paged about the same service within 30 minutes, and that page has a record (by default a P1), the alert joins it. The record lists the alert under **Also reported by**.
+- If that page has no record, for example because your account uses no priorities, the alert opens its own and lists the page there.
+- If the service is linked to one of these two tools, Nimbus waits for a page before it opens a record: about 10 to 12 minutes with PagerDuty, up to about 16 with Jira, and 30 at most when it cannot read them.
+- Without such a link the record opens as soon as the alert is read. Later alerts of the same service join it for 30 minutes.
+
+These alerts open no record: muted ones, warnings, those of another environment than the service is deployed to, and those that were over, or had been firing for more than a day, when Nimbus first read Prometheus. An alert without a service counts when its environment is `prod`, `production` or not named.
+
+```bash
+nimbus incident list --source prometheus
+nimbus incident show <alert>          # its record, or the one it joined
+nimbus incident show <alert> --own    # give it a record of its own
+```
+
+If you set `[incident] severities` yourself, that list replaces the usual one for every tool. Add `critical` to it, or no Prometheus alert opens a record.
+
+:::caution[Watchers you already have]
+An `alert_fired` watcher that names no service also fires for Prometheus alerts once you connect it. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management.
+:::
+
+## Limits
+
+- Alerts are not part of the on-call push unless you list `prometheus` in `[oncall.push] sources`: they open a record, but wake nobody.
+- Two different problems of one service that begin within 30 minutes of each other share a record until you split them with `--own`.
+- Whether an alert is muted is known only with Alertmanager's address. When Nimbus cannot be sure, for example because of a complicated expression in a silence or a very large number of silences, the alert says `unknown` and counts as not muted.
+- An alert says how many instances fire, not which ones.
+- A rule that Prometheus evaluates only every 10 minutes or less often makes its alert close and open again. It stays one item.
+- Tested against Prometheus 3.17.0 and Alertmanager 0.35.1 on 2026-12-29. Thanos, Mimir and VictoriaMetrics answer the same requests but have not been tried.
+
+## Read tools
+
+_None. The connector is part of the gateway and only fills the index; the assistant reads the alerts from there._
+
+## Write tools (HITL-gated)
+
+_No write tools — this connector is read-only._
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [Watchers](/user-guide/watchers/)

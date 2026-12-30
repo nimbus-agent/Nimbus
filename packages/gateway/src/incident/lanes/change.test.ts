@@ -12,7 +12,7 @@ import {
   writeDeployment,
   writeMergedPr,
 } from "../__fixtures__/index-writers.ts";
-import { writePagerdutyIncident } from "../__fixtures__/trigger-writers.ts";
+import { writePagerdutyIncident, writePrometheusAlert } from "../__fixtures__/trigger-writers.ts";
 import { changeLane, skippedChange } from "./change.ts";
 
 const dbs: Database[] = [];
@@ -71,6 +71,14 @@ describe("lane 2, change", () => {
     const noEdge = writePagerdutyIncident(d, { id: "PD2", openedAtMs: OPEN });
     expect(changeLane(d, input(noEdge)).lane.graphCorrelated).toBe(false);
     expect(changeLane(d, input("pagerduty:never-indexed")).lane.graphCorrelated).toBeNull();
+  });
+
+  test("graphCorrelated is found for an alert of a monitoring tool too", () => {
+    const d = db();
+    writeDeployment(d, resolver);
+    const alert = writePrometheusAlert(d, { id: "a", openedAtMs: OPEN }, resolver);
+    const q = { ...input(alert), triggerService: "prometheus" as const };
+    expect(changeLane(d, q).lane.graphCorrelated).toBe(true);
   });
 
   test("the SQL fallback finds the PR and the CI run when the graph has no edges", () => {

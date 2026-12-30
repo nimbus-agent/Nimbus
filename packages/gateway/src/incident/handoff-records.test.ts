@@ -70,6 +70,9 @@ describe("readHandoffRecords", () => {
       "sentry",
       "montecarlo",
       "bigeye",
+      "prometheus",
+      "grafana",
+      "datadog",
     ]);
   });
 

@@ -52,6 +52,11 @@ const JSM_ALERT_SOURCE_AT: readonly HistorySourceAt[] = Object.freeze([
   Object.freeze({ key: "acknowledged", newValue: "true", metadataKey: "acknowledged_at_ms" }),
 ]);
 
+const MONITORING_ALERT_SOURCE_AT: readonly HistorySourceAt[] = Object.freeze([
+  Object.freeze({ key: "status", newValue: "closed", metadataKey: "closed_at_ms" }),
+  Object.freeze({ key: "status", newValue: "open", metadataKey: "reopened_at_ms" }),
+]);
+
 function spec(s: {
   keys: readonly HistoryKey[];
   born: HistoryBorn | null;
@@ -72,6 +77,13 @@ const TICKET_KEYS: readonly HistoryKey[] = [
   { key: "resolved_at_ms" },
   { key: "due_at_ms" },
 ];
+
+const MONITORING_ALERT = spec({
+  keys: [{ key: "status", always: true }, { key: "muted" }],
+  born: { key: "opened_at_ms", kind: "ms" },
+  tracks: true,
+  sourceAt: MONITORING_ALERT_SOURCE_AT,
+});
 
 export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map([
   [
@@ -106,6 +118,10 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
       sourceAt: JSM_ALERT_SOURCE_AT,
     }),
   ],
+  // A monitoring alert's `modified_at` is when it began, or ended once it is closed.
+  ["prometheus:alert", MONITORING_ALERT],
+  ["grafana:alert", MONITORING_ALERT],
+  ["datadog:alert", MONITORING_ALERT],
   [
     "github:pr",
     spec({

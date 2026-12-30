@@ -5,7 +5,7 @@ import { renderInvestigation } from "../../agents/_lib/investigation-render.ts";
 import { IncidentError } from "../../incident/assemble.ts";
 import { groupOf } from "../../incident/cascade.ts";
 import { readCascade } from "../../incident/cascade-read.ts";
-import { resolveIncidentRef } from "../../incident/incident-id.ts";
+import { type IncidentRef, resolveIncidentRef } from "../../incident/incident-id.ts";
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import {
   getById,
@@ -15,6 +15,7 @@ import {
 } from "../../incident/incident-store.ts";
 import { investigateRecord } from "../../incident/investigate.ts";
 import { readTimeline } from "../../incident/timeline-read.ts";
+import { isTriggerService, triggerClassOf } from "../../incident/trigger-sources.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 import { groupOut } from "./cascade.ts";
@@ -86,6 +87,7 @@ export function get(ctx: IncidentRpcCtx, raw: unknown, kind: ClientKind): unknow
       cascade: cascadeOf(ctx, row.id),
       openRisk: openRiskFor(ctx, row, kind),
     },
+    ...(ref.joinedFrom === undefined ? {} : { joinedFrom: ref.joinedFrom }),
   };
 }
 
@@ -131,6 +133,54 @@ function readServiceConfigs(ctx: IncidentRpcCtx): ReadonlyMap<string, ServiceCon
 }
 
 /**
+ * Assembles and answers the stored row. For an alert that joined another record that is the other record, so
+ * the row is read by the item the outcome names, never by the one that was asked for.
+ */
+async function assembleRow(
+  ctx: IncidentRpcCtx,
+  triggerItemId: string,
+  opts?: { readonly own: true },
+): Promise<{ readonly outcome: string; readonly row: RecordRow }> {
+  try {
+    const out = await ctx.engine.assembleNow(triggerItemId, opts);
+    if (out.outcome === "missing") {
+      throw new IncidentRpcError(
+        -32602,
+        "ERR_INCIDENT_NOT_FOUND: the trigger item is no longer in the index",
+      );
+    }
+    const row = getByTriggerItem(ctx.db, out.triggerItemId);
+    if (row === null) {
+      throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: no record was stored");
+    }
+    return { outcome: out.outcome, row };
+  } catch (e) {
+    if (e instanceof IncidentError) throw new IncidentRpcError(-32602, `${e.code}: ${e.message}`);
+    throw e;
+  }
+}
+
+type NamedRef = Extract<IncidentRef, { kind: "record" | "item" }>;
+
+const isMonitoringService = (service: string | undefined): boolean =>
+  service !== undefined && isTriggerService(service) && triggerClassOf(service) === "monitoring";
+
+/** The alert that is to get a record of its own: a page has one already, and a record id names no alert. */
+function alertOf(ctx: IncidentRpcCtx, ref: NamedRef, asked: string): string {
+  if (ref.kind === "record" && ref.joinedFrom !== undefined) return ref.joinedFrom;
+  const service =
+    ref.kind === "record" ? getById(ctx.db, ref.recordId)?.trigger_service : ref.service;
+  const namesRecord = ref.kind === "record" && ref.recordId === asked;
+  if (namesRecord || !isMonitoringService(service)) {
+    throw new IncidentRpcError(
+      -32602,
+      "ERR_INCIDENT_NOT_AN_ALERT: only an alert of a monitoring tool can be given a record of its own; name the alert itself",
+    );
+  }
+  return ref.triggerItemId;
+}
+
+/**
  * `incident.investigate` (IC9a): reads the index for what surrounds one record (Sentry issues of the service,
  * other open records, linked Nimbus actions). A trigger item with no stored record is assembled first, as
  * `incident.assemble` does (an index-only pass). Makes no live call; see `incident/investigate.ts`.
@@ -145,21 +195,14 @@ export async function investigate(ctx: IncidentRpcCtx, raw: unknown): Promise<un
   if (ref.kind === "none") {
     throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: nothing indexed has that id");
   }
+  let joinedFrom = ref.kind === "record" ? ref.joinedFrom : undefined;
   let recordId: string;
   if (ref.kind === "record") {
     recordId = ref.recordId;
   } else {
-    try {
-      await ctx.engine.assembleNow(ref.triggerItemId);
-    } catch (e) {
-      if (e instanceof IncidentError) throw new IncidentRpcError(-32602, `${e.code}: ${e.message}`);
-      throw e;
-    }
-    const row = getByTriggerItem(ctx.db, ref.triggerItemId);
-    if (row === null) {
-      throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: no record was stored");
-    }
+    const { row } = await assembleRow(ctx, ref.triggerItemId);
     recordId = row.id;
+    if (row.trigger_item_id !== ref.triggerItemId) joinedFrom = ref.triggerItemId;
   }
   const investigation = investigateRecord(ctx.db, {
     recordId,
@@ -169,36 +212,30 @@ export async function investigate(ctx: IncidentRpcCtx, raw: unknown): Promise<un
   if (investigation === null) {
     throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: no record is stored for that id");
   }
-  return { investigation, markdown: renderInvestigation(investigation) };
+  return {
+    investigation,
+    markdown: renderInvestigation(investigation),
+    ...(joinedFrom === undefined ? {} : { joinedFrom }),
+  };
 }
 
+/** `incident.assemble`; `own: true` gives an alert that joined another record a record of its own. */
 export async function assemble(ctx: IncidentRpcCtx, raw: unknown): Promise<unknown> {
-  const ref = resolveIncidentRef(
-    ctx.db,
-    parseId("incident.assemble", requireKeys("incident.assemble", raw, ["id"])),
-  );
+  const p = requireKeys("incident.assemble", raw, ["id", "own"]);
+  const own = p["own"];
+  if (own !== undefined && own !== true) {
+    throw new IncidentRpcError(-32602, "incident.assemble: own can only be true");
+  }
+  const id = parseId("incident.assemble", p);
+  const ref = resolveIncidentRef(ctx.db, id);
   if (ref.kind === "ambiguous") throw ambiguous(ref.candidates);
   if (ref.kind === "not_a_trigger") throw notATrigger(ref.itemId);
   if (ref.kind === "none") {
     throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: nothing indexed has that id");
   }
-  try {
-    const out = await ctx.engine.assembleNow(ref.triggerItemId);
-    if (out.outcome === "missing") {
-      throw new IncidentRpcError(
-        -32602,
-        "ERR_INCIDENT_NOT_FOUND: the trigger item is no longer in the index",
-      );
-    }
-    const row = getByTriggerItem(ctx.db, ref.triggerItemId);
-    if (row === null) {
-      throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: no record was stored");
-    }
-    return { outcome: out.outcome, record: summaryOf(row) };
-  } catch (e) {
-    if (e instanceof IncidentError) {
-      throw new IncidentRpcError(-32602, `${e.code}: ${e.message}`);
-    }
-    throw e;
-  }
+  const { outcome, row } =
+    own === true
+      ? await assembleRow(ctx, alertOf(ctx, ref, id), { own })
+      : await assembleRow(ctx, ref.triggerItemId);
+  return { outcome, record: summaryOf(row) };
 }

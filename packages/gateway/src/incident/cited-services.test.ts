@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { buildDataLane } from "./__fixtures__/data-brief.ts";
 import { buildRecord } from "./__fixtures__/record-builder.ts";
-import { citedServicesOf } from "./assemble.ts";
+import { citedServicesOf } from "./record-provenance.ts";
 
 describe("citedServicesOf and the dbt tests", () => {
   const base = buildDataLane();

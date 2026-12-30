@@ -33,9 +33,9 @@ export function setup(): { db: Database; engine: IncidentEngine; calls: string[]
   });
   const engine: IncidentEngine = {
     ...real,
-    assembleNow: (id) => {
+    assembleNow: (id, opts) => {
       calls.push(id);
-      return real.assembleNow(id);
+      return real.assembleNow(id, opts);
     },
   };
   return { db, engine, calls };

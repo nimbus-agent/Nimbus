@@ -89,6 +89,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "feature-flags",
     "Statsig feature gates, dynamic configs and experiments (read-only)",
   ),
+  prometheus: m(
+    "Prometheus",
+    "observability",
+    "Alerts from your Prometheus server, and from Alertmanager which of them are muted (read-only)",
+  ),
   backstage: m(
     "Backstage",
     "code",
@@ -201,11 +206,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   grafana: m(
     "Grafana",
     "observability",
-    "A dashboard and monitoring platform for metrics and logs",
+    "Dashboards, and the alerts Grafana evaluates itself (read-only)",
   ),
   sentry: m("Sentry", "observability", "An application error and performance monitoring service"),
   newrelic: m("New Relic", "observability", "An application performance monitoring platform"),
-  datadog: m("Datadog", "observability", "A monitoring and analytics platform for cloud systems"),
+  datadog: m("Datadog", "observability", "Monitors, and the alerts they raise (read-only)"),
   snyk: m("Snyk", "security", "A scanner for vulnerabilities in code and dependencies"),
   bitrise: m("Bitrise", "ci-cd", "A CI/CD service for mobile apps"),
   codemagic: m("Codemagic", "ci-cd", "A CI/CD service for mobile apps"),

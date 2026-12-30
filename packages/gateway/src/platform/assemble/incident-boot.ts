@@ -8,6 +8,7 @@ import { loadNimbusIncidentPredictFromConfigDir } from "../../config/incident-pr
 import { loadNimbusIncidentFromConfigDir } from "../../config/incident-toml.ts";
 import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.ts";
 import { loadDependsOnMap, loadServiceBindings } from "../../config/service-configs.ts";
+import { startAlertDecisions } from "../../incident/alert-decision-timer.ts";
 import type { IncidentEngine } from "../../incident/incident-engine.ts";
 import { startIncidentRetention } from "../../incident/incident-retention.ts";
 import { startPredictScheduler } from "../../incident/predict-pass.ts";
@@ -60,7 +61,10 @@ export function startIncidentSidecars(args: {
   sidecarStops.push(() => incidentPredict.stop());
 }
 
-/** After the mesh: `incident.*` on the IPC options, and the on-call push's top proposal. */
+/**
+ * After the mesh: `incident.*` on the IPC options, the on-call push's top proposal, and the timer that decides
+ * about the alerts of monitoring tools.
+ */
 export function bootIncident(args: {
   readonly db: Database;
   readonly paths: PlatformPaths;
@@ -70,11 +74,13 @@ export function bootIncident(args: {
   >;
   readonly incidentEngine: IncidentEngine;
   readonly oncallPush: Pick<OncallPushRuntime, "bindTopProposal">;
+  readonly sidecarStops: Array<() => void>;
 }): {
   /** Hands the remediation, the runbooks and the live read their one executor factory. */
   readonly bindIncidentExecutor: (make: MakeExecutor) => void;
 } {
-  const { db, paths, ipcOpts, incidentEngine, oncallPush } = args;
+  const { db, paths, ipcOpts, incidentEngine, oncallPush, sidecarStops } = args;
+  sidecarStops.push(startAlertDecisions(incidentEngine));
   // Incident records (IC3): cli/ui connections only, LAN-forbidden (I5), not Tauri-exposed (I7). The remediation's
   // executor factory (IC5a) is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
   let incidentExecutorFactory: MakeExecutor | undefined;

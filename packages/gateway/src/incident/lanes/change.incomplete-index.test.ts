@@ -98,10 +98,12 @@ describe("lane 2, change, over an index that is not complete", () => {
 });
 
 test("each trigger service maps to the graph entity its connector writes", () => {
-  expect(["pagerduty", "jira", "sentry", "great_expectations"].map(triggerEntityTypeOf)).toEqual([
+  const services = ["pagerduty", "jira", "sentry", "great_expectations", "prometheus"];
+  expect(services.map(triggerEntityTypeOf)).toEqual([
     "incident",
     "alert",
     "error_issue",
     "data_quality_test",
+    "alert",
   ]);
 });

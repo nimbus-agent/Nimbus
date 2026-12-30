@@ -5,6 +5,7 @@ import {
   readPagerdutySyncFreshness,
   selectLastDeploymentBefore,
 } from "../../agents/_lib/oncall-queries.ts";
+import { servicesOfClass } from "../../incident/trigger-sources.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
 import {
@@ -132,16 +133,22 @@ function alertHits(
   return { hits, unscored };
 }
 
+const RECORD_ONLY_SOURCES = [...servicesOfClass("signal"), ...servicesOfClass("monitoring")];
+
 // The open incident records of the sources the item reads above do not cover (Phase 10 IC8). Only the record's
 // stored service and status are read; a record whose service is unbound never counts.
 function openRecordHits(db: Database, targets: ReadonlySet<string>): Hit[] {
   const rows = db
     .query(
       `SELECT id, trigger_service, service FROM incident_record
-        WHERE status = 'open' AND trigger_service IN ('sentry', 'montecarlo', 'bigeye') AND service IS NOT NULL
+        WHERE status = 'open' AND trigger_service IN (SELECT value FROM json_each(?)) AND service IS NOT NULL
         ORDER BY opened_at_ms DESC, id`,
     )
-    .all() as { id: string; trigger_service: string; service: string }[];
+    .all(JSON.stringify(RECORD_ONLY_SOURCES)) as {
+    id: string;
+    trigger_service: string;
+    service: string;
+  }[];
   return rows
     .filter((r) => targets.has(r.service))
     .map((r) => ({

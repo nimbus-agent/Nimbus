@@ -16,6 +16,8 @@ export type ServiceConfig = {
   readonly severityP1Aliases: readonly string[];
   /** JSM Operations alert tags bound to this service (case-insensitive match, Phase 10 IC2). */
   readonly jsmAlertTags: readonly string[];
+  /** What monitoring alerts call this service in their label, besides its id (case-insensitive match). */
+  readonly alertServices: readonly string[];
   /** Sentry project slugs bound to this service (exact match). */
   readonly sentryProjects: readonly string[];
   /** Warehouse data-model globs bound to this service (`*` only, lower-cased). */
@@ -53,10 +55,11 @@ export interface FeatureFlagBinding {
   readonly flag: string | null;
 }
 
-/** The four incident-engine binding fields, empty, for a literal to spread. */
+/** The binding fields, empty, for a literal to spread. */
 export const NO_INCIDENT_BINDINGS: Pick<
   ServiceConfig,
   | "jsmAlertTags"
+  | "alertServices"
   | "sentryProjects"
   | "dataModels"
   | "dependsOn"
@@ -66,6 +69,7 @@ export const NO_INCIDENT_BINDINGS: Pick<
   | "catalogRef"
 > = Object.freeze({
   jsmAlertTags: [],
+  alertServices: [],
   sentryProjects: [],
   dataModels: [],
   dependsOn: [],

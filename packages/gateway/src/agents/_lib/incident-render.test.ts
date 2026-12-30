@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { buildRecord } from "../../incident/__fixtures__/record-builder.ts";
-import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
+import type { AlsoReportedView, IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import { INCIDENT_FRESHNESS_HEADING, renderIncident, utcLabel } from "./incident-render.ts";
 import type { IncidentBrief } from "./incident-types.ts";
 import {
@@ -335,5 +335,48 @@ describe("incident brief render", () => {
     expect(text("no_match")).toContain("No on-call schedule is indexed");
     expect(text("none_on_call")).toContain("Nobody is on call now according to the index");
     expect(text("no_data")).not.toContain("Nobody is on call");
+  });
+});
+
+describe("Also reported by", () => {
+  const at = (minutes: number, over: Partial<AlsoReportedView> = {}): AlsoReportedView => ({
+    id: `prometheus:${String(minutes)}`,
+    service: "prometheus",
+    title: "HighLatency",
+    url: "https://prom.example.com/graph",
+    severity: "critical",
+    openedAtMs: T + minutes * 60_000,
+    record: null,
+    rule: "same_service_30m",
+    ...over,
+  });
+  const text = (total: number, items: readonly AlsoReportedView[]): string =>
+    renderIncident(brief({ ...rich(), alsoReported: { total, items } }));
+
+  test("comes after the summary, with the distance in minutes and what became of each", () => {
+    const md = text(5, [
+      at(-4.9, { record: "joined" }),
+      at(0.5, { service: "pagerduty", severity: null, record: "inc_1" }),
+      at(12, { url: null }),
+    ]);
+    const start = md.indexOf("## Also reported by");
+    expect(start).toBeGreaterThan(md.indexOf("## Summary"));
+    expect(md.slice(start, md.indexOf("## Service"))).toBe(
+      [
+        "## Also reported by",
+        "",
+        "- [HighLatency](https://prom.example.com/graph) - prometheus, critical, 4 min before this one (joined this record)",
+        "- [HighLatency](https://prom.example.com/graph) - pagerduty, at the same time (its own record: `inc_1`)",
+        "- HighLatency - prometheus, critical, 12 min after this one",
+        "_and 2 more_",
+        "",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("a list cut for size says how many there were, and no list means no section", () => {
+    expect(text(3, [])).toContain("## Also reported by\n\n_3 ");
+    expect(renderIncident(brief(rich()))).not.toContain("Also reported by");
   });
 });

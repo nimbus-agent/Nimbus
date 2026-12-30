@@ -11,8 +11,8 @@ export const CONDITION_TYPES = ["alert_fired", "incident_opened", "deploy_failed
 export type ConditionType = (typeof CONDITION_TYPES)[number];
 
 /**
- * `incident_opened` is the default because it is the only condition with a live indexing connector
- * today: nothing indexes `item.type = 'alert'`, and `deploy_failed` needs CI-annotated deployments.
+ * `incident_opened` is the default: it fires only when something is wrong now, while `alert_fired` also
+ * fires for warnings and `deploy_failed` needs CI-annotated deployments.
  */
 export const DEFAULT_CONDITION_TYPE: ConditionType = "incident_opened";
 

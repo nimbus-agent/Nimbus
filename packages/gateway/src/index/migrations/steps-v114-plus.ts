@@ -16,6 +16,10 @@ import {
   IDENTITY_EVENT_V124_DESCRIPTION,
   IDENTITY_EVENT_V124_SQL,
 } from "../identity-event-v124-sql.ts";
+import {
+  INCIDENT_ALERT_DECISION_V127_DESCRIPTION,
+  INCIDENT_ALERT_DECISION_V127_SQL,
+} from "../incident-alert-decision-v127-sql.ts";
 import { ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL } from "../item-author-v120-sql.ts";
 import {
   SECURITY_FINDING_V116_DESCRIPTION,
@@ -45,4 +49,5 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   { fromVersion: 124, toVersion: 125, apply: migrateIndexedV124ToV125 },
   // Reads and rewrites data: the cursors of four readers become places in the new order.
   { fromVersion: 125, toVersion: 126, apply: migrateIndexedV125ToV126 },
+  simpleStep(126, 127, INCIDENT_ALERT_DECISION_V127_DESCRIPTION, INCIDENT_ALERT_DECISION_V127_SQL),
 ];

@@ -67,14 +67,16 @@ type GetReply = {
   } | null;
   reason?: "no_item" | "not_assembled";
   triggerItemId?: string;
+  /** The alert that was asked for, when it joined the record in this reply. */
+  joinedFrom?: string;
 };
 
-type InvestigateReply = { investigation: unknown; markdown: string };
+type InvestigateReply = { investigation: unknown; markdown: string; joinedFrom?: string };
 
 type AssembleReply = { outcome: string; record: SummaryLike };
 
 const NO_DATA_HINT =
-  "No incident source is connected. Connect PagerDuty, Jira Service Management, Sentry, Monte Carlo or Bigeye (nimbus connector auth <service>).\n";
+  "No incident source is connected. Connect PagerDuty, Jira Service Management, Sentry, Monte Carlo, Bigeye, Prometheus, Grafana or Datadog (nimbus connector auth <service>).\n";
 
 async function listRecords(
   c: IncidentIpc,
@@ -124,6 +126,18 @@ async function showTimeline(
   return 0;
 }
 
+/** The record shown is the one that this alert joined; `where` names it. */
+function joinedNote(alertId: string, where: string): string {
+  const command = `nimbus incident show ${stripTerminalText(alertId)} --own`;
+  return `This alert joined ${where}. Give it its own with: ${command}\n\n`;
+}
+
+function investigationJoinedNote(r: { readonly joinedFrom?: string }): string {
+  return r.joinedFrom === undefined
+    ? ""
+    : joinedNote(r.joinedFrom, "another incident record, shown below");
+}
+
 async function investigateRecord(
   c: IncidentIpc,
   a: Extract<IncidentArgs, { verb: "investigate" }>,
@@ -137,13 +151,14 @@ async function investigateRecord(
     a.live === true ? { id: a.id, ...budgetParam(a.liveBudget) } : { id: a.id },
   );
   if (a.json) sink.out(`${JSON.stringify(r)}\n`);
-  else sink.out(`${cleanMarkdown(r.markdown).trimEnd()}\n`);
+  else sink.out(`${investigationJoinedNote(r)}${cleanMarkdown(r.markdown).trimEnd()}\n`);
   return 0;
 }
 
 type SynthesizedReply = {
   markdown: string;
   synthesis: { attempted: boolean; used?: boolean; reason?: string; model?: string };
+  joinedFrom?: string;
 };
 
 /** The note under a model-assisted investigation: what the model did, or why this is the deterministic one. */
@@ -179,7 +194,7 @@ async function investigateSynthesized(
     sink.out(`${JSON.stringify(r)}
 `);
   else
-    sink.out(`${cleanMarkdown(r.markdown).trimEnd()}
+    sink.out(`${investigationJoinedNote(r)}${cleanMarkdown(r.markdown).trimEnd()}
 
 ${synthesisNote(r.synthesis)}
 `);
@@ -233,11 +248,8 @@ function printRecord(
   got: NonNullable<GetReply["record"]>,
   sink: IncidentSink,
   nowMs: number,
-  assembledNow: boolean,
+  note: string,
 ): void {
-  const note = assembledNow
-    ? "\nAssembled on demand just now (it was below the automatic severity rule or not yet assembled).\n"
-    : "\n";
   // IC4: the LIVE cascade, after the stored Markdown (the stored record never holds it).
   let cascade = "";
   if (got.cascade?.status === "ok") {
@@ -247,24 +259,56 @@ function printRecord(
   }
   const risk = openRiskLine(got);
   sink.out(
-    `${cleanMarkdown(got.markdown).trimEnd()}\n${cascade}${risk}${note}${recordFooter(got.summary, nowMs)}\n`,
+    `${cleanMarkdown(got.markdown).trimEnd()}\n${cascade}${risk}\n${note}${recordFooter(got.summary, nowMs)}\n`,
   );
 }
 
+type ShowArgs = Extract<IncidentArgs, { verb: "show" }>;
+
 async function showRecord(
   c: IncidentIpc,
-  a: Extract<IncidentArgs, { verb: "show" }>,
+  a: ShowArgs,
   sink: IncidentSink,
   nowMs: number,
 ): Promise<number> {
   await declareCliClientKind(c);
+  if (a.own === true) return await showOwnRecord(c, a, sink, nowMs);
   let got = await c.call<GetReply>("incident.get", { id: a.id });
-  let assembledNow = false;
+  let note = "";
   if (got.record === null && got.reason === "not_assembled" && got.triggerItemId !== undefined) {
-    const made = await c.call<AssembleReply>("incident.assemble", { id: got.triggerItemId });
-    got = await c.call<GetReply>("incident.get", { id: made.record.id });
-    assembledNow = true;
+    const { triggerItemId } = got;
+    await c.call<AssembleReply>("incident.assemble", { id: triggerItemId });
+    // By the item, not by the new record: the answer then says whether the alert joined it.
+    got = await c.call<GetReply>("incident.get", { id: triggerItemId });
+    note =
+      "Assembled on demand just now (it was below the automatic severity rule or not yet assembled).\n";
   }
+  return printShown(got, a, sink, nowMs, note);
+}
+
+/** `--own`: the alert gets its record first, then that one is shown. */
+async function showOwnRecord(
+  c: IncidentIpc,
+  a: ShowArgs,
+  sink: IncidentSink,
+  nowMs: number,
+): Promise<number> {
+  const made = await c.call<AssembleReply>("incident.assemble", { id: a.id, own: true });
+  const got = await c.call<GetReply>("incident.get", { id: made.record.id });
+  const note =
+    made.outcome === "created"
+      ? "This alert has a record of its own now.\n"
+      : "This alert already had a record of its own.\n";
+  return printShown(got, a, sink, nowMs, note);
+}
+
+function printShown(
+  got: GetReply,
+  a: ShowArgs,
+  sink: IncidentSink,
+  nowMs: number,
+  note: string,
+): number {
   if (a.json) {
     sink.out(`${JSON.stringify(got)}\n`);
     return got.record === null ? 1 : 0;
@@ -273,7 +317,11 @@ async function showRecord(
     sink.err("No incident, alert or issue with that id is in the index.\n");
     return 1;
   }
-  printRecord(got.record, sink, nowMs, assembledNow);
+  if (got.joinedFrom !== undefined) {
+    const source = stripTerminalText(got.record.summary.triggerService);
+    sink.out(joinedNote(got.joinedFrom, `the record of ${source} below`));
+  }
+  printRecord(got.record, sink, nowMs, note);
   return 0;
 }
 

@@ -86,7 +86,9 @@ const NOT_SETTINGS: Readonly<Record<string, Readonly<Record<string, string>>>> =
   "config/nimbus-toml/pagerduty-identity.ts": { [VALUE]: "device_code openid email profile" },
   "config/nimbus-toml/tool-generation.ts": { [VALUE]: "off local" },
   "config/notifications-toml.ts": { [VALUE]: "full title_only off" },
-  "config/oncall-push-toml.ts": { [VALUE]: "jira sentry montecarlo bigeye" },
+  "config/oncall-push-toml.ts": {
+    [VALUE]: "jira sentry montecarlo bigeye prometheus grafana datadog",
+  },
   "config/pack-settable.ts": { [FIELD]: "passthrough", [JOB]: "name" },
   "config/personalization-toml.ts": {
     [VALUE]: "neutral terse formal casual verbose default brief detailed",

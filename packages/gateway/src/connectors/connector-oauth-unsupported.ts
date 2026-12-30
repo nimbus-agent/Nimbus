@@ -12,6 +12,8 @@ export const SIGN_IN_DETAILS: Partial<Record<ConnectorServiceId, string>> = {
   openai_billing:
     "uses an OpenAI organization admin key (Vault only; read for the costs endpoint alone)",
   statsig: "uses a Statsig Console API key (read-only access to gates, configs and experiments)",
+  prometheus:
+    "uses your Prometheus server's address, with a token or a user name and password if it asks for one",
   backstage: "uses a Backstage API token and your instance's base URL (read-only catalog access)",
   anthropic_billing:
     "uses an Anthropic organization admin key (Vault only; read for the cost report alone)",

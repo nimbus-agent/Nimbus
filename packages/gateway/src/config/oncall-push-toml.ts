@@ -29,13 +29,16 @@ export type NimbusOncallPushToml = {
   readonly sources: readonly string[];
 };
 
-/** The five incident trigger sources, the only values `sources` accepts. */
+/** The incident trigger sources, the only values `sources` accepts. */
 export const ONCALL_PUSH_SOURCE_IDS: readonly string[] = Object.freeze([
   "pagerduty",
   "jira",
   "sentry",
   "montecarlo",
   "bigeye",
+  "prometheus",
+  "grafana",
+  "datadog",
 ]);
 
 export const DEFAULT_ONCALL_PUSH_CONFIG: NimbusOncallPushToml = Object.freeze({
