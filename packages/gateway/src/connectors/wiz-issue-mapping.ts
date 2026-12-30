@@ -1,4 +1,5 @@
 import { parseIsoMs, pickEnum } from "./_lib/field-helpers.ts";
+import { serviceTagOf } from "./_lib/service-tag.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -39,19 +40,6 @@ interface ProjectRef {
 
 /** Highest first. */
 const BUSINESS_IMPACTS = ["HBI", "MBI", "LBI"] as const;
-
-/** Tags are the customer's own text: the value of the first of these keys is the only one ever stored. */
-const SERVICE_TAGS = ["service", "app", "application", "app.kubernetes.io/name"];
-const SERVICE_TAG_MAX = 128;
-
-function serviceTagOf(tags: unknown): string | null {
-  const entries = Object.entries(asRecord(tags) ?? {});
-  for (const key of SERVICE_TAGS) {
-    const value = entries.find(([k]) => k.toLowerCase() === key)?.[1];
-    if (typeof value === "string" && value !== "") return value.slice(0, SERVICE_TAG_MAX);
-  }
-  return null;
-}
 
 function extractProjects(value: unknown): ProjectRef[] {
   if (!Array.isArray(value)) {
@@ -133,7 +121,7 @@ export function mapWizIssueToItem(raw: unknown, ctx: WizMappingContext): WizMapp
     account_id: stringField(entity, "subscriptionExternalId") ?? null,
     account_name: stringField(entity, "subscriptionName") ?? null,
     business_impact: BUSINESS_IMPACTS.find((i) => projects.some((p) => p.impact === i)) ?? null,
-    resource_service: serviceTagOf(entity["tags"]),
+    resource_service: serviceTagOf(Object.entries(asRecord(entity["tags"]) ?? {})),
     ...(repoUrl === null ? {} : { repo_url: repoUrl }),
     project_ids: projects.map((p) => p.id),
     project_names: projects.map((p) => p.name),
