@@ -290,7 +290,7 @@ them about every subject under the owner's identity.
 `ownership` accepts both `paths` and `services`; a job picks one. `janitor` cannot be swept: its
 subject is free text probed for mentions, and the index holds no resource inventory to enumerate one
 from. The reason for each of the others is in
-[`architecture.md` § Spine S2 Subsystems](../architecture.md#spine-s2-subsystems).
+[`architecture.md` § Spine S2 Subsystems](../architecture/local-compute.md#spine-s2-subsystems).
 
 **Eligible agents** (14 of the 18 served `agents.*` methods): `catchup`, `standup`, `oncall`,
 `changelog`, `huddle`, `glossary`, `decisions`, `ownership`, `why`, `ghost`, `conflicts`, `impact`,
