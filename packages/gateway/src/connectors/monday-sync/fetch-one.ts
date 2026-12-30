@@ -13,7 +13,6 @@ import {
   type SyncContext,
   UnauthenticatedError,
 } from "../../sync/types.ts";
-import { isoDay } from "../../util/calendar-week.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
 import { asRecord, extractRecords, stringField } from "../unknown-record.ts";
@@ -26,7 +25,7 @@ import {
   mondayQuery,
 } from "./api.ts";
 import { boardsOf } from "./boards.ts";
-import { dayPlan } from "./budget.ts";
+import { dayPlan, utcDay } from "./budget.ts";
 import { chooseColumns } from "./columns.ts";
 import { upsertMondayItem } from "./item-row.ts";
 import { ITEM_BY_ID_QUERY } from "./queries.ts";
@@ -69,7 +68,7 @@ export async function mondayConfiguredBaseUrl(vault: NimbusVault): Promise<strin
 /** Takes a fetch's call from the day's budget; false when none is left. */
 export function reserveMondayCall(ctx: SyncContext, options: MondayFetchOneOptions): boolean {
   const config = options.config?.() ?? DEFAULT_MONDAY_CONFIG;
-  const day = isoDay(options.now());
+  const day = utcDay(options.now());
   if (dayPlan(ctx.callBudget().read(day), config.dailyCalls).remaining <= 0) return false;
   ctx.callBudget().count(day);
   return true;
@@ -113,9 +112,9 @@ export async function fetchMondayItem(
       { fetch: options.fetch, now, timeoutMs: FETCH_ONE_TIMEOUT_MS },
     ));
   } catch (err) {
-    const plan = dayPlan(ctx.callBudget().read(isoDay(now)), undefined);
+    const plan = dayPlan(ctx.callBudget().read(utcDay(now)), undefined);
     if (err instanceof MondayDailyLimit && !plan.totalKnown) {
-      ctx.callBudget().markSmallAccount(isoDay(now));
+      ctx.callBudget().markSmallAccount(utcDay(now));
     }
     return missFor(err);
   }

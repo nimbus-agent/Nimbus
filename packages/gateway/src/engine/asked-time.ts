@@ -1,11 +1,6 @@
-import {
-  DEFAULT_WEEK_START,
-  firstDayOfWeek,
-  isoDay,
-  type WeekStart,
-} from "../util/calendar-week.ts";
+import { DEFAULT_WEEK_START, firstDayOfWeek, type WeekStart } from "../util/calendar-week.ts";
 import { parseAtTime } from "../util/point-in-time-parse.ts";
-import { type WallTime, wallOfInstant } from "../util/zoned-time.ts";
+import { type WallTime, wallOfInstant, wallToInstantMs } from "../util/zoned-time.ts";
 
 /** The words of a question for what happened to an item, and when. */
 
@@ -52,6 +47,13 @@ const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frida
 
 type Span = { readonly fromMs: number; readonly toMs?: number };
 
+/** The start of a calendar date (its UTC midnight) in `zone`. */
+function startOfDay(date: number, zone: string): number {
+  const day = new Date(date);
+  const wall = { y: day.getUTCFullYear(), mo: day.getUTCMonth() + 1, d: day.getUTCDate() };
+  return wallToInstantMs({ ...wall, h: 0, mi: 0, s: 0 }, zone) ?? date;
+}
+
 /**
  * "This week" and "last week" are weeks of the calendar, and so are the months. "The last week", "the past week" and
  * "the last 2 weeks" run back from now: undefined here.
@@ -60,25 +62,23 @@ function calendarDays(
   words: RegExpMatchArray,
   now: WallTime,
   weekStart: WeekStart,
-): { readonly from: string; readonly to?: string } | undefined {
+): { readonly from: number; readonly to?: number } | undefined {
   const [, since, the, which, count, unit] = words.map((w) => w?.toLowerCase());
   if (count !== undefined || (unit !== "week" && unit !== "month")) return undefined;
   if (which === "past" || (which === "last" && the !== undefined)) return undefined;
-  const starts = (back: number): string =>
+  const starts = (back: number): number =>
     unit === "month"
-      ? isoDay(Date.UTC(now.y, now.mo - 1 - back, 1))
-      : isoDay(firstDayOfWeek(Date.UTC(now.y, now.mo - 1, now.d - 7 * back), weekStart));
+      ? Date.UTC(now.y, now.mo - 1 - back, 1)
+      : firstDayOfWeek(Date.UTC(now.y, now.mo - 1, now.d - 7 * back), weekStart);
   if (which === "this") return { from: starts(0) };
   return since === undefined ? { from: starts(1), to: starts(0) } : { from: starts(1) };
 }
 
 /** The last such day, today included; "since last Tuesday", said on a Tuesday, is a week ago. */
-function weekdaySince(name: string, last: boolean, now: WallTime): string {
-  const today = new Date(Date.UTC(now.y, now.mo - 1, now.d));
-  const days = (today.getUTCDay() - WEEKDAYS.indexOf(name) + 7) % 7;
-  const back = days === 0 && last ? 7 : days;
-  today.setUTCDate(today.getUTCDate() - back);
-  return isoDay(today.getTime());
+function weekdaySince(name: string, last: boolean, now: WallTime): number {
+  const today = new Date(Date.UTC(now.y, now.mo - 1, now.d)).getUTCDay();
+  const days = (today - WEEKDAYS.indexOf(name) + 7) % 7;
+  return Date.UTC(now.y, now.mo - 1, now.d - (days === 0 && last ? 7 : days));
 }
 
 /** The spans of time in `text`, each with the words that name it. */
@@ -87,13 +87,14 @@ export function spansIn(
   clock: Clock,
 ): Array<{ words: RegExpMatchArray; span: Span }> {
   const at = (raw: string): number => parseAtTime(raw, clock.nowMs, clock.zone);
+  const day = (date: number): number => startOfDay(date, clock.zone);
   const now = wallOfInstant(clock.nowMs, clock.zone);
   if (now === undefined) return [];
   const back = [...text.matchAll(BACK)].map((words) => {
     const days = calendarDays(words, now, clock.weekStart ?? DEFAULT_WEEK_START);
     if (days !== undefined) {
       const { from, to } = days;
-      return { words, span: { fromMs: at(from), ...(to === undefined ? {} : { toMs: at(to) }) } };
+      return { words, span: { fromMs: day(from), ...(to === undefined ? {} : { toMs: day(to) }) } };
     }
     const unit = (words[5] ?? "day").toLowerCase() as keyof typeof UNIT;
     const count = Number(words[4] ?? "1") * (unit === "month" ? 30 : 1);
@@ -111,7 +112,9 @@ export function spansIn(
   }));
   const weekdays = [...text.matchAll(SINCE_WEEKDAY)].map((words) => ({
     words,
-    span: { fromMs: at(weekdaySince((words[2] ?? "").toLowerCase(), words[1] !== undefined, now)) },
+    span: {
+      fromMs: day(weekdaySince((words[2] ?? "").toLowerCase(), words[1] !== undefined, now)),
+    },
   }));
   return [...back, ...days, ...dates, ...weekdays];
 }

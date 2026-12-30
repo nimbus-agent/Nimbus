@@ -18,8 +18,3 @@ export function firstDayOfWeek(date: number, first: WeekStart): number {
   const since = (new Date(date).getUTCDay() - DAY_NUMBER[first] + 7) % 7;
   return date - since * DAY_MS;
 }
-
-/** `2026-12-28`: the UTC date of an instant. */
-export function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
