@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798667589048,
+  "lastUpdate": 1798668249658,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "00daa22ed3a9614563d907cc42e3a360b5e2c7a1",
-          "message": "test: keep the write-dir marker walk inside the temp root; reset a leaked exit code (#2235)\n\n## Problem\n\nTwo write-grant tests fail on any developer machine that has a `.vscode`\n(or `.git`, `.idea`, …) folder directly in the home folder. CI passes\nbecause its runners have none.\n\n- `security-invariants/i15-sandbox-runner.test.ts`: \"behavioural: the\nreal rule refuses a directory that holds a marker folder and grants a\nclean one\"\n- `connectors/lazy-mesh/mesh-user-mcp-write-grant.test.ts`: four cases\nin \"the spawn preparation of a user MCP server with a write directory\"\n\nThe write-directory rule refuses a directory with a marker folder above\nit (`write-dir-rules.ts` `markerAbove`). The walk stops at the home\nfolder by design: a `~/.vscode` is profile clutter, not a workspace.\nBoth tests set `homeDir` to `<temp root>/home`, which is not above the\ntemp directory. So the walk climbed past the fake home and out of the\ntemp root to the real `C:\\Users\\<user>`, found `~/.vscode`, and refused\nthe clean directory as \"inside a Git repository, a vault or an editor\nworkspace\".\n\n## Fix\n\nTests only. `homeDir` is now the test's own temp root, so the walk stops\ninside the folder the test owns and never reads the machine's real\nfolders. Production behaviour is unchanged.\n\n## Verification\n\nOn a machine with `~/.vscode`: before the fix, 1 + 4 failures. After it,\nthe I15 suite, all of `connectors/lazy-mesh/` and the write-dir tests\npass (1089 tests).\n## Also: a leaked exit code (CLI)\n\n`packages/cli/src/commands/extension-scripted-consent.test.ts` (added in\n#2230) saved and restored `process.exitCode` but never cleared it. When\nan earlier file in the same `bun test` process had left it at 2, the \"is\nnot refused\" case failed even though the install reached the gateway\nwith no refusal line. Each case now starts from 0. The whole\n`packages/cli` suite passes locally (6953 tests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-30T05:51:22Z",
-          "tree_id": "415519114f533a1a79af3b5f021bd4be18392ecf",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/00daa22ed3a9614563d907cc42e3a360b5e2c7a1"
-        },
-        "date": 1796018319717,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 183.6612355499974,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.9836588000031,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 216.70231640000276,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7a79ac0b8bbffe7878414ad3c9eaa9b24868018b",
+          "message": "fix(cost): cost syncs start at sign-in, and one failing Bitbucket repository no longer stops the others (#2928)\n\n**Cost syncs start at sign-in (#2238).** The cost syncs of GitLab, Bitbucket, AWS, Azure and GCP, and the BigQuery query costs, were scheduled only when the gateway started. Signing in to the service schedules them now, as it already did for Jenkins.\n\n**One failing Bitbucket repository no longer stops the others (#2214).** When one repository's pipelines could not be read, nothing was written for the whole workspace. Now:\n\n- the other repositories are written, the failing one is named and keeps its stored lines, and the month stays pending until it was read;\n- a 429 still stops the workspace, and nothing is written when no repository could be read;\n- after three failures in a row, the rest of the workspace waits for the next sync.\n\n**One suggestion of #2214 is left out on purpose:** keeping a month pending because a repository has more pipelines than Nimbus reads. Pipelines are read newest first, so a later run reaches less far back, never further. The month would stay pending for good, and every pending month makes each daily sync read all repositories further back. Jenkins (#2211) did exactly this, so it is corrected here too: a job with too many builds keeps its stored lines and its note, and its months close.\n\n**Bounds:** the months a capped repository or job does not reach stay as stored, as before. Three repositories that always fail and are listed one after another keep the ones after them unread.\n\n**Who must act:** nobody.\n\n**Checked:** connectors 13700, platform/sync/agents/integration 5907, invariants/IPC/finops 8087 and `scripts` 4539 pass; `typecheck:tests` and `preflight:fast` pass. Seven invariant tests hit the five-second limit while other suites were running; those files pass on their own (43 tests). Nine rules were taken out one at a time, and each made a test fail. Not tried with a real Bitbucket or Jenkins.\n\nFixes #2214\nFixes #2238\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T23:47:38+02:00",
+          "tree_id": "ed42a6daff6b450faf2d0ebbb7fd8082d49a0fe7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7a79ac0b8bbffe7878414ad3c9eaa9b24868018b"
+        },
+        "date": 1798668241071,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 265.13558124999963,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 263.50615589999836,
             "unit": "ms"
           }
         ]
