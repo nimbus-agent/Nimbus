@@ -26,7 +26,7 @@ import {
   encodeCursor,
   freshCursor,
 } from "./azure-devops/cursor.ts";
-import { fetchTicket } from "./azure-devops/fetch-one.ts";
+import { fetchOne } from "./azure-devops/fetch-one.ts";
 import { askMine, MINE_PER_PROJECT, replaceMyWork } from "./azure-devops/mine.ts";
 import { refreshProjects } from "./azure-devops/projects.ts";
 import { MAX_OPEN, readPullRequests } from "./azure-devops/pull-requests.ts";
@@ -186,7 +186,7 @@ export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
     sync: run,
     fetchOne: (ctx, url) => {
       const at = removals;
-      return fetchTicket(ctx, url, { config, memory, now, fetch, removed: () => removals !== at });
+      return fetchOne(ctx, url, { config, memory, now, fetch, removed: () => removals !== at });
     },
     abortForRemoval: async () => {
       removals += 1;

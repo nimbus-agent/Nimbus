@@ -32,6 +32,7 @@ export type ListedPr = {
   readonly id: number;
   readonly externalId: string;
   readonly projectId: string;
+  readonly project: string;
   readonly repositoryId: string;
   readonly url: string;
   readonly isOpen: boolean;
@@ -123,6 +124,7 @@ export function listedPr(raw: Raw, { org }: PrPlace): ListedPr | null {
     id,
     externalId: pullRequestExternalId(id),
     projectId: repo.projectId,
+    project: repo.project,
     repositoryId: repo.id,
     isOpen: state === "open",
     url: pullRequestUrl(org, repo.project, repo.name, id),

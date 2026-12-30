@@ -152,6 +152,7 @@ export class FakeAzureDevops {
         if (this.codeStatus !== undefined) return Response.json({}, { status: this.codeStatus });
         return this.pullRequests(project, call);
       case "repositories":
+        if (this.codeStatus !== undefined) return Response.json({}, { status: this.codeStatus });
         return this.onePull(project, call);
       case "workitemtypes":
         return Response.json({
@@ -216,12 +217,23 @@ export class FakeAzureDevops {
 
   private onePull(project: string, { path, query }: AdoCall): Response {
     const pull = this.pulls.get(Number(path.split("/").at(-1)));
-    const { id, project: owner } = (pull?.["repository"] ?? { project: {} }) as {
+    const {
+      id,
+      name,
+      project: owner,
+    } = (pull?.["repository"] ?? { project: {} }) as {
       id?: string;
-      project: { id?: string };
+      name?: string;
+      project: { id?: string; name?: string };
     };
     const repository = /\/repositories\/([^/]+)\//.exec(path)?.[1] ?? id;
-    if (pull === undefined || owner.id !== project || repository !== id)
+    const named = (part: string, ...names: (string | undefined)[]): boolean =>
+      names.some((n) => n?.toLowerCase() === part.toLowerCase());
+    if (
+      pull === undefined ||
+      !named(project, owner.id, owner.name) ||
+      !named(repository ?? "", id, name)
+    )
       return Response.json({ message: "TF401180" }, { status: 404 });
     const { workItemRefs, ...plain } = pull;
     return Response.json(
