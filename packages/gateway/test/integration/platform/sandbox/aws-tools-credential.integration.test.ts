@@ -1,7 +1,7 @@
 /** The AWS tools' children and the owner's `~/.aws` (#2738): the sandbox keeps the files from them, so the gateway asks `aws`. */
 import { afterAll, describe, expect, it } from "bun:test";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 
 import { resolveAwsToolCredential } from "../../../../src/connectors/lazy-mesh/aws-tool-credential.ts";
 import { buildAwsServers } from "../../../../src/connectors/lazy-mesh/connector-spawns.ts";
@@ -62,7 +62,7 @@ describe.skipIf(!READY && !IS_CI)("an AWS tool's child", () => {
 
 // On Windows a stand-in would have to be a compiled program; the unit tests' seams cover it there.
 describe.skipIf(IS_WIN)("the gateway's own `aws` command", () => {
-  it("is found on PATH, run with the profile, and its answer becomes the child's credential", async () => {
+  it("is run with the profile, and its answer becomes the child's credential", async () => {
     const bin = join(root, "bin");
     mkdirSync(bin);
     const said = JSON.stringify({ Version: 1, AccessKeyId: "ASIASCRIPT", SecretAccessKey: "s" });
@@ -75,22 +75,21 @@ esac
 `;
     writeFileSync(join(bin, "aws"), script);
     chmodSync(join(bin, "aws"), 0o755);
-    const path = process.env["PATH"];
     const vault = createMockVault();
     await vault.set("aws.profile", "dev");
     const db = ledgerDb();
     try {
-      process.env["PATH"] = `${bin}${delimiter}${path ?? ""}`;
       const got = await resolveAwsToolCredential({
         vault,
         auditDb: db,
         platform: process.platform,
+        // `Bun.which` alone reads the PATH this process started with, where CI has a real `aws`.
+        resolveAws: () => Bun.which("aws", { PATH: bin }) ?? undefined,
       });
       if (got.kind !== "ready") throw new Error("not ready");
       expect(got.variables["AWS_ACCESS_KEY_ID"]).toBe("ASIASCRIPT");
       expect(got.region).toBe("eu-central-1");
     } finally {
-      process.env["PATH"] = path;
       db.close();
     }
   });
