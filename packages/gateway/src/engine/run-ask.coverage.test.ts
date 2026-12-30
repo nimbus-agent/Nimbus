@@ -360,8 +360,8 @@ describe("buildLocalIndexedContext", () => {
     const queries: (readonly unknown[])[] = [];
     const { index } = stubIndex({ primary: [UNSCORED_HIT], onRepoQuery: (b) => queries.push(b) });
     await buildLocalIndexedContextForTest(index, "compare acme/app with ACME/App");
-    expect(queries).toHaveLength(1);
-    expect(queries[0]).toContain("acme/app#%");
+    // The other query reads the times of the item found.
+    expect(queries.filter((bound) => bound.includes("acme/app#%"))).toHaveLength(1);
   });
 
   test("the discarded tail is grouped by service + type and ordered largest group first", async () => {
