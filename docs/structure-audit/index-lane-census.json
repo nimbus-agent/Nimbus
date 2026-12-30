@@ -7,11 +7,11 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 906,
+    "reads": 908,
     "writes": 176,
-    "unmatchedItemReads": 108,
+    "unmatchedItemReads": 111,
     "totalAbsence": 51,
-    "partialCoverage": 57,
+    "partialCoverage": 60,
     "ambiguousReadCount": 10,
     "parameterizedReads": 43,
     "nonItemReads": 13,
@@ -578,6 +578,13 @@
       "value": "repo",
       "file": "packages/gateway/src/preflight/preflight.ts",
       "line": 193
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "ado_pipeline",
+      "file": "packages/gateway/src/preflight/preflight.ts",
+      "line": 194
     },
     {
       "table": "item",
@@ -1949,35 +1956,28 @@
       "kind": "type",
       "value": "error_issue",
       "file": "packages/gateway/src/incident/anomaly-series.ts",
-      "line": 87
+      "line": 88
     },
     {
       "table": "item",
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/incident/anomaly-series.ts",
-      "line": 87
+      "line": 88
     },
     {
       "table": "item",
       "kind": "type",
       "value": "alert",
       "file": "packages/gateway/src/incident/anomaly-series.ts",
-      "line": 88
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "ci_run",
-      "file": "packages/gateway/src/incident/anomaly-series.ts",
-      "line": 96
+      "line": 89
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "conclusion",
       "file": "packages/gateway/src/incident/anomaly-series.ts",
-      "line": 70
+      "line": 71
     },
     {
       "table": "item",
@@ -2100,17 +2100,10 @@
     },
     {
       "table": "item",
-      "kind": "type",
-      "value": "ci_run",
-      "file": "packages/gateway/src/incident/radar-read.ts",
-      "line": 30
-    },
-    {
-      "table": "item",
       "kind": "metadata-key",
       "value": "conclusion",
       "file": "packages/gateway/src/incident/radar-read.ts",
-      "line": 41
+      "line": 46
     },
     {
       "table": "item",
@@ -3482,28 +3475,28 @@
       "kind": "type",
       "value": "deployment",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 250
+      "line": 259
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 339
+      "line": 348
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 344
+      "line": 353
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 345
+      "line": 354
     },
     {
       "table": "graph_entity",
@@ -3874,21 +3867,14 @@
       "kind": "type",
       "value": "ci_run",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 56
+      "line": 62
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 85
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "issue",
-      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 193
+      "line": 66
     },
     {
       "table": "item",
@@ -3900,65 +3886,93 @@
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "branch",
+      "value": "repo",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 65
+      "line": 64
     },
     {
       "table": "item",
-      "kind": "metadata-key",
-      "value": "conclusion",
-      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 67
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "state",
+      "kind": "type",
+      "value": "pr",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
       "line": 97
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 205
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 100
+      "line": 75
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 102
+      "line": 77
     },
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "number",
+      "value": "conclusion",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 104
+      "line": 79
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 132
+      "line": 109
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 112
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 114
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 116
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 144
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status_category",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 135
+      "line": 147
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "due_at_ms",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 142
+      "line": 154
     },
     {
       "table": "item",
@@ -8802,10 +8816,11 @@
       "itemType": "ci_run",
       "metadataKeys": [
         "reason",
+        "ado_pipeline",
         "ado_seen"
       ],
       "file": "packages/gateway/src/connectors/azure-devops/build-row.ts",
-      "line": 206
+      "line": 217
     },
     {
       "service": "azure_devops",
@@ -9264,6 +9279,17 @@
         "circleci",
         "github_actions",
         "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "ado_pipeline",
+      "file": "packages/gateway/src/preflight/preflight.ts",
+      "line": 194,
+      "matchState": "partial",
+      "partialCoverage": [
+        "azure_devops"
       ]
     },
     {
@@ -9880,7 +9906,7 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 345,
+      "line": 354,
       "matchState": "partial",
       "partialCoverage": [
         "gitlab"
@@ -10006,6 +10032,38 @@
       "matchState": "partial",
       "partialCoverage": [
         "azure_devops",
+        "bitbucket",
+        "circleci",
+        "github",
+        "github_actions",
+        "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 64,
+      "matchState": "partial",
+      "partialCoverage": [
+        "azure_devops",
+        "bitbucket",
+        "circleci",
+        "github",
+        "github_actions",
+        "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
+      "line": 75,
+      "matchState": "partial",
+      "partialCoverage": [
+        "azure_devops",
         "circleci",
         "github_actions",
         "gitlab"
@@ -10016,7 +10074,7 @@
       "kind": "metadata-key",
       "value": "branch",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 65,
+      "line": 77,
       "matchState": "partial",
       "partialCoverage": [
         "azure_devops",
@@ -10030,7 +10088,7 @@
       "kind": "metadata-key",
       "value": "due_at_ms",
       "file": "packages/gateway/src/agents/_lib/briefing-work.ts",
-      "line": 142,
+      "line": 154,
       "matchState": "partial",
       "partialCoverage": [
         "jira",
@@ -10338,7 +10396,7 @@
     },
     {
       "file": "packages/gateway/src/incident/radar-read.ts",
-      "line": 95
+      "line": 100
     },
     {
       "file": "packages/gateway/src/incident/lanes/data-runs.ts",
@@ -10386,11 +10444,11 @@
     },
     {
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 124
+      "line": 125
     },
     {
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 143
+      "line": 144
     },
     {
       "file": "packages/gateway/src/agents/ownership.ts",
