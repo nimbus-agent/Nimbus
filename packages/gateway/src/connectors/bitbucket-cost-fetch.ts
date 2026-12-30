@@ -45,6 +45,8 @@ export const BITBUCKET_COST_GAPS = {
   pipelineCap: (repo: string, since: string): string =>
     `${repo}: more than ${(BITBUCKET_MAX_PIPELINE_PAGES * 100).toLocaleString("en-US")} pipelines since ${since}; its older months are kept as stored`,
   repoDenied: (repo: string): string => `${repo}: no access to its pipelines`,
+  repoFailed: (repo: string): string =>
+    `${repo}: its pipelines could not be read this run; its stored lines are kept`,
 } as const;
 
 /** A request's outcome: a parsed body, or what the month loop does about it. */
@@ -62,12 +64,15 @@ export interface BitbucketConn {
   readonly maxPipelinePages?: number;
 }
 
-/** A 404 body is a miss; the caller says what a miss means (a workspace gap, or an unavailable repository). */
+/**
+ * `limited` is a 429: the shared limiter was penalised, so the whole workspace waits.
+ * A 404 body is a miss; the caller says what a miss means (a workspace gap, or an unavailable repository).
+ */
 async function request(
   c: BitbucketConn,
   url: string,
   workspace: string,
-): Promise<BitbucketReply | { kind: "not_found" } | { kind: "denied" }> {
+): Promise<BitbucketReply | { kind: "not_found" } | { kind: "denied" } | { kind: "limited" }> {
   const reply = await costVendorRequest(c.ctx, "bitbucket", () =>
     c.fetchFn(url, { headers: { Authorization: c.auth, Accept: "application/json" } }),
   );
@@ -75,6 +80,7 @@ async function request(
   if (reply.kind === "redirected") {
     return { kind: "gap", reason: BITBUCKET_COST_GAPS.redirect(workspace) };
   }
+  if (reply.kind === "limited") return { kind: "limited" };
   if (reply.kind !== "status") return { kind: "retry" };
   if (reply.status === 401 || reply.status === 403) return { kind: "denied" };
   return reply.status === 404 ? { kind: "not_found" } : { kind: "retry" };
@@ -118,6 +124,7 @@ async function pages(
   | { kind: "capped" }
   | { kind: "not_found" }
   | { kind: "denied" }
+  | { kind: "limited" }
   | Exclude<CostMonthOutcome, { kind: "ok" }>
 > {
   const requested = new Set<string>();
@@ -168,7 +175,7 @@ export async function bitbucketWorkspaceRepos(
     return { kind: "gap", reason: BITBUCKET_COST_GAPS.notFound(workspace) };
   if (r.kind === "capped")
     return { kind: "month_gap", reason: BITBUCKET_COST_GAPS.repoCap(workspace) };
-  return r;
+  return r.kind === "limited" ? { kind: "retry" } : r;
 }
 
 /** A pipeline's `created_on` day, or null. */
@@ -205,7 +212,8 @@ function takePipelines(state: PipelineScan, values: unknown[], sinceDay: string)
  * A repository's pipelines, newest first, down to those created before `sinceDay` (a few days before the earliest
  * month, so a pipeline started before midnight and finished inside the month is kept), each uuid once; or what to
  * do instead. `unavailable` is a repository whose pipelines Bitbucket reports as not found (Pipelines off, or the
- * repository gone): it adds nothing and its stored lines are kept.
+ * repository gone): it adds nothing and its stored lines are kept. `failed` is one that could not be read this time (a
+ * server error, an unreadable body, a request that threw): the other repositories are still read.
  */
 export async function bitbucketRepoPipelines(
   c: BitbucketConn,
@@ -222,34 +230,46 @@ export async function bitbucketRepoPipelines(
       oldestDay: string | null;
       /** Why the repository is incomplete (a stated gap), else null. */
       gap: string | null;
+      /**
+       * An incomplete read that another try cannot complete: a refusal, or a cap (pipelines are read newest first,
+       * so a later read reaches less far back, never further). It does not hold the month.
+       */
+      permanent: boolean;
     }
   | { kind: "unavailable" }
+  | { kind: "failed"; gap: string }
   | Exclude<CostMonthOutcome, { kind: "ok" }>
 > {
   const state: PipelineScan = { oldestDay: null, pipelines: [], seen: new Set<string>() };
   const slash = repo.fullName.indexOf("/");
   const slug = slash < 0 ? repo.fullName : repo.fullName.slice(slash + 1);
   const first = `${c.apiRoot}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(slug)}/pipelines?sort=-created_on&pagelen=100`;
-  const r = await pages(
-    c,
-    workspace,
-    first,
-    c.maxPipelinePages ?? BITBUCKET_MAX_PIPELINE_PAGES,
-    (values) => takePipelines(state, values, sinceDay),
-  );
+  const failed = { kind: "failed", gap: BITBUCKET_COST_GAPS.repoFailed(repo.fullName) } as const;
+  const maxPages = c.maxPipelinePages ?? BITBUCKET_MAX_PIPELINE_PAGES;
+  const take = (values: unknown[]) => takePipelines(state, values, sinceDay);
+  const r = await pages(c, workspace, first, maxPages, take).catch(() => failed);
   const { oldestDay, pipelines } = state;
   if (r.kind === "done") {
-    return { kind: "pipelines", pipelines, complete: true, oldestDay, gap: null };
+    return { kind: "pipelines", pipelines, complete: true, oldestDay, gap: null, permanent: false };
   }
   if (r.kind === "not_found") return { kind: "unavailable" };
   // One repository's cap or refusal is that repository's gap: the others are still read and written.
   if (r.kind === "capped") {
     const gap = BITBUCKET_COST_GAPS.pipelineCap(repo.fullName, (oldestDay ?? sinceDay).slice(0, 7));
-    return { kind: "pipelines", pipelines, complete: false, oldestDay, gap };
+    return { kind: "pipelines", pipelines, complete: false, oldestDay, gap, permanent: true };
   }
   if (r.kind === "denied") {
     const gap = BITBUCKET_COST_GAPS.repoDenied(repo.fullName);
-    return { kind: "pipelines", pipelines: [], complete: false, oldestDay: null, gap };
+    return {
+      kind: "pipelines",
+      pipelines: [],
+      complete: false,
+      oldestDay: null,
+      gap,
+      permanent: true,
+    };
   }
-  return r;
+  // The whole workspace waits for the limiter; anything else transient is this repository's own.
+  if (r.kind === "limited") return { kind: "retry" };
+  return r.kind === "retry" ? failed : r;
 }

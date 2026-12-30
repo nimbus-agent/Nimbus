@@ -57,6 +57,8 @@ const DAY_MS = 86_400_000;
  * bound; no creation boundary can guarantee it short of listing every pipeline).
  */
 export const BITBUCKET_PIPELINE_LOOKBACK_DAYS = 7;
+/** After this many repositories in a row failed, Bitbucket itself is in trouble: the rest wait for the next run. */
+const MAX_FAILED_IN_A_ROW = 3;
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.bitbucket_billing;
 const prev0 = () => ({ gaps: {}, synced: {}, pending: {} });
 
@@ -73,19 +75,23 @@ export type BitbucketCostSyncableOptions = {
   readonly maxPipelinePages?: number;
 };
 
+type RepoRead = {
+  readonly repoUuid: string;
+  readonly fullName: string;
+  readonly pipelines: unknown[];
+  readonly complete: boolean;
+  readonly oldestDay: string | null;
+  readonly gap: string | null;
+  /** An incomplete read that another try cannot complete. */
+  readonly permanent: boolean;
+};
+
 type WorkspaceData =
   | {
       readonly kind: "data";
       /** Every listed repository (a repository whose pipelines were unavailable is not in `read`). */
       readonly repos: readonly BitbucketRepo[];
-      readonly read: {
-        repoUuid: string;
-        fullName: string;
-        pipelines: unknown[];
-        complete: boolean;
-        oldestDay: string | null;
-        gap: string | null;
-      }[];
+      readonly read: readonly RepoRead[];
     }
   | Exclude<CostMonthOutcome, { kind: "ok" }>;
 
@@ -98,6 +104,42 @@ type RunState = {
   readonly data: Map<string, WorkspaceData>;
 };
 
+/**
+ * Every repository's pipelines. One that fails is named and the others are still read; when none could be read, or
+ * the whole workspace has to wait or is refused, nothing is written.
+ */
+async function readRepositories(
+  s: RunState,
+  workspace: string,
+  repos: readonly BitbucketRepo[],
+  since: string,
+): Promise<WorkspaceData> {
+  const read: RepoRead[] = [];
+  let failedInARow = 0;
+  let failures = 0;
+  for (const repo of repos) {
+    const r =
+      failedInARow < MAX_FAILED_IN_A_ROW
+        ? await bitbucketRepoPipelines(s.c, workspace, repo, since)
+        : ({ kind: "failed", gap: BITBUCKET_COST_GAPS.repoFailed(repo.fullName) } as const);
+    const of = { repoUuid: repo.uuid, fullName: repo.fullName };
+    if (r.kind === "failed") {
+      failedInARow++;
+      failures++;
+      const nothing = { pipelines: [], complete: false, oldestDay: null, permanent: false };
+      read.push({ ...of, ...nothing, gap: r.gap });
+      continue;
+    }
+    failedInARow = 0;
+    if (r.kind === "unavailable") continue;
+    if (r.kind !== "pipelines") return r;
+    const { pipelines, complete, oldestDay, gap, permanent } = r;
+    read.push({ ...of, pipelines, complete, oldestDay, gap, permanent });
+  }
+  if (failures > 0 && failures === read.length) return { kind: "retry" };
+  return { kind: "data", repos, read };
+}
+
 /** A workspace's repositories and pipelines for this run, paged once down to the day before its earliest month. */
 async function workspaceData(s: RunState, workspace: string): Promise<WorkspaceData> {
   const cached = s.data.get(workspace);
@@ -108,29 +150,9 @@ async function workspaceData(s: RunState, workspace: string): Promise<WorkspaceD
   )
     .toISOString()
     .slice(0, 10);
-  let out: WorkspaceData;
   const listing = await bitbucketWorkspaceRepos(s.c, workspace);
-  if (listing.kind === "repos") {
-    out = { kind: "data", repos: listing.repos, read: [] };
-    for (const repo of listing.repos) {
-      const r = await bitbucketRepoPipelines(s.c, workspace, repo, since);
-      if (r.kind === "unavailable") continue;
-      if (r.kind !== "pipelines") {
-        out = r;
-        break;
-      }
-      out.read.push({
-        repoUuid: repo.uuid,
-        fullName: repo.fullName,
-        pipelines: r.pipelines,
-        complete: r.complete,
-        oldestDay: r.oldestDay,
-        gap: r.gap,
-      });
-    }
-  } else {
-    out = listing;
-  }
+  const out =
+    listing.kind === "repos" ? await readRepositories(s, workspace, listing.repos, since) : listing;
   s.data.set(workspace, out);
   return out;
 }
@@ -177,9 +199,9 @@ async function workspaceMonth(
   if (all.repos.length === 0 && stored.length > 0) {
     return { kind: "month_gap", reason: BITBUCKET_COST_GAPS.noRepos(workspace) };
   }
-  // A repository whose pipelines were capped or refused is incomplete for the months its read does not reach (a
-  // pipeline can complete a few days after it was created): for those it is treated like a repository the listing
-  // no longer shows, and says so in one gap, while every other repository is still written.
+  // A repository whose pipelines were capped, refused or not readable is incomplete for the months its read does not
+  // reach (a pipeline can complete a few days after it was created): for those it is treated like a repository the
+  // listing no longer shows, and says so in one gap, while every other repository is still written.
   const monthFloor = new Date(
     Date.parse(`${month}-01T00:00:00Z`) - BITBUCKET_PIPELINE_LOOKBACK_DAYS * DAY_MS,
   )
@@ -188,8 +210,9 @@ async function workspaceMonth(
   const complete = all.read.filter(
     (r) => r.complete || (r.oldestDay !== null && r.oldestDay <= monthFloor),
   );
-  const notes = all.read.filter((r) => !complete.includes(r)).map((r) => r.gap);
-  const note = notes
+  const incomplete = all.read.filter((r) => !complete.includes(r));
+  const note = incomplete
+    .map((r) => r.gap)
     .filter((g): g is string => g !== null)
     .join("; ")
     .slice(0, 600);
@@ -209,7 +232,11 @@ async function workspaceMonth(
     );
   }
   const written = write(s, workspace, month, [...kept, ...mapped.lines]);
-  return written.kind === "ok" && note !== "" ? { ...written, note } : written;
+  if (written.kind !== "ok") return written;
+  // The healthy repositories are written; the month stays PENDING until every one that failed has been read. A
+  // refusal or a cap is permanent and does not hold it: a held month makes every later run read further back.
+  const pending = incomplete.some((r) => !r.permanent);
+  return { ...written, ...(pending ? { pending } : {}), ...(note === "" ? {} : { note }) };
 }
 
 /** The API root when it is https (http only to this machine), else null. */

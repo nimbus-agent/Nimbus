@@ -212,7 +212,10 @@ export type JenkinsJobRead =
       oldestMs: number | null;
       /** Why the job is incomplete (a stated gap), else null. */
       gap: string | null;
-      /** True when the job's refusal is permanent (401/403): it does not hold a month pending. */
+      /**
+       * An incomplete read that another try cannot complete: a refusal (401/403), or a cap (builds are read newest
+       * first, so a later read reaches less far back, never further). It does not hold a month pending.
+       */
       permanent: boolean;
     }
   | { kind: "unavailable" }
@@ -322,5 +325,5 @@ export async function jenkinsJobBuilds(
   }
   const since = dayOf(oldestMs ?? sinceMs).slice(0, 7);
   const gap = JENKINS_COST_GAPS.buildCap(job.fullName, since);
-  return { kind: "builds", builds, complete: false, oldestMs, gap, permanent: false };
+  return { kind: "builds", builds, complete: false, oldestMs, gap, permanent: true };
 }
