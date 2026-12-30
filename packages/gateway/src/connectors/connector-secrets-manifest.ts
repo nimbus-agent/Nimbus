@@ -290,6 +290,9 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   readonly [K in ConnectorServiceId]: readonly string[];
 };
 
+/** One way to satisfy a group: a single key, or several that only work together. */
+export type TeamSecretAlternative = string | readonly string[];
+
 /**
  * Alternative-auth groups for the I19 team-secret presence check (`team-tool-invoke.ts`). A connector
  * listed here accepts ANY ONE of the keys in each group in place of requiring them all — mirroring what
@@ -299,7 +302,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
  * stay individually required (AND). All keys remain in `CONNECTOR_VAULT_SECRET_KEYS` (D11 + redaction).
  */
 export const TEAM_SECRET_ANYOF_GROUPS: Partial<
-  Record<ConnectorServiceId, readonly (readonly string[])[]>
+  Record<ConnectorServiceId, readonly (readonly TeamSecretAlternative[])[]>
 > = {
   snowflake: [["snowflake.oauth_token", "snowflake.key_pair_jwt"]],
   // Phase 6 Slice 9 W1 — the bearer token is the team-shareable auth secret for the GitOps/ML write
@@ -307,8 +310,10 @@ export const TEAM_SECRET_ANYOF_GROUPS: Partial<
   // the credential a team entry must carry for the I19 team-write path.
   // The API token pair, or the older user name and app password (a mixed pair starts nothing).
   bitbucket: [
-    ["bitbucket.email", "bitbucket.username"],
-    ["bitbucket.api_token", "bitbucket.app_password"],
+    [
+      ["bitbucket.email", "bitbucket.api_token"],
+      ["bitbucket.username", "bitbucket.app_password"],
+    ],
   ],
   argocd: [["argocd.token"]],
   flux: [["flux.token"]],
@@ -389,8 +394,9 @@ export async function clearSnowflakeUsageVaultKeys(vault: NimbusVault): Promise<
 /**
  * Keys that a TEAM entry may leave out, beside the manifest's own optional ones: the connector starts
  * without them and uses the service's default, or a sign-in has another complete form. A key belongs
- * here only when leaving it out can never make the tool use the owner's OWN sign-in (I19): an AWS
- * entry without a profile still needs its access key, a Google one its key file.
+ * here only when leaving it out can never make the tool use the owner's OWN sign-in or programs (I19): an
+ * AWS entry without a profile still needs its access key, a Google one its key file, a Proton Mail one its
+ * server, because the default is the Bridge on the owner's own computer.
  * `connector-secrets-manifest.team.test.ts` starts every connector without each required key to keep this true.
  */
 const TEAM_OPTIONAL: Partial<Record<ConnectorServiceId, readonly string[]>> = {
@@ -420,7 +426,6 @@ const TEAM_OPTIONAL: Partial<Record<ConnectorServiceId, readonly string[]>> = {
   ],
   fastmail: ["fastmail.base_url"],
   protonmail: [
-    "protonmail.imap_host",
     "protonmail.imap_port",
     "protonmail.mailbox",
     "protonmail.smtp_host",
