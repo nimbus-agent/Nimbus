@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798611188829,
+  "lastUpdate": 1798613322308,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ec889970e9b1b6996a484286fc6656a0e820d885",
-          "message": "feat: GitLab compute minutes as cost lines, priced at your rate (Phase 7, slice 8) (#2198)\n\nPhase 7, the Cost Pack, slice 8: GitLab CI compute minutes become cost\nlines, priced at a rate the owner sets.\n\n## What changes\n\n- **`[cost.gitlab]`**: `groups` (full paths, none inside another),\n`rate_per_minute`, `currency`, and `runner_rates` for self-managed\nrunners. Nothing is fetched until `groups` is set.\n- **Schema V110**: `cost_line` gains the FOCUS measure columns\n`consumed_quantity` and `consumed_unit`, plus a `priced` flag. No GitLab\nAPI returns money, so a line with no rate is stored unpriced at 0, and\nevery cost view names it under its source: `Unpriced: 1,240 minute (set\na rate: [cost.gitlab] rate_per_minute)`. FOCUS imports, GitHub billing\nand OpenAI costs now fill the quantity too.\n- **`gitlab_billing`**: a companion sync of `gitlab` on the shared PAT\nand `api_base`, run daily.\n- GitLab.com reads `ciMinutesProjectMonthlyUsage`, a month-to-date total\nper project. Each sync stores the difference from the month's earlier\ndays on the observed day, keyed by the stable project id.\n- A self-managed instance sums its finished jobs' durations per day,\nproject and runner.\n- **Re-pricing**: a changed rate or currency re-prices the stored lines\nlocally on the next sync, with no API call. It rewrites through\n`replaceCostLines`, because the currency is part of the grain.\n- **D24 `cost-line-confined`**: two more bound capabilities,\n`readOwnCostLinesForMonth` (read only) and `repriceOwnCostLines`. The\nre-price mutators are named only in the store, the intake and the new\n`sync/cost-sync-capabilities.ts`. The rule, its fixtures and\n`SECURITY-INVARIANTS.md` change in the same commit.\n\n## Owner rulings, 2026-11-28\n\n1. Money comes from a configured per-minute rate, per runner where the\nsource has runners; lines always carry the minutes.\n2. GitLab covers both GitLab.com and self-managed instances, by two\npaths.\n3. CI sources come first: GitLab, then Bitbucket, then Jenkins, then the\ncloud billing APIs.\n4. For a later slice, the flag join binds flags with `[ci.service.<id>]\nfeature_flags`.\n5. V110 adds the quantity columns, and lines are re-priced locally.\n6. GitLab.com's month-to-date total becomes daily deltas.\n\nThe spec and plan are on `dev/asaf/phase7-cost-pack`, approved by\nAntigravity with fixes. The fixes are applied, and an as-built note\nrecords the deviations.\n\n## Stated bounds\n\n- The API shapes are documentation-verified only; no live response was\nchecked.\n- GitLab.com minutes are observed per day, not metered per day. A fall\nin GitLab's total lowers the latest earlier days, never below 0.\n- A project moved between two listed groups during a month is counted in\nboth for that month.\n- Self-managed minutes are wall-clock job durations; GitLab's docs do\nnot state the unit. The caps are 2,000 projects per group and 5,000 jobs\nper project per run. Past a cap, the group's months are kept as stored.\n- GitLab Dedicated and the ClickHouse runner queries are not read.\nGitLab names no role for the usage query.\n\n## Verification\n\n- `bun run preflight:fast` is green.\n- The finops, sync, connector, config, IPC, platform,\nsecurity-invariant, CLI cost and scripts suites pass. The only failures\non this Windows machine also fail on clean `main`: the I15 \"grants a\nclean one\" case, `mesh-user-mcp-write-grant` (4 tests) and the ps1\ninstaller tests.\n- A whole-branch review found two data-integrity bugs, both fixed with\nregression tests: a renamed project counted twice, and an empty project\nlisting clearing a month.\n- A V110 bug found in `index-boot.test.ts` is fixed in its own commit: a\ncached `PRAGMA` re-run across `ALTER`s left the database unclosable on\nWindows.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added GitLab CI compute-minute cost tracking for GitLab.com and\nself-managed instances, with configurable groups, currencies, per-minute\nrates, and runner-specific rates for self-managed GitLab.\n* Cost reports now display unpriced usage and rate-setting hints.\nQuantity and unit details are available for supported billing sources.\n* Stored costs are repriced on the next sync when configured rates or\ncurrencies change.\n* **Documentation**\n* Added GitLab cost setup and sync details to the CLI and architecture\nreferences, and updated schema and changelog documentation.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T08:03:32Z",
-          "tree_id": "31ffc76cf61acc4751775d7f0066a51142f5b26d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ec889970e9b1b6996a484286fc6656a0e820d885"
-        },
-        "date": 1795853452626,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 187.0566401999973,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 187.45220745000043,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 172.74616855000167,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "78baf48711fa225539beb6806464424ae2ab26e3",
+          "message": "fix(team): every request shows up in `nimbus team listen`, and only you can answer it (#2888)\n\nColleagues can ask five kinds of question over the team connection: read a shared namespace (or erase what they contributed), run a preflight command, see free/busy times, use a team credential for a tool, and decide an action for them. `nimbus team listen` showed two of the five. A vote, a preflight request and a delegated decision reached no screen, so nobody could answer them. At the same time almost any program on the computer could answer in anybody's name, and could pair a colleague, grant access or change the team vault.\n\nThis is the second part of the owner's decision \"Repair both\" (2026-12-29); #2857 was the first.\n\n**What you see**\n\n- `nimbus team listen` asks all five kinds and the chat bot's own question, one at a time, and starts with those that already wait. Each one says who asks, their reason, what a yes does and until when it waits: the command and folder of a preflight, all inputs of a tool that needs votes (hidden characters written out), the type of an action you decide for somebody.\n- \"No\" is preselected. An answer given within half a second after a question appears does not count. Esc leaves the question open. A question disappears when its time is over, when somebody answered it in another window, or when whoever asked is gone. If the connection to the gateway is lost, the command ends with exit code 1.\n- The system notification for such a question names `nimbus team listen`, because the desktop app has no screen for it.\n- `nimbus team consent`, `nimbus team approve|deny` and `nimbus preflight approve|deny` (`deny` is new) answer one question by its id, and end with exit code 1 when nothing waits for that id. Before, `approve` said \"approved\" for any id.\n\n**Who may do what on this computer**\n\n- The questions go to connections that declared `cli` or `ui`, never to every program. Only these two can answer, pair, grant and revoke, delegate, read the waiting list, change the team vault, or open a pairing window.\n- What only a colleague calls (`federation.query`, `invoke`, `preflight`, `requestApproval`, `purge`, `policy`, `probe`, `expertise`, `auditExport`, `shareReceive`) is refused on this computer's own socket: a program there could write any colleague's name into the call.\n- One table (`ipc/federation-rpc/callers.ts`) decides this for all `federation.*` methods before a parameter is read, and a method without an entry does not compile.\n- All of `computer.*` answers the command line alone (the owner's ruling). Before, any program on this computer could open a session, act in it and answer its prompts.\n- Over the network, `federation.preflightRespond` and `federation.approvalRespond` are refused: they answer questions this gateway asked its own person.\n\n**Votes and decisions**\n\n- An answer given on this computer counts once and in your own name. Until now one person could reach a rule of two by voting under two names.\n- **No Nimbus program sends a colleague's vote yet.** So a rule with `approvers = 1` works for the first time, and a rule of two or more is met by nobody: the tool does not run. The documents and the question say so.\n- A gateway whose own sign-in is invalid decides nothing for a colleague; the owner's gateway then asks its owner.\n- Refused before anybody is asked: tool inputs over 8,000 characters when votes are needed, a preflight ref or symbol name over 300 characters, and an action type that is not a plain identifier. A colleague's reason is cut at 300 characters.\n\n**Also repaired:** the chat bot's own question could not be answered while team federation was off. The numbers on the status page and the check before a restart now count everything that waits, votes and delegated decisions included.\n\n**Who must act**\n\n- Whoever answers with `nimbus team approve --as <another name>`: leave `--as` out.\n- Whoever has a script or an old command line that connects without saying what it is: it can no longer answer, pair, grant, delegate, change the team vault or open a pairing window. The programs Nimbus ships all say it.\n- Whoever has a program of their own that drives computer use: it has to say that it is the command line (`cli`).\n- A branch called `deny` can no longer be the first word after `nimbus preflight`.\n\n**Left out on purpose:** voting from a colleague's computer; a page in the desktop app; who may ask a colleague (any local program, as today); a limit on how many questions one colleague may have waiting; a line in the activity ledger for a tool this gateway runs for a colleague. The kind that a program declares is its own claim, not a proof (I63).\n\n**Tests:** each change was seen failing first. New: every kind of connection against each of the five questions over the real local server; every method of the table for every kind and over the network; the real `nimbus team listen` against the real server; the panic end-to-end test now asks as a colleague over a real connection. The listener's and the prompt's code was broken on purpose in ten places, and a test noticed each one. Not tested: two computers, and a real chat bot with federation off.\n\nI5, I7, I17, I18, I20, I21, I24, I35 and I63 are updated in `docs/SECURITY-INVARIANTS.md`; the user's view is in `docs/cli/team.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T08:34:39+02:00",
+          "tree_id": "dd36f592c4b958fb57ba14bdc11f96ef310ccc85",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/78baf48711fa225539beb6806464424ae2ab26e3"
+        },
+        "date": 1798613314825,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 309.02516154999796,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 308.78122794999615,
             "unit": "ms"
           }
         ]
