@@ -319,6 +319,21 @@ describe("runDeployCli — dispatcher", () => {
     expect(out).toContain("[ok]");
   });
 
+  it("says in words what a count may miss, once", async () => {
+    const note = "Azure DevOps: the token lacks Code (Read), so no pull requests are read.";
+    const envelope = {
+      service: "svc",
+      target_ref: "main",
+      verdict: "ok" as const,
+      computed_at: new Date().toISOString(),
+      checks: { merge_conflicts: { count: 0, findings: [], gap: null, note } },
+    };
+    const mock = createMockIpcClient([envelope]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runDeployCli(["preflight", "--service", "svc", "--target-ref", "main"]);
+    expect(stdoutChunks.join("")).toContain(`Note: ${note}`);
+  });
+
   it("renders pretty output when a known check key is missing from checks (m === undefined continue)", async () => {
     const envelope = {
       service: "svc",

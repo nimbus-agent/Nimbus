@@ -1,6 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { noteLines } from "../lib/notes.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { runDeployAnnotate } from "./deploy-annotate.ts";
 
@@ -63,6 +64,7 @@ type CheckShape = {
   count: number;
   findings: readonly Finding[];
   gap: string | null;
+  note?: string;
 };
 type RiskFactorShape = { id: string; level: string; evidence: string; known: boolean };
 /** The gateway's advisory deploy-risk block; OPTIONAL, so an older gateway's envelope still parses. */
@@ -178,6 +180,8 @@ function formatPretty(env: Envelope, useColor: boolean): string {
     if (m === undefined) continue;
     lines.push(...formatCheckLines(key, m, useColor));
   }
+  const notes = noteLines(PREFLIGHT_CHECK_KEYS.map((key) => env.checks[key] ?? {}));
+  if (notes.length > 0) lines.push("", ...notes);
   if (env.risk !== undefined) lines.push(...formatRiskLines(env.risk));
   return lines.join("\n");
 }

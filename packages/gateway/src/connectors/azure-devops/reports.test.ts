@@ -1,7 +1,9 @@
 /** What the reports about a service say from Azure DevOps pull requests that the sync stored, and what they miss. */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { renderExcellence } from "../../agents/_lib/render.ts";
 import { buildChangelogBrief } from "../../agents/changelog.ts";
+import { runExcellence } from "../../agents/excellence.ts";
 import { build as standup } from "../../agents/testing/standup.test-helpers.ts";
 import {
   resolverFor,
@@ -136,6 +138,22 @@ describe("reports over everything", () => {
     expect(changelog(w)).toContain(NO_RIGHT);
     expect(changelog(w, cfg)).toContain(NO_RIGHT);
     expect(changelog(w, github)).not.toContain(NO_RIGHT);
+  });
+
+  test("the excellence brief", async () => {
+    const w = await withoutRight();
+    const excellence = async (service: typeof cfg): Promise<string> =>
+      renderExcellence(
+        await runExcellence({}, {
+          db: w.db,
+          sessionId: "s",
+          serviceConfigs: [service],
+          staleAfterDays: 90,
+          now: () => NOW,
+        } as never),
+      );
+    expect(await excellence(cfg)).toContain(NO_RIGHT);
+    expect(await excellence(github)).not.toContain(NO_RIGHT);
   });
 
   test("the standup", async () => {

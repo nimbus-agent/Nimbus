@@ -177,6 +177,13 @@ describe("formatDoraPretty", () => {
     expect(out).not.toContain("Annotate every deployment");
   });
 
+  test("says in words what a value may miss", () => {
+    const env = envelopeFixture();
+    env.metrics.lead_time_for_changes.note = "Azure DevOps: Web failed.";
+    const out = formatDoraPretty(env, { tty: false, noColor: true });
+    expect(out).toEndWith("\n\nNote: Azure DevOps: Web failed.");
+  });
+
   test("renders em-dash for null values", () => {
     const out = formatDoraPretty(envelopeFixture(), { tty: false, noColor: true });
     expect(out).toContain("—");

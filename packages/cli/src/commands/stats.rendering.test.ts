@@ -40,6 +40,23 @@ describe("renderStatsSeries — rendering rules", () => {
     expect(out).toContain("3600");
   });
 
+  test.each([null, 3])("a note stands once below the table, with a value of %p", (value) => {
+    const point = {
+      value,
+      unit: "merges",
+      sample: 0,
+      gap: null,
+      note: "Azure DevOps: Web failed.",
+    };
+    const out = renderStatsSeries(
+      series([
+        { start_ms: 0, end_ms: 7 * DAY, ...point },
+        { start_ms: 7 * DAY, end_ms: 14 * DAY, ...point },
+      ]),
+    );
+    expect(out.split("Azure DevOps: Web failed.")).toHaveLength(2);
+  });
+
   test("summary line: N of M buckets had data, with gap reasons and counts", () => {
     const points: StatsPoint[] = [
       { start_ms: 0, end_ms: 7 * DAY, value: 10, unit: "incidents", sample: 10, gap: null },

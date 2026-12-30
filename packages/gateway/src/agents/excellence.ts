@@ -10,6 +10,7 @@ import type { Database } from "bun:sqlite";
 
 import { AgentCoordinator, type SubTask } from "../engine/coordinator.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
+import { azureServiceGaps } from "./_lib/azure-gaps.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import { EXCELLENCE_SECURITY_REFUSAL } from "./_lib/excellence-disclosures.ts";
 import {
@@ -123,7 +124,10 @@ export async function runExcellence(
     agentVersion: 1,
     generatedAt: now,
     latencyMs: Math.round(performance.now() - start),
-    gaps: [],
+    gaps: azureServiceGaps(
+      ctx.db,
+      scope.declared.flatMap((c) => c.repos),
+    ),
     query,
     services: scope.services,
     change,

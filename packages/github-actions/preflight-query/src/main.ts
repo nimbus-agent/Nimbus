@@ -9,6 +9,7 @@ import {
 } from "../../shared/gha-io.ts";
 import { setOutput } from "./output.ts";
 import {
+  type Check,
   configErrorExitCode,
   decideExitCode,
   type Envelope,
@@ -53,6 +54,16 @@ function safeFindings(
   }));
 }
 
+function safeCheck(raw: Check): Check {
+  const note = safeString(raw.note, 1024);
+  return {
+    count: safeInt(raw.count),
+    findings: safeFindings(raw.findings),
+    gap: typeof raw.gap === "string" ? safeString(raw.gap, 64) : null,
+    ...(note === "" ? {} : { note }),
+  };
+}
+
 export function sanitizeEnvelope(raw: Envelope): Envelope {
   return {
     service: safeString(raw.service, 128),
@@ -60,30 +71,9 @@ export function sanitizeEnvelope(raw: Envelope): Envelope {
     computed_at: safeString(raw.computed_at, 64),
     verdict: safeVerdict(raw.verdict),
     checks: {
-      active_p1_incidents: {
-        count: safeInt(raw.checks.active_p1_incidents.count),
-        findings: safeFindings(raw.checks.active_p1_incidents.findings),
-        gap:
-          typeof raw.checks.active_p1_incidents.gap === "string"
-            ? safeString(raw.checks.active_p1_incidents.gap, 64)
-            : null,
-      },
-      failing_ci_runs: {
-        count: safeInt(raw.checks.failing_ci_runs.count),
-        findings: safeFindings(raw.checks.failing_ci_runs.findings),
-        gap:
-          typeof raw.checks.failing_ci_runs.gap === "string"
-            ? safeString(raw.checks.failing_ci_runs.gap, 64)
-            : null,
-      },
-      merge_conflicts: {
-        count: safeInt(raw.checks.merge_conflicts.count),
-        findings: safeFindings(raw.checks.merge_conflicts.findings),
-        gap:
-          typeof raw.checks.merge_conflicts.gap === "string"
-            ? safeString(raw.checks.merge_conflicts.gap, 64)
-            : null,
-      },
+      active_p1_incidents: safeCheck(raw.checks.active_p1_incidents),
+      failing_ci_runs: safeCheck(raw.checks.failing_ci_runs),
+      merge_conflicts: safeCheck(raw.checks.merge_conflicts),
     },
   };
 }

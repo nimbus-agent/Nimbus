@@ -242,3 +242,17 @@ export function azureRepoNote(
     "problem" in read ? [read.problem.detail] : repoProblems(db, read.report, names, lasting);
   return found.length === 0 ? null : `Azure DevOps: ${found.join(" ")}`;
 }
+
+/** The same as a gap of a report about the services these repositories belong to. */
+export function azureServiceGaps(db: Database, repos: readonly ParsedDoraRepoUrn[]): GapNote[] {
+  const detail = azureRepoNote(db, repos);
+  return detail === null
+    ? []
+    : [
+        {
+          category: "missing_connector",
+          detail,
+          remediation: "`nimbus connector status azure_devops` says what could not be read.",
+        },
+      ];
+}

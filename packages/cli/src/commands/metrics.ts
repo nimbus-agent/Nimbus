@@ -1,6 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { noteLines } from "../lib/notes.ts";
 import { getCliBasePaths } from "../paths.ts";
 
 export type MetricsDoraArgs = {
@@ -50,6 +51,7 @@ type DoraMetricEnvelope = {
   unit: string;
   sample: number;
   gap: string | null;
+  note?: string;
 };
 
 type DoraEnvelope = {
@@ -158,6 +160,8 @@ export function formatDoraPretty(env: DoraEnvelope, options: RenderOptions): str
   if (hasMixedSource) {
     lines.push("", renderMixedSourceHint());
   }
+  const notes = noteLines(METRIC_ORDER.map((key) => env.metrics[key]));
+  if (notes.length > 0) lines.push("", ...notes);
   return lines.join("\n");
 }
 

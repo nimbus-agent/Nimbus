@@ -182,6 +182,7 @@ describe("sanitizeEnvelope", () => {
         merge_conflicts: check("oops", [], 12),
       },
     } as unknown as Envelope;
+    raw.checks.failing_ci_runs.note = "one\x00 note";
 
     const out = sanitizeEnvelope(raw);
     expect(out.service).toBe("checkout");
@@ -194,9 +195,11 @@ describe("sanitizeEnvelope", () => {
     });
     expect(out.checks.active_p1_incidents.gap).toBe("5m");
     expect(out.checks.failing_ci_runs.count).toBe(2);
+    expect(out.checks.failing_ci_runs.note).toBe("one note");
     expect(out.checks.failing_ci_runs.findings[0]?.url).toBe("https://x");
     expect(out.checks.merge_conflicts.count).toBe(0);
     expect(out.checks.merge_conflicts.gap).toBeNull();
+    expect(out.checks.merge_conflicts).not.toHaveProperty("note");
   });
 
   test("preserves a warn verdict", () => {

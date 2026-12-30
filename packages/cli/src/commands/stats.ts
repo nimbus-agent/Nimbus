@@ -1,3 +1,4 @@
+import { noteLines } from "../lib/notes.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
@@ -90,6 +91,7 @@ export type StatsPoint = {
   readonly unit: string;
   readonly sample: number;
   readonly gap: string | null;
+  readonly note?: string;
 };
 
 export type StatsSeries = {
@@ -239,6 +241,8 @@ export function renderStatsSeries(series: StatsSeries): string {
 
   const total = series.points.length;
   const withValue = series.points.filter((p) => p.value !== null).length;
+  const noted = noteLines(series.points);
+  const notes = noted.length === 0 ? [] : ["", ...noted];
 
   // Rule 3: every bucket null → one plain sentence naming the dominant gap, not a wall of dashes.
   if (total > 0 && withValue === 0) {
@@ -247,6 +251,7 @@ export function renderStatsSeries(series: StatsSeries): string {
       gap === undefined
         ? `No data: all ${String(total)} buckets are empty.`
         : `No data: all ${String(total)} buckets are empty (dominant gap: ${gap}).`,
+      ...notes,
     );
     return lines.join("\n");
   }
@@ -264,7 +269,7 @@ export function renderStatsSeries(series: StatsSeries): string {
     );
   }
 
-  lines.push("", summaryLine(series.points));
+  lines.push("", summaryLine(series.points), ...notes);
   return lines.join("\n");
 }
 

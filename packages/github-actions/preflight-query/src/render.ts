@@ -10,6 +10,8 @@ export type Check = {
   count: number;
   findings: readonly Finding[];
   gap: string | null;
+  /** What the count may miss, in words. An older gateway sends none. */
+  note?: string;
 };
 
 export type Envelope = {
@@ -47,6 +49,10 @@ export function renderJobSummary(env: Envelope): string {
     const m = env.checks[key];
     const gap = m.gap === null ? "" : `\`${m.gap}\``;
     lines.push(`| ${CHECK_LABELS[key]} | ${m.count} | ${gap} |`);
+  }
+  for (const key of CHECK_ORDER) {
+    const { note } = env.checks[key];
+    if (note !== undefined) lines.push("", `**${CHECK_LABELS[key]}:** ${note}`);
   }
   for (const key of CHECK_ORDER) {
     const m = env.checks[key];

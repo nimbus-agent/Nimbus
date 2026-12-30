@@ -9,7 +9,7 @@ import {
   NO_INCIDENT_BINDINGS,
   type ServiceConfig,
 } from "../metrics/dora-config.ts";
-import { azureGaps, azureRepoNote } from "./_lib/azure-gaps.ts";
+import { azureGaps, azureServiceGaps } from "./_lib/azure-gaps.ts";
 import type { ChangelogBrief } from "./_lib/changelog-types.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
@@ -124,20 +124,6 @@ function unboundServiceGap(scope: ChangelogScope): GapNote | undefined {
   };
 }
 
-/** Azure DevOps pull requests that may be missing; for one service only those of its own repositories. */
-function azureScopeGaps(db: Database, scope: ChangelogScope): GapNote[] {
-  if (scope.kind === "all") return azureGaps(db, { pullRequests: true });
-  const note = azureRepoNote(db, scope.cfg.repos);
-  if (note === null) return [];
-  return [
-    {
-      category: "missing_connector",
-      detail: note,
-      remediation: "`nimbus connector status azure_devops` says what could not be read.",
-    },
-  ];
-}
-
 export function buildChangelogBrief(args: BuildChangelogArgs): ChangelogBrief {
   // THE one conversion from duration to absolute bounds. Doing it anywhere else — or twice —
   // is the defect this naming exists to prevent.
@@ -177,7 +163,11 @@ export function buildChangelogBrief(args: BuildChangelogArgs): ChangelogBrief {
       "as their own item type.",
   });
 
-  gaps.push(...azureScopeGaps(args.db, args.scope));
+  gaps.push(
+    ...(args.scope.kind === "all"
+      ? azureGaps(args.db, { pullRequests: true })
+      : azureServiceGaps(args.db, args.scope.cfg.repos)),
+  );
 
   const unbound = unboundServiceGap(args.scope);
   if (unbound !== undefined) gaps.push(unbound);

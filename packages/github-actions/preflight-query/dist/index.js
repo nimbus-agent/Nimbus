@@ -90,6 +90,11 @@ function renderJobSummary(env) {
     lines.push(`| ${CHECK_LABELS[key]} | ${m.count} | ${gap} |`);
   }
   for (const key of CHECK_ORDER) {
+    const { note } = env.checks[key];
+    if (note !== undefined)
+      lines.push("", `**${CHECK_LABELS[key]}:** ${note}`);
+  }
+  for (const key of CHECK_ORDER) {
     const m = env.checks[key];
     if (m.findings.length === 0)
       continue;
@@ -147,6 +152,15 @@ function safeFindings(raw) {
     url: typeof f.url === "string" && f.url.length > 0 ? safeString(f.url, 2048) : null
   }));
 }
+function safeCheck(raw) {
+  const note = safeString(raw.note, 1024);
+  return {
+    count: safeInt(raw.count),
+    findings: safeFindings(raw.findings),
+    gap: typeof raw.gap === "string" ? safeString(raw.gap, 64) : null,
+    ...note === "" ? {} : { note }
+  };
+}
 function sanitizeEnvelope(raw) {
   return {
     service: safeString(raw.service, 128),
@@ -154,21 +168,9 @@ function sanitizeEnvelope(raw) {
     computed_at: safeString(raw.computed_at, 64),
     verdict: safeVerdict(raw.verdict),
     checks: {
-      active_p1_incidents: {
-        count: safeInt(raw.checks.active_p1_incidents.count),
-        findings: safeFindings(raw.checks.active_p1_incidents.findings),
-        gap: typeof raw.checks.active_p1_incidents.gap === "string" ? safeString(raw.checks.active_p1_incidents.gap, 64) : null
-      },
-      failing_ci_runs: {
-        count: safeInt(raw.checks.failing_ci_runs.count),
-        findings: safeFindings(raw.checks.failing_ci_runs.findings),
-        gap: typeof raw.checks.failing_ci_runs.gap === "string" ? safeString(raw.checks.failing_ci_runs.gap, 64) : null
-      },
-      merge_conflicts: {
-        count: safeInt(raw.checks.merge_conflicts.count),
-        findings: safeFindings(raw.checks.merge_conflicts.findings),
-        gap: typeof raw.checks.merge_conflicts.gap === "string" ? safeString(raw.checks.merge_conflicts.gap, 64) : null
-      }
+      active_p1_incidents: safeCheck(raw.checks.active_p1_incidents),
+      failing_ci_runs: safeCheck(raw.checks.failing_ci_runs),
+      merge_conflicts: safeCheck(raw.checks.merge_conflicts)
     }
   };
 }
@@ -229,22 +231,22 @@ async function main() {
   const fetched = await fetchEnvelope(gatewayUrl, service, targetRef, maxFindings, timeoutMs);
   if (fetched.status === "config_error") {
     emitAnnotation("error", `Nimbus preflight refused the request: ${fetched.message}`);
-    const code2 = configErrorExitCode(mode);
-    setOutput("verdict", code2 === 1 ? "block" : "ok");
+    const code = configErrorExitCode(mode);
+    setOutput("verdict", code === 1 ? "block" : "ok");
     setOutput("result-json", "{}");
-    process.exit(code2);
+    process.exit(code);
   }
   if (fetched.status === "unreachable") {
-    const code2 = decideExitCode({
+    const code = decideExitCode({
       verdict: "ok",
       mode,
       unreachable: true,
       allowGatewayFailure
     });
     const nonBlockVerdict = mode === "off" ? "ok" : "warn";
-    setOutput("verdict", code2 === 1 ? "block" : nonBlockVerdict);
+    setOutput("verdict", code === 1 ? "block" : nonBlockVerdict);
     setOutput("result-json", "{}");
-    process.exit(code2);
+    process.exit(code);
   }
   const env = sanitizeEnvelope(fetched.envelope);
   writeJobSummary(renderJobSummary(env));
@@ -269,11 +271,11 @@ if (__require.main == __require.module) {
   await main();
 }
 export {
-  sanitizeEnvelope,
-  safeString,
-  parseMode,
-  main,
-  getIntInput,
+  getBooleanInput,
   getInput,
-  getBooleanInput
+  getIntInput,
+  main,
+  parseMode,
+  safeString,
+  sanitizeEnvelope
 };
