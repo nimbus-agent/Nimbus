@@ -84,7 +84,7 @@ describe("a list by the time of an event", () => {
     );
     expect(answer?.line).toBe(
       "_3 indexed pull requests merged since 2026-12-22 18:00 (UTC). " +
-        "1 merged pull requests hold no time of merging and are not counted here._",
+        "1 merged pull request holds no time of merging and is not counted here._",
     );
     expect(answer?.context?.text).toContain('"merged":"2026-12-28 18:00"');
     expect(answer?.context?.text).toContain("It is now 2026-12-29 18:00 (UTC)");
@@ -108,7 +108,7 @@ describe("a list by the time of an event", () => {
     add("github", "issue", "acme/shop#2", { state: "open" });
     expect(eventAnswer(index, "show me the latest issues", undefined, clock)).toBeUndefined();
     expect(eventAnswer(index, "issues opened today", undefined, clock)?.line).toContain(
-      "1 issues hold no time of opening",
+      "1 issue holds no time of opening",
     );
   });
 
@@ -134,7 +134,7 @@ describe("a list by the time of an event", () => {
     add("pagerduty", "incident", "P2", { opened_at_ms: "2026-12-29T10:00:00Z" });
     const answer = eventAnswer(index, "incidents today", undefined, clock);
     expect(answer?.context?.given.map((i) => i.externalId)).toEqual(["P1", "F1"]);
-    expect(answer?.line).toContain("1 incidents hold no time of opening");
+    expect(answer?.line).toContain("1 incident holds no time of opening");
   });
 
   test("open tickets by their creation", () => {
@@ -163,7 +163,7 @@ describe("a whole turn", () => {
     add("github", "pr", "acme/shop#97", { state: "merged", merged_at: at });
     const got = await turn("How many PRs were merged on GitHub in the last hour?");
     expect(got.localContext?.given.map((i) => i.externalId)).toEqual(["acme/shop#97"]);
-    expect(got.sourceScopeLine).toStartWith("_1 indexed pull requests merged since ");
+    expect(got.sourceScopeLine).toStartWith("_1 indexed pull request merged since ");
     expect(got.countLine).toBeUndefined();
   });
 

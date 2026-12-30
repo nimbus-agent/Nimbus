@@ -108,21 +108,30 @@ const DONE: Readonly<Record<AskedEvent["word"], string>> = {
   started: "start",
 };
 
+/** "1 pull request", "2 pull requests": every noun here takes a plain "s". */
+const counted = (n: number, before: string, noun: string): string =>
+  `${String(n)} ${before}${n === 1 ? noun.slice(0, -1) : noun}`;
+
 /** What Nimbus says of the list itself, under the answer. */
 function lineOf(event: AskedEvent, found: Found, clock: Clock): string {
   const state = event.state === undefined ? "" : `${event.state} `;
-  const what = `${state}${event.noun}`;
   const from = event.fromMs === undefined ? undefined : contextTime(event.fromMs, clock.zone);
   const to = event.toMs === undefined ? undefined : contextTime(event.toMs, clock.zone);
   const until = to === undefined ? "" : ` and before ${to}`;
   const span =
     from === undefined
-      ? `The newest ${what} by their time of ${DONE[event.word]}`
-      : `${String(found.total)} indexed ${what} ${event.word} since ${from}${until} (${clock.zone})`;
+      ? `The newest ${state}${event.noun} by their time of ${DONE[event.word]}`
+      : `${counted(found.total, `indexed ${state}`, event.noun)} ${event.word} since ${from}${until} (${clock.zone})`;
+  const missing = counted(
+    found.untimed,
+    `${event.word === "merged" ? "merged " : ""}${state}`,
+    event.noun,
+  );
+  const verbs = found.untimed === 1 ? ["holds", "is"] : ["hold", "are"];
   const untimed =
     found.untimed === 0
       ? ""
-      : ` ${String(found.untimed)} ${event.word === "merged" ? "merged " : ""}${what} hold no time of ${DONE[event.word]} and are not counted here.`;
+      : ` ${missing} ${verbs[0]} no time of ${DONE[event.word]} and ${verbs[1]} not counted here.`;
   return `_${span}.${untimed}_`;
 }
 
