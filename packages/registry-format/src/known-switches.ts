@@ -7,6 +7,7 @@
 export const KNOWN_SWITCHES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   access_review: ["aws"],
   automation: ["graph_conditions"],
+  aws_security: ["guardduty"],
   briefing: ["enabled"],
   "briefing.deadlines": ["enabled"],
   briefs: ["enabled", "prefer_local"],
