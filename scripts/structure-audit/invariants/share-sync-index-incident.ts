@@ -315,8 +315,8 @@ export function checkItemHistoryConfinement(files: readonly FileEntry[]): Violat
 // a record are deleted only through `deletePushedBriefsForErasure` (and counted through
 // `countPushedBriefsForErasure`), named only in `oncall-push/push-store.ts` and `incident/incident-erasure.ts`, and a
 // write verb on `pushed_brief` itself stays in `oncall-push/push-store.ts` (and the V64 DDL). What was decided about
-// a monitoring alert (`incident_alert_decision`) is written only in `incident/alert-decision-store.ts`. Reads are
-// unrestricted.
+// a monitoring alert (`incident_alert_decision`) is written only in `incident/alert-decision-store.ts`, and the cause
+// the owner marked (`incident_cause`) only in `incident/cause-store.ts`. Reads are unrestricted.
 // Stated bounds: a text scan, so a dynamically composed table name evades it; `iterateGlob` skips every `-sql.ts`
 // file, so the real scan never visits the DDL files (they stay in the allow-list for a synthetic file set).
 const D46D_SRC = "packages/gateway/src/";
@@ -338,6 +338,7 @@ const D46D_CONFINED: readonly { readonly re: RegExp; readonly allowed: readonly 
   { re: d46dWriteRe("incident_record(?:_version)?"), allowed: [D46D_STORE, D46D_DDL] },
   { re: d46dWriteRe("pushed_brief"), allowed: [D46D_PUSH_STORE, D46D_PUSH_DDL] },
   { re: d46dWriteRe("incident_alert_decision"), allowed: [D46D_DECISION_STORE] },
+  { re: d46dWriteRe("incident_cause"), allowed: [`${D46D_SRC}incident/cause-store.ts`] },
   { re: /\bupsertIncidentRecord\b/g, allowed: [D46D_STORE, D46D_ASSEMBLE, D46D_THREAT] },
   { re: /\bmarkRecordChecked\b/g, allowed: [D46D_STORE, D46D_ENGINE] },
   { re: /\beraseIncidentRecordsForService\b/g, allowed: [D46D_STORE, D46D_ERASURE] },
