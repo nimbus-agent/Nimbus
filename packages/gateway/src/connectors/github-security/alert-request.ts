@@ -158,9 +158,9 @@ export function alertClient(
     const query = new URLSearchParams(number === null ? { per_page: `${ALERT_PAGE_SIZE}` } : {});
     if (list === "secret") query.set("hide_secret", "true");
     for (const [key, value] of Object.entries(params)) query.set(key, value);
-    const path = `${credential.base.restRoot}/repos/${repo}/${LISTS[list].path}`;
-    const search = query.toString();
-    return `${path}${number === null ? "" : `/${number}`}${search === "" ? "" : `?${search}`}`;
+    const all = `${credential.base.restRoot}/repos/${repo}/${LISTS[list].path}`;
+    const path = number === null ? all : `${all}/${number}`;
+    return query.size === 0 ? path : `${path}?${query}`;
   };
 
   const read = async (url: string, list: AlertList): Promise<Read> => {

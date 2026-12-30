@@ -104,7 +104,7 @@ function refusalGap(list: AlertList, repos: readonly GithubRepoCoverage[]): GapN
 }
 
 export function githubAlertGaps(c: GithubAlertCoverage | null): GapNote[] {
-  if (c === null || !c.readYet) return [];
+  if (!c?.readYet) return [];
   const gaps = ALERT_LISTS.flatMap(
     (list) =>
       refusalGap(
