@@ -11,11 +11,17 @@ the preflight-gate manifest.
   (`engine/executor.ts`, its HITL set `engine/executor/hitl-required.ts` and
   `engine/tool-output-envelope.ts`).
 - `bun run mutation:diff` — mutate only the `packages/gateway/src/*.ts` files
-  changed vs the base ref (`origin/main`, falling back to local `main`). An empty
-  diff exits cleanly without running Stryker.
+  changed vs the base ref (`origin/main`, falling back to local `main`), one
+  Stryker run per file. A file is judged by its own tests only: the `*.test.ts`
+  files beside it whose name starts with its name (`foo.ts` → `foo.test.ts`,
+  `foo.edges.test.ts`). A changed file with no such test is named and not mutated;
+  a file whose tests live elsewhere counts as one of these. An empty diff exits
+  cleanly without running Stryker. Commit your work first: Stryker changes the
+  real files and puts them back.
 
 Config: [`stryker.conf.json`](../../stryker.conf.json). Reports land in `reports/`
-(git-ignored) — open `reports/mutation/mutation.html` for the per-mutant detail.
+(git-ignored) — open `reports/mutation/mutation.html` for the per-mutant detail, or
+`reports/mutation/<folder>-<file>.html` after `mutation:diff`.
 
 ### Runner choice (command runner, not the bun-runner)
 
