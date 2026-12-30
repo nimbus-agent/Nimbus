@@ -13,6 +13,7 @@ import type { DepsWatchRefresher } from "../../agents/_lib/deps-watch-refresher.
 import type { WatcherChatNotifier } from "../../automation/watcher-chat-notifier.ts";
 import type { GuarddutySyncable } from "../../connectors/guardduty-sync.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
+import type { SecurityHubSyncable } from "../../connectors/securityhub-sync.ts";
 import type { DecisionLlm } from "../../decisions/decision-llm-adapter.ts";
 import type { DecisionRefresher } from "../../decisions/decision-refresh.ts";
 import type { ContinuityEntry } from "../../extensions/continuity/continuity-table.ts";
@@ -110,5 +111,6 @@ export interface SchedulerWithMesh {
     readonly supplyChain: Pick<SupplyChainSyncable, "stop"> | undefined;
     readonly awsAccess: Pick<AccessSyncable, "stop"> | undefined;
     readonly guardduty: Pick<GuarddutySyncable, "stop"> | undefined;
+    readonly securityHub: Pick<SecurityHubSyncable, "stop"> | undefined;
   };
 }

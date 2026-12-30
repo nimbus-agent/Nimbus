@@ -245,6 +245,7 @@ describe("isConnectorConfigured", () => {
       "aws_billing",
       "aws_access",
       "guardduty",
+      "securityhub",
     ] as const) {
       test(`${serviceId} is NOT configured against an empty vault`, async () => {
         expect(await isConnectorConfigured(fakeVault({}), serviceId)).toBe(false);
@@ -336,6 +337,7 @@ describe("isConnectorConfigured", () => {
         "aws_billing",
         "aws_access",
         "guardduty",
+        "securityhub",
         "azure_billing",
         "gcp_billing",
         "bigquery_jobs",

@@ -108,9 +108,10 @@ describe("a run", () => {
 });
 
 test("the reasons for a pause are recognised, and no other text", () => {
-  const config = { guardduty: false, regions: [] };
+  const config = { guardduty: false, security_hub: false, regions: [] };
   const reasons = [
     regionsToRead({ kind: "ok", config }, "guardduty"),
+    regionsToRead({ kind: "ok", config: { ...config, guardduty: true } }, "security_hub"),
     regionsToRead({ kind: "error", message: "x" }, "guardduty"),
   ];
   for (const reason of reasons) expect(isAwsSecurityRefusal(String(reason))).toBe(true);

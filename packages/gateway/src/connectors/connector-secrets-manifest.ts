@@ -41,6 +41,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   aws_billing: [],
   aws_access: [],
   guardduty: [],
+  securityhub: [],
   // Phase 7 slice 12a: the Azure cost sync reads the shared `azure.*` service principal through its grant.
   azure_billing: [],
   // Phase 7 slice 13: the GCP cost sync reads the shared `gcp.*` credentials through its grant.

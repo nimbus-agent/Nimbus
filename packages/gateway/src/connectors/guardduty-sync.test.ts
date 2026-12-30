@@ -33,7 +33,7 @@ let limits: AwsLimits[];
 let credentials: unknown[];
 
 const withRegions = (...regions: string[]) => {
-  config = { kind: "ok", config: { guardduty: true, regions } };
+  config = { kind: "ok", config: { guardduty: true, security_hub: false, regions } };
 };
 const contextOf = (keys: Record<string, string>) =>
   syncTestContext(db, createStubVault(keys), "guardduty");
@@ -290,7 +290,7 @@ describe("switched off", () => {
   test.each<[string, StrictConfig<AwsSecurityConfig>, RegExp]>([
     [
       "off",
-      { kind: "ok", config: { guardduty: false, regions: [] } },
+      { kind: "ok", config: { guardduty: false, security_hub: false, regions: [] } },
       /does not turn GuardDuty on/,
     ],
     ["refused", { kind: "error", message: "no such key" }, /refused: no such key/],

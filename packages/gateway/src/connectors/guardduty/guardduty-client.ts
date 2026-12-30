@@ -7,6 +7,7 @@ import { awsCliFailed, unexpectedAnswer, unreadableAnswer } from "../../sync/req
 import type { SyncRequestFailedError } from "../../sync/types.ts";
 import { asRecord } from "../../util/json-object.ts";
 import { awsNextToken, parseAwsReply } from "../_lib/aws-cli.ts";
+import { AWS_NOT_ALLOWED, awsProfileRegion, type RunAws } from "../_lib/aws-region-ask.ts";
 import { isGuarddutyId } from "./threat-mapping.ts";
 
 export type FindingQuery =
@@ -28,10 +29,6 @@ export class GuarddutyError extends Error {
   }
 }
 
-type RunAws = (
-  args: string[],
-) => Promise<{ readonly ok: boolean; readonly text: string; readonly stderr?: string }>;
-
 /** `region` null is the Region of the stored credentials. */
 export type GuarddutyClient = {
   /** The Region in the local AWS settings, or null. Asks nobody. */
@@ -50,10 +47,6 @@ export type GuarddutyClient = {
     ids: readonly string[],
   ): Promise<readonly unknown[]>;
 };
-
-/** `UnrecognizedClient…` is also what AWS answers in a Region that is not enabled for the account. */
-const NOT_ALLOWED =
-  /An error occurred \((?:AccessDenied\w*|UnauthorizedOperation|UnrecognizedClient\w*)\)/;
 
 const OPEN = { "service.archived": { Equals: ["false"] } };
 
@@ -98,7 +91,7 @@ async function askList(
   }
   const answer = await run([...args, ...(region === null ? [] : ["--region", region])]);
   if (!answer.ok) {
-    const state = NOT_ALLOWED.test(answer.stderr ?? "") ? "not_allowed" : "failed";
+    const state = AWS_NOT_ALLOWED.test(answer.stderr ?? "") ? "not_allowed" : "failed";
     throw new GuarddutyError(state, awsCliFailed(what, answer.stderr));
   }
   const body = parseAwsReply(answer.text);
@@ -114,11 +107,7 @@ function idsOf(what: string, list: readonly unknown[]): readonly string[] {
 
 export function guarddutyClient(run: RunAws): GuarddutyClient {
   return {
-    async profileRegion() {
-      const { ok, text } = await run(["configure", "get", "region"]);
-      const region = text.trim();
-      return ok && isAwsRegion(region) ? region : null;
-    },
+    profileRegion: () => awsProfileRegion(run),
     async detector(region) {
       const args = ["guardduty", "list-detectors"];
       const { list } = await askList(run, {

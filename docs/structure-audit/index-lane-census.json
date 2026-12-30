@@ -8,7 +8,7 @@
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
     "reads": 880,
-    "writes": 168,
+    "writes": 169,
     "unmatchedItemReads": 109,
     "totalAbsence": 51,
     "partialCoverage": 58,
@@ -1473,7 +1473,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 83
+      "line": 85
     },
     {
       "table": "item",
@@ -8339,6 +8339,35 @@
       "line": 130
     },
     {
+      "service": "securityhub",
+      "itemType": "finding",
+      "metadataKeys": [
+        "kind",
+        "severity",
+        "account_id",
+        "account_name",
+        "read_region",
+        "control_id",
+        "product_name",
+        "first_seen_ms",
+        "updated_ms",
+        "text_hash",
+        "region",
+        "resource_id",
+        "resource_type",
+        "resource_name",
+        "resource_service",
+        "advisory_ids",
+        "pkg_name",
+        "installed_version",
+        "fixed_version",
+        "package_manager",
+        "exploit_available"
+      ],
+      "file": "packages/gateway/src/connectors/securityhub/hub-mapping.ts",
+      "line": 107
+    },
+    {
       "service": "__UNRESOLVED__",
       "itemType": "alert",
       "metadataKeys": [
@@ -8429,7 +8458,7 @@
         "access_key_last4"
       ],
       "file": "packages/gateway/src/connectors/guardduty/threat-mapping.ts",
-      "line": 197
+      "line": 187
     },
     {
       "service": "google_drive",
@@ -9220,7 +9249,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 83,
+      "line": 85,
       "matchState": "unmatched"
     },
     {
@@ -9977,11 +10006,11 @@
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 187
+      "line": 189
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 220
+      "line": 222
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",

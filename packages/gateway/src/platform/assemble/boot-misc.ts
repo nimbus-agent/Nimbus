@@ -168,6 +168,7 @@ export function pushSchedulerMeshStops(
       readonly supplyChain: Stoppable;
       readonly awsAccess: Stoppable;
       readonly guardduty: Stoppable;
+      readonly securityHub: Stoppable;
     };
   },
 ): void {
@@ -182,6 +183,7 @@ export function pushSchedulerMeshStops(
     s.syncShutdowns.supplyChain,
     s.syncShutdowns.awsAccess,
     s.syncShutdowns.guardduty,
+    s.syncShutdowns.securityHub,
   ]);
 }
 

@@ -6,6 +6,7 @@ import {
   writeConnectorSecret,
 } from "../../../connectors/connector-vault.ts";
 import { GUARDDUTY_SERVICE_ID } from "../../../connectors/guardduty/threat-mapping.ts";
+import { SECURITY_HUB_SERVICE_ID } from "../../../connectors/securityhub/hub-mapping.ts";
 import type { LocalIndex } from "../../../index/local-index.ts";
 import { clearSchedulerCursor } from "../../../sync/scheduler-store.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
@@ -69,8 +70,10 @@ export async function connectorAuthAws(
     }
     await persistAwsProfileOnly(vault, prof, reg);
   }
-  // It may be another account: what GuardDuty's sync remembers per Region is of the old one.
-  clearSchedulerCursor(localIndex.getDatabase(), GUARDDUTY_SERVICE_ID);
+  // It may be another account: what these remember per Region is of the old one.
+  for (const service of [GUARDDUTY_SERVICE_ID, SECURITY_HUB_SERVICE_ID]) {
+    clearSchedulerCursor(localIndex.getDatabase(), service);
+  }
   return registerAndSucceed(localIndex, "aws");
 }
 

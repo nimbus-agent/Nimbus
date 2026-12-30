@@ -4,11 +4,12 @@
  * ```toml
  * [aws_security]
  * guardduty = true                       # default false: nothing is read
+ * security_hub = true                    # default false
  * regions = ["eu-west-1", "us-east-1"]   # at most 10; empty: the Region of the stored credentials
  * ```
  *
  * The section is refused whole when any of it is wrong: a Region dropped without a word would leave
- * its threats out of the report. A role pack cannot set it.
+ * its findings out of the report. A role pack cannot set it.
  */
 import type { EffectiveSection } from "./layered-merge.ts";
 import {
@@ -31,10 +32,15 @@ export function isAwsRegion(value: string): boolean {
 
 export interface AwsSecurityConfig {
   readonly guardduty: boolean;
+  readonly security_hub: boolean;
   readonly regions: readonly string[];
 }
 
-const NOTHING: AwsSecurityConfig = Object.freeze({ guardduty: false, regions: [] });
+const NOTHING: AwsSecurityConfig = Object.freeze({
+  guardduty: false,
+  security_hub: false,
+  regions: [],
+});
 
 /** The config from the layered sections; throws `StrictSectionError`. */
 export function readAwsSecurityConfig(sections: readonly EffectiveSection[]): AwsSecurityConfig {
@@ -44,17 +50,22 @@ export function readAwsSecurityConfig(sections: readonly EffectiveSection[]): Aw
   if (all.length > 1 || main.header !== SECTION || main.isArray) {
     throw new StrictSectionError(`only one [${SECTION}] table is known`);
   }
-  const table = strictTable(main, `[${SECTION}]`, ["guardduty", "regions"]);
-  const guardduty = table["guardduty"] ?? false;
-  if (typeof guardduty !== "boolean") {
-    throw new StrictSectionError(`[${SECTION}].guardduty must be true or false`);
-  }
+  const table = strictTable(main, `[${SECTION}]`, ["guardduty", "security_hub", "regions"]);
+  const isOn = (key: "guardduty" | "security_hub"): boolean => {
+    const value = table[key] ?? false;
+    if (typeof value === "boolean") return value;
+    throw new StrictSectionError(`[${SECTION}].${key} must be true or false`);
+  };
   const regions = strictStrings(table["regions"], `[${SECTION}].regions`, {
     max: MAX_AWS_SECURITY_REGIONS,
     ok: isAwsRegion,
     expected: "an AWS Region such as eu-west-1",
   });
-  return Object.freeze({ guardduty, regions });
+  return Object.freeze({
+    guardduty: isOn("guardduty"),
+    security_hub: isOn("security_hub"),
+    regions,
+  });
 }
 
 /** Read per use, so a changed list of Regions takes effect on the next run. */

@@ -27,6 +27,7 @@ export const CONNECTOR_SERVICE_IDS = [
   "aws_billing",
   "aws_access",
   "guardduty",
+  "securityhub",
   "azure_billing",
   "gcp_billing",
   "bigquery_jobs",
@@ -197,6 +198,7 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   aws_billing: 24 * 60 * MIN1,
   aws_access: finops.HOUR6,
   guardduty: MIN5,
+  securityhub: 60 * MIN1,
   // Phase 7 slice 12a: Azure cost from a FOCUS Cost Management export in Blob Storage, daily.
   azure_billing: 24 * 60 * MIN1,
   // Phase 7 slice 13: GCP cost from the BigQuery billing export, daily.
@@ -343,6 +345,7 @@ const CREDENTIALS_REUSED_FROM: Partial<Record<ConnectorServiceId, ConnectorServi
   aws_billing: "aws",
   aws_access: "aws",
   guardduty: "aws",
+  securityhub: "aws",
   azure_billing: "azure",
   gcp_billing: "gcp",
   bigquery_jobs: "gcp",

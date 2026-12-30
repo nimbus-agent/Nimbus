@@ -135,6 +135,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "security",
     "Threats GuardDuty found in your AWS accounts (read only; off until you switch it on)",
   ),
+  securityhub: m(
+    "AWS Security Hub",
+    "security",
+    "Failed checks and vulnerabilities in your AWS accounts (read only; off until you switch it on)",
+  ),
   azure_billing: m(
     "Azure cost",
     "cloud",

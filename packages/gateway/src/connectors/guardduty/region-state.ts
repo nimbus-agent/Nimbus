@@ -2,13 +2,11 @@
 // where it goes on. The reports read it too, so that a Region nobody could read is never taken for one without
 // threats. Pure.
 
-import { isAwsRegion } from "../../config/aws-security-toml.ts";
-import { carryRegions } from "../_lib/aws-security-run.ts";
+import { carryRegions, isRegionName, nullOr, OLD_AFTER_MS } from "../_lib/aws-security-run.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
 import { isGuarddutyId } from "./threat-mapping.ts";
 
 const CURSOR_PREFIX = "nimbus-gd1:";
-const OLD_AFTER_MS = 48 * 60 * 60_000;
 
 const REGION_STATES = [
   "read",
@@ -60,13 +58,6 @@ export function unreadRegion(region: string | null): RegionMemory {
 export function encodeRegions(memory: readonly RegionMemory[]): string {
   return encodeNimbusJsonCursor(CURSOR_PREFIX, { regions: memory });
 }
-
-/** `value` when it is null or passes `ok`; undefined when it is damaged. */
-function nullOr<T>(value: unknown, ok: (v: unknown) => v is T): T | null | undefined {
-  return value === null || ok(value) ? value : undefined;
-}
-
-const isRegionName = (v: unknown): v is string => typeof v === "string" && isAwsRegion(v);
 
 function decodeRegion(raw: unknown, nowMs: number): RegionMemory | null {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;

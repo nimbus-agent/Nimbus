@@ -5,7 +5,7 @@ import { type AwsSecurityConfig, isAwsRegion } from "../../config/aws-security-t
 import type { StrictConfig } from "../../config/strict-section.ts";
 import type { SyncRequestFailedError } from "../../sync/types.ts";
 
-const NAMES = { guardduty: "GuardDuty" } as const;
+const NAMES = { guardduty: "GuardDuty", security_hub: "Security Hub" } as const;
 export type AwsSecuritySource = keyof typeof NAMES;
 
 const CONFIG_REFUSED = "[aws_security] in nimbus.toml is refused: ";
@@ -25,6 +25,16 @@ export function regionsToRead(
   if (config.kind === "error") return `${CONFIG_REFUSED}${config.message}`;
   return config.config[source] ? config.config.regions : offReason(NAMES[source]);
 }
+
+/** After this long an answer no longer says how a Region stands. */
+export const OLD_AFTER_MS = 48 * 60 * 60_000;
+
+/** `value` when it is null or passes `ok`; undefined when it is damaged. */
+export function nullOr<T>(value: unknown, ok: (v: unknown) => v is T): T | null | undefined {
+  return value === null || ok(value) ? value : undefined;
+}
+
+export const isRegionName = (v: unknown): v is string => typeof v === "string" && isAwsRegion(v);
 
 type AnyRegion = {
   /** Null: the Region of the stored credentials. */
