@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { GapNote } from "@nimbus-dev/sdk";
 import { joinWords, STATUS_CATEGORY_TRACKERS } from "../trackers/registry.ts";
 
+import { azureTicketGaps } from "./_lib/azure-ticket-gaps.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import { githubLoginPersonId } from "./_lib/github-login-person.ts";
 import { standupWhoLabel } from "./_lib/render.ts";
@@ -315,7 +316,11 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
     ...messageRows,
   ];
 
-  const gaps: GapNote[] = [...substrateGaps(args.identity), ...identityGaps(args.identity)];
+  const gaps: GapNote[] = [
+    ...substrateGaps(args.identity),
+    ...identityGaps(args.identity),
+    ...azureTicketGaps(args.db),
+  ];
 
   // Conditional on the two lanes it describes actually having entries — unlike the standing
   // notes above, this one has nothing to qualify on a brief with no reviews and no messages, and

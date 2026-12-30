@@ -7,6 +7,7 @@ import { upsertIndexedItem } from "../index/item-store.ts";
 import { childCountsFor } from "../premortem/cohort.ts";
 import { discoverClosedEpics } from "../premortem/theme-discover.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { markSynced } from "../testing/briefing-fixtures.ts";
 import { AZURE_DEVOPS_TRACKER } from "../trackers/epics.ts";
 import { renderPremortem } from "./_lib/render/premortem.ts";
 import { runPremortem } from "./premortem.ts";
@@ -117,6 +118,16 @@ describe("an Azure DevOps epic", () => {
 
 describe("pre-mortem on an Azure DevOps epic", () => {
   const ctxOf = (db: Database) => ({ db, notify: () => {}, sessionId: "s" });
+
+  test("says when the index may lack tickets, and says it of no other tracker's epic", async () => {
+    const db = seeded();
+    markSynced(db, "azure_devops", NOW);
+    const text = "it is not known which projects were read";
+    const brief = await runPremortem({ epicRef: "AB#1" }, ctxOf(db));
+    expect(brief.gaps.filter((g) => g.detail.includes(text))).toHaveLength(1);
+    const other = await runPremortem({ epicRef: "https://example.com/x" }, ctxOf(db));
+    expect(other.gaps.filter((g) => g.detail.includes(text))).toEqual([]);
+  });
 
   test.each([["azure_devops:1"], ["AB#1"], ["ab#1"]])(
     "%s: compares it through its stories",

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { markSynced } from "../testing/briefing-fixtures.ts";
 import { STANDUP_CATEGORY_CAP } from "./standup.ts";
 import {
   bitbucketMergedMeta,
@@ -15,6 +16,17 @@ import {
 } from "./testing/standup.test-helpers.ts";
 
 describe("buildStandupBrief", () => {
+  test("says when Azure DevOps tickets may be missing", () => {
+    const db = emptyDb();
+    try {
+      markSynced(db, "azure_devops", NOW);
+      const said = build({ db }).gaps.filter((g) => g.detail.startsWith("Azure DevOps: "));
+      expect(said).toHaveLength(1);
+    } finally {
+      db.close();
+    }
+  });
+
   test("an empty index yields zero counts and a brief, not an error", () => {
     const db = emptyDb();
     try {
