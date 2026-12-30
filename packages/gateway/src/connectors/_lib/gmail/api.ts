@@ -45,6 +45,9 @@ export type HistoryRecord = {
   messages?: Array<{ id?: string; threadId?: string }>;
   messagesAdded?: Array<{ message?: GmailMessageResource }>;
   messagesDeleted?: Array<{ message?: { id?: string } }>;
+  /** `labelIds`: the labels that were added or removed, not all that the message has. */
+  labelsAdded?: Array<{ message?: { id?: string }; labelIds?: string[] }>;
+  labelsRemoved?: Array<{ message?: { id?: string }; labelIds?: string[] }>;
 };
 
 export type HistoryListResponse = {

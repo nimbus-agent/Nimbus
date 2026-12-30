@@ -71,7 +71,7 @@ describe("createGmailSyncable", () => {
 
     const result = await syncable.sync(ctx, null);
     expect(result.itemsUpserted).toBe(2);
-    expect(result.hasMore).toBe(false);
+    expect(result.hasMore).toBe(true);
 
     const skipWarn = warns.find((w) => {
       const o = w.obj as Record<string, unknown> | null;
@@ -111,7 +111,7 @@ describe("createGmailSyncable", () => {
     const result = await syncable.sync(ctx, null);
     // Both entries skipped (no id / empty id)
     expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
+    expect(result.hasMore).toBe(true);
   });
 
   test("list phase: meta.id missing is filled from list entry id; threadId fallback applied", async () => {
@@ -183,6 +183,7 @@ describe("createGmailSyncable", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
+      if (url.includes("/users/me/profile")) return Response.json({ historyId: "9" });
       return new Response("unexpected", { status: 500 });
     }) as typeof fetch;
 
@@ -231,10 +232,11 @@ describe("createGmailSyncable", () => {
     let capturedListUrl = "";
 
     const cursor = encodeGmailSyncCursor({
-      v: 1,
+      v: 2,
       phase: "list",
       q: "newer_than:30d",
       pageToken: "resumeToken",
+      startHistoryId: "9",
     });
 
     globalThis.fetch = (async (input: FetchInput) => {
@@ -256,10 +258,10 @@ describe("createGmailSyncable", () => {
     }) as typeof fetch;
 
     const result = await syncable.sync(ctx, cursor);
-    expect(result.hasMore).toBe(false);
+    expect(result.hasMore).toBe(true);
     // Verify the pageToken was forwarded in the messages list URL
     expect(capturedListUrl).toContain("pageToken=resumeToken");
     const dec = decodeGmailSyncCursor(result.cursor ?? "");
-    expect(dec?.phase).toBe("delta");
+    expect(dec).toMatchObject({ phase: "clean", label: "SPAM" });
   });
 });
