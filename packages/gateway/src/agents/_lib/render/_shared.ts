@@ -64,9 +64,7 @@ export function assembleBrief(
     .join("\n");
 }
 
-export function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
+export { isoDay } from "../../../util/calendar-week.ts";
 
 /**
  * Minute precision, UTC, for standup entries.

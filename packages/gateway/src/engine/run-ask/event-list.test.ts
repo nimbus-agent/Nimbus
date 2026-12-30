@@ -1,5 +1,8 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { LocalIndex } from "../../index/local-index.ts";
 import { ensureFullSqlite } from "../../platform/sqlite-runtime.ts";
 import type { RunAskParams } from "../run-ask.ts";
@@ -178,12 +181,58 @@ describe("a list by the time of an event", () => {
   });
 });
 
+describe("by the last change", () => {
+  beforeEach(() => {
+    add("jira", "issue", "PAY-1", { status_category: "todo" }, NOW - DAY / 2);
+    add("jira", "issue", "PAY-2", { status_category: "done" }, NOW - DAY);
+    add("jira", "issue", "PAY-3", { status_category: "todo" }, NOW - 5 * DAY);
+    // The source gave no date: the writer stored the time of the sync twice.
+    add("jira", "issue", "PAY-4", { status_category: "todo" }, NOW + 1);
+    // Damaged metadata says nothing against the change.
+    add("jira", "issue", "PAY-5", "{broken", NOW - DAY / 4);
+    add("linear", "issue", "ENG-1", { status_category: "todo" }, NOW - DAY / 3);
+  });
+
+  test("the tickets of this week, the last changed first, without a date of the sync", () => {
+    const question = "Which tickets were updated this week?";
+    expect(ids(question, ["jira"])).toEqual(["PAY-5", "PAY-1", "PAY-2"]);
+    expect(ids(question)).toContain("ENG-1");
+    const got = eventAnswer(index, question, ["jira"], clock);
+    expect(got?.line).toBe(
+      "_3 indexed Jira issues last changed since 2026-12-28 00:00 (UTC). 1 Jira issue holds no time of last change and is not counted here._",
+    );
+    expect(got?.context?.text).toContain("issues, last changed first");
+    expect(ids("Which open tickets were updated this week?", ["jira"])).toEqual(["PAY-1"]);
+  });
+
+  test("the first day of the week moves the list", () => {
+    const answer = (weekStart: "monday" | "saturday") =>
+      eventAnswer(index, "tickets updated last week", ["jira"], { ...clock, weekStart });
+    expect(answer("monday")?.context?.given.map((i) => i.externalId)).toEqual(["PAY-3"]);
+    expect(answer("saturday")?.line).toContain("since 2026-12-19 00:00 and before 2026-12-26");
+  });
+});
+
 describe("a whole turn", () => {
-  const turn = (input: string, atMs?: number) =>
+  test("the source beside the kind, and the week of the owner's settings", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-week-"));
+    try {
+      writeFileSync(join(dir, "nimbus.toml"), '[time]\nweek_start = "sunday"\n');
+      const got = await turn("Which Jira tickets were updated this week?", undefined, dir);
+      expect(got.sourceScopeLine).toStartWith("_0 indexed Jira issues last changed since ");
+      const from = got.sourceScopeLine?.match(/since (\d{4}-\d{2}-\d{2}) 00:00/)?.[1] ?? "";
+      expect(new Date(`${from}T00:00:00Z`).getUTCDay()).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  const turn = (input: string, atMs?: number, configDir?: string) =>
     retrieveForTurn(
       {
         localIndex: index,
         input,
+        paths: { configDir },
         conversationalAgent: {},
         llmRouter: { prefersLocal: () => true, enforcesAirGap: () => true },
       } as unknown as RunAskParams,
@@ -197,14 +246,14 @@ describe("a whole turn", () => {
     add("github", "pr", "acme/shop#97", { state: "merged", merged_at: at });
     const got = await turn("How many PRs were merged on GitHub in the last hour?");
     expect(got.localContext?.given.map((i) => i.externalId)).toEqual(["acme/shop#97"]);
-    expect(got.sourceScopeLine).toStartWith("_1 indexed pull request merged since ");
+    expect(got.sourceScopeLine).toStartWith("_1 indexed GitHub pull request merged since ");
     expect(got.countLine).toBeUndefined();
   });
 
   test("a source the question insists on is still named", async () => {
     const got = await turn("Use only GitLab: PRs merged in the last hour");
     expect(got.localContext).toBeUndefined();
-    expect(got.sourceScopeLine).toContain("0 indexed pull requests merged since ");
+    expect(got.sourceScopeLine).toContain("0 indexed GitLab pull requests merged since ");
     expect(got.sourceScopeLine).not.toContain("GitLab items were used");
   });
 

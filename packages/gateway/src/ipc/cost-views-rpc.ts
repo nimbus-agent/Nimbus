@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
-
 import {
   DEFAULT_COST_CONFIG,
   loadNimbusCostFromConfigDir,
   type NimbusCostConfig,
 } from "../config/cost-toml.ts";
+import { weekStartFor } from "../config/time-toml.ts";
 import {
   type ClusterAllocationRow,
   readClusterAllocations,
@@ -79,9 +79,15 @@ export function params(
   return p;
 }
 
-export function windowOf(p: Record<string, unknown>, method: string, nowMs: number): CostWindow {
+export function windowOf(
+  p: Record<string, unknown>,
+  method: string,
+  nowMs: number,
+  configDir: string | undefined,
+): CostWindow {
   const period = p["period"] ?? "30d";
-  const w = typeof period === "string" ? periodWindow(period, nowMs) : undefined;
+  const w =
+    typeof period === "string" ? periodWindow(period, nowMs, weekStartFor(configDir)) : undefined;
   if (w === undefined) {
     throw new CostViewsRpcError(-32602, `${method}: period must be <N>d (1 to 400), week or month`);
   }
@@ -101,7 +107,7 @@ export function handleCostProducts(
   requireOwnerReader(ctx, "cost.products");
   const p = params(raw, "cost.products", ["period", "allocation"]);
   const nowMs = (ctx.now ?? Date.now)();
-  const range = windowOf(p, "cost.products", nowMs);
+  const range = windowOf(p, "cost.products", nowMs, ctx.configDir);
   const allocation = p["allocation"];
   if (allocation !== undefined && allocation !== "cluster") {
     throw new CostViewsRpcError(-32602, "cost.products: allocation must be cluster");
@@ -115,7 +121,7 @@ export function handleCostInternal(raw: unknown, ctx: CostViewsRpcCtx): CostView
   requireOwnerReader(ctx, "cost.internal");
   const p = params(raw, "cost.internal", ["period"]);
   const nowMs = (ctx.now ?? Date.now)();
-  const range = windowOf(p, "cost.internal", nowMs);
+  const range = windowOf(p, "cost.internal", nowMs, ctx.configDir);
   const cfg = config(ctx);
   return internalView(gatherCostViewInput(ctx.db, cfg, range, nowMs), cfg.internalEnvs);
 }

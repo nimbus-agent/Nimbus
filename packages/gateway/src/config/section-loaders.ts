@@ -71,6 +71,7 @@ import { loadNimbusSessionFromConfigDir } from "./session-toml.ts";
 import { loadNimbusStandingFromConfigDir } from "./standing-toml.ts";
 import { loadSupplyChainConfig } from "./supply-chain-toml.ts";
 import { loadNimbusTelemetryFromConfigDir } from "./telemetry-toml.ts";
+import { loadNimbusTimeFromConfigDir } from "./time-toml.ts";
 import { loadNimbusTrivyFromConfigDir } from "./trivy-toml.ts";
 import { loadNimbusWatcherChatopsFromConfigDir } from "./watcher-chatops-toml.ts";
 
@@ -136,6 +137,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   standing: loadNimbusStandingFromConfigDir,
   "share.http_sink": loadNimbusShareHttpSink,
   telemetry: loadNimbusTelemetryFromConfigDir,
+  time: loadNimbusTimeFromConfigDir,
   tool_generation: loadNimbusToolGenerationFromConfigDir,
   tribal: loadNimbusTribalFromConfigDir,
   trivy: loadNimbusTrivyFromConfigDir,

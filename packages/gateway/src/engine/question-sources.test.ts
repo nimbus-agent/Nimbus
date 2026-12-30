@@ -106,6 +106,26 @@ describe("questionSources", () => {
 });
 
 // "Monday" is a day of the week: only "monday.com" names the source.
+test("a source right before the kind limits a question that names a time", () => {
+  for (const [question, service] of [
+    ["Which Jira tickets were updated this week?", "jira"],
+    ["List GitHub pull requests merged yesterday", "github"],
+    ["Show me the newest Jira tickets", "jira"],
+    ["How many Jira tickets were created last month?", "jira"],
+  ] as const) {
+    expect([question, questionSources(question)?.services]).toEqual([question, [service]]);
+  }
+  for (const question of [
+    "Was the Jira ticket PAY-12 updated this week?",
+    "Which Jira outage started yesterday?",
+    "Which monday tickets were updated this week?",
+    "Which Jira tickets have a GitHub pull request merged this week?",
+    "Which Jira tickets mention payments?",
+  ]) {
+    expect([question, questionSources(question)]).toEqual([question, undefined]);
+  }
+});
+
 describe("monday.com", () => {
   test.each([
     "What is due on Monday?",

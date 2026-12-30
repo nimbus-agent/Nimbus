@@ -1,6 +1,6 @@
-import { AtTimeError, parseAtTime } from "../util/point-in-time-parse.ts";
-import { type WallTime, wallOfInstant } from "../util/zoned-time.ts";
+import { AtTimeError } from "../util/point-in-time-parse.ts";
 import { type AskedState, askedState, withoutStateWords } from "./asked-state.ts";
+import { type Clock, EVENTS, type EventWord, NEWEST, spansIn } from "./asked-time.ts";
 import { questionSearchTerms } from "./question-search-terms.ts";
 import { maskQuoted } from "./quoted-text.ts";
 
@@ -11,8 +11,6 @@ import { maskQuoted } from "./quoted-text.ts";
  * Only for a question that asks nothing else. With a topic in it ("merged last week about payments") the word search
  * is needed, so nothing is recognised here: a miss costs the list, a wrong hit would hide what was asked about.
  */
-export type EventWord = "opened" | "merged" | "resolved" | "started";
-
 export type AskedEvent = {
   readonly word: EventWord;
   /** The index types asked for. */
@@ -25,8 +23,6 @@ export type AskedEvent = {
   /** Also asked for: "open tickets created last week". */
   readonly state?: AskedState;
 };
-
-export type Clock = { readonly nowMs: number; readonly zone: string };
 
 type Kind = { readonly re: RegExp; readonly types: readonly string[]; readonly noun: string };
 
@@ -42,17 +38,13 @@ const KINDS: readonly Kind[] = [
   { re: /\bincidents?\b/gi, types: ["incident", "response_incident"], noun: "incidents" },
 ];
 
-const EVENTS: ReadonlyArray<readonly [RegExp, EventWord]> = [
-  [/\bmerged\b/gi, "merged"],
-  [/\b(?:opened|created|raised|reported|filed)\b/gi, "opened"],
-  [/\bresolved\b/gi, "resolved"],
-  [/\bstarted\b/gi, "started"],
-];
+/** Words that `FILLER` drops and that can be what was changed. */
+const FIELD = /\b(?:titles?|names?|project|repo|repository|date|time)\b/i;
 
 /** Which events each kind can have; the first is meant when the question names none, where one is given. */
 const EVENTS_OF: Readonly<Record<string, readonly EventWord[]>> = {
-  pr: ["opened", "merged"],
-  issue: ["opened", "resolved"],
+  pr: ["opened", "merged", "updated"],
+  issue: ["opened", "resolved", "updated"],
   deployment: ["started"],
   incident: ["opened", "started", "resolved"],
 };
@@ -60,56 +52,6 @@ const EVENTS_OF: Readonly<Record<string, readonly EventWord[]>> = {
 const HAPPENS: ReadonlySet<string> = new Set(["deployment", "incident"]);
 
 const NEGATION = /\b(?:not|never|without|except|excluding|besides)\b|n't\b/i;
-const NEWEST = /\b(?:newest|latest|most recent|last)\b/gi;
-
-const UNIT = { hour: "h", day: "d", week: "w", month: "d" } as const;
-const BACK = /\b(?:last|past|this)\s+(?:(\d{1,3})\s+)?(hour|day|week|month)s?\b/gi;
-const DAY_WORD = /\b(since\s+)?(today|yesterday)\b/gi;
-const SINCE_DATE = /\bsince\s+(\d{4}-\d{2}-\d{2})\b/gi;
-const SINCE_WEEKDAY =
-  /\bsince\s+(last\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi;
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-
-type Span = { readonly fromMs: number; readonly toMs?: number };
-
-const two = (n: number): string => String(n).padStart(2, "0");
-
-/** The last such day, today included; "since last Tuesday", said on a Tuesday, is a week ago. */
-function weekdaySince(name: string, last: boolean, now: WallTime): string {
-  const today = new Date(Date.UTC(now.y, now.mo - 1, now.d));
-  const days = (today.getUTCDay() - WEEKDAYS.indexOf(name) + 7) % 7;
-  const back = days === 0 && last ? 7 : days;
-  today.setUTCDate(today.getUTCDate() - back);
-  return `${String(today.getUTCFullYear())}-${two(today.getUTCMonth() + 1)}-${two(today.getUTCDate())}`;
-}
-
-/** The spans of time in `text`, each with the words that name it. */
-function spansIn(text: string, clock: Clock): Array<{ words: RegExpMatchArray; span: Span }> {
-  const at = (raw: string): number => parseAtTime(raw, clock.nowMs, clock.zone);
-  const now = wallOfInstant(clock.nowMs, clock.zone);
-  if (now === undefined) return [];
-  const back = [...text.matchAll(BACK)].map((words) => {
-    const unit = (words[2] ?? "day").toLowerCase() as keyof typeof UNIT;
-    const count = Number(words[1] ?? "1") * (unit === "month" ? 30 : 1);
-    return { words, span: { fromMs: at(`-${String(count)}${UNIT[unit]}`) } };
-  });
-  const days = [...text.matchAll(DAY_WORD)].map((words) => {
-    const day = (words[2] ?? "today").toLowerCase();
-    const ends = day === "yesterday" && words[1] === undefined;
-    const fromMs = at(`${day}-00:00`);
-    return { words, span: ends ? { fromMs, toMs: at("today-00:00") } : { fromMs } };
-  });
-  const dates = [...text.matchAll(SINCE_DATE)].map((words) => ({
-    words,
-    span: { fromMs: at(words[1] ?? "") },
-  }));
-  const weekdays = [...text.matchAll(SINCE_WEEKDAY)].map((words) => ({
-    words,
-    span: { fromMs: at(weekdaySince((words[2] ?? "").toLowerCase(), words[1] !== undefined, now)) },
-  }));
-  return [...back, ...days, ...dates, ...weekdays];
-}
-
 function blank(text: string, known: string): string {
   const at = text.toLowerCase().indexOf(known.toLowerCase());
   if (at === -1 || known === "") return text;
@@ -182,6 +124,7 @@ export function askedEvent(
   const words = events.map((e) => e.word);
   const word = eventMeant(type, words, span !== undefined);
   if (word === undefined) return undefined;
+  if (word === "updated" && FIELD.test(text)) return undefined;
   const understood = [...named.words, ...events.map((e) => e.m), ...(span ? [span.words] : [])];
   const rest = without(text, understood);
   const newest = [...rest.matchAll(NEWEST)];

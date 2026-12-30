@@ -24,6 +24,21 @@ describe("reportPeriods: week", () => {
     );
   });
 
+  test("a week from another first day", () => {
+    const now = at("2026-11-25T09:00:00");
+    const sunday = reportPeriods("week", BERLIN, now, "sunday");
+    expect(span(sunday)).toEqual({
+      range: ["2026-11-15", "2026-11-21"],
+      previous: ["2026-11-08", "2026-11-14"],
+      weekStart: "2026-11-15",
+    });
+    expect(sunday.range.label).toBe("week of Sunday 2026-11-15");
+    expect(span(reportPeriods("week", BERLIN, now, "saturday")).range).toEqual([
+      "2026-11-14",
+      "2026-11-20",
+    ]);
+  });
+
   test("the zone decides which day it is at the edges of a day", () => {
     // Monday 00:30 in Berlin is still Sunday 23:30 UTC: the report is for the week that just ended.
     expect(span(reportPeriods("week", BERLIN, at("2026-11-22T23:30:00"))).range).toEqual([

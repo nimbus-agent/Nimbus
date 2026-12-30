@@ -101,7 +101,7 @@ nimbus cost products --allocation cluster
 
 | Flag | Description |
 |---|---|
-| `--period <N>d\|week\|month` | `<N>d` is the last N days including today (1 to 400; default `30d`), `week` is this Monday to today, `month` is the first of the month to today (UTC days). |
+| `--period <N>d\|week\|month` | `<N>d` is the last N days including today (1 to 400; default `30d`), `week` is this week from its first day (Monday, or `[time] week_start`) to today, `month` is the first of the month to today (UTC days). |
 | `--allocation cluster` | (`products` only) Kubecost and OpenCost allocations, as their own view: they re-describe the cluster machines a cloud bill already holds, so they are never added to cloud totals. With no allocation in the period it exits 1 (the CSV still prints its header, `currency,service,dimension,name,amount`). Stated bound: rows synced under an older series scope are not dropped, so after a cluster is relabelled (`<service>.cluster` changed) the overlapping days can show the same namespace spend twice until the old rows age out of retention. |
 | `--json` | Print the view object (`range`, `byCurrency`, `freshness`, `empty`, `excludedSources`, `notes`, `configError`). |
 | `--csv` | One row per currency and group. Header `currency,product,env,service,provider,amount,unassigned_reason` (`internal`: `currency,env,product,service,provider,amount,unassigned_reason`); unassigned rows have an empty product (or env) and the reason. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`, so a spreadsheet never runs it as a formula. Stdout holds only the header and the rows; the source freshness, the excluded sources and the notes that the text and `--json` outputs carry are written to stderr, in the text output's wording. |
@@ -151,7 +151,7 @@ nimbus cost report checkout-weekly --csv        # the breakdown: currency,part,p
 nimbus cost report checkout-weekly --json
 ```
 
-**Periods** (in the report's `tz`, default the gateway zone): `week` is the previous full Monday to Sunday week, `month` the previous calendar month, `<N>d` the N days ending yesterday. Each is compared with the period before it of the same kind (the week before, the month before by the calendar, the N days before). Cost lines carry UTC charge days, so the zone decides which dates are in the period; a day is not re-split by hour. Provisional days (the last three days up to today, as for `nimbus cost products`) are labelled, never left out.
+**Periods** (in the report's `tz`, default the gateway zone): `week` is the previous full week (Monday to Sunday, or from the first day in `[time] week_start`), `month` the previous calendar month, `<N>d` the N days ending yesterday. Each is compared with the period before it of the same kind (the week before, the month before by the calendar, the N days before). Cost lines carry UTC charge days, so the zone decides which dates are in the period; a day is not re-split by hour. Provisional days (the last three days up to today, as for `nimbus cost products`) are labelled, never left out.
 
 **Scope.** `scope` names any of `product`, `env`, `service` (the outputs of your `[[cost.rule]]` rules) and `provider`; a line counts when every given key matches. Each currency is reported on its own and never added to another; the cost no rule assigned is stated beside the total (`{unassigned}`), not inside it.
 

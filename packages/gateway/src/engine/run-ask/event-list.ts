@@ -1,8 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { LocalIndex } from "../../index/local-index.ts";
 import { serviceCondition } from "../../index/service-filter.ts";
-import { type AskedEvent, askedEvent, type Clock } from "../asked-event.ts";
+import { joinWords } from "../../trackers/registry.ts";
+import { type AskedEvent, askedEvent } from "../asked-event.ts";
 import { stateCondition } from "../asked-state.ts";
+import type { Clock } from "../asked-time.ts";
+import { sourceLabel } from "../question-sources.ts";
 import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 import { LOCAL_CONTEXT_TOTAL_PROBE_LIMIT } from "./context-selection.ts";
 import { AHEAD_MS, contextTime, eventKey } from "./item-times.ts";
@@ -22,6 +25,8 @@ type Condition = { readonly sql: string; readonly params: readonly (string | num
 
 /** SQL for the time of the event, by the row's type; NULL where the row holds none. Every part is from a fixed table. */
 function eventTimeSql(event: AskedEvent): string {
+  // The source's own last change. A writer that was given none stores the time of the sync in both columns.
+  if (event.word === "updated") return "CASE WHEN modified_at <> synced_at THEN modified_at END";
   const cases = event.types.flatMap((type) => {
     const key = eventKey(type, event.word);
     return key === undefined ? [] : [`WHEN '${type}' THEN json_extract(metadata, '$.${key}')`];
@@ -115,6 +120,7 @@ const DONE: Readonly<Record<AskedEvent["word"], string>> = {
   merged: "merging",
   resolved: "resolution",
   started: "start",
+  updated: "last change",
 };
 
 /** "1 pull request", "2 pull requests": every noun here takes a plain "s". */
@@ -122,15 +128,21 @@ const counted = (n: number, before: string, noun: string): string =>
   `${String(n)} ${before}${n === 1 ? noun.slice(0, -1) : noun}`;
 
 /** What Nimbus says of the list itself, under the answer. */
-function lineOf(event: AskedEvent, found: Found, clock: Clock): string {
-  const state = event.state === undefined ? "" : `${event.state} `;
+function lineOf(
+  event: AskedEvent,
+  services: readonly string[] | undefined,
+  found: Found,
+  clock: Clock,
+): string {
+  const source = services === undefined ? "" : `${joinWords(services.map(sourceLabel), "and")} `;
+  const state = `${event.state === undefined ? "" : `${event.state} `}${source}`;
   const from = event.fromMs === undefined ? undefined : contextTime(event.fromMs, clock.zone);
   const to = event.toMs === undefined ? undefined : contextTime(event.toMs, clock.zone);
   const until = to === undefined ? "" : ` and before ${to}`;
   const span =
     from === undefined
       ? `The newest ${state}${event.noun} by their time of ${DONE[event.word]}`
-      : `${counted(found.total, `indexed ${state}`, event.noun)} ${event.word} since ${from}${until} (${clock.zone})`;
+      : `${counted(found.total, `indexed ${state}`, event.noun)} ${event.word === "updated" ? "last changed" : event.word} since ${from}${until} (${clock.zone})`;
   const missing = counted(
     found.untimed,
     `${event.word === "merged" || event.word === "resolved" ? `${event.word} ` : ""}${state}`,
@@ -160,9 +172,10 @@ export function eventAnswer(
   const found = read(db, event, asked(event, services, slugs), clock);
   // A kind that holds no such time at all (GitHub issues) must not read as "there is no newest one".
   if (event.fromMs === undefined && found.items.length === 0) return undefined;
-  const line = lineOf(event, found, clock);
+  const line = lineOf(event, services, found, clock);
   if (found.items.length === 0) return { context: undefined, line };
-  const title = `${event.noun}, newest ${event.word} first`;
+  const order = event.word === "updated" ? "last changed" : `newest ${event.word}`;
+  const title = `${event.noun}, ${order} first`;
   const total = event.fromMs === undefined ? undefined : found.total;
   return { line, context: listContext(db, { title, items: found.items, total }, clock) };
 }

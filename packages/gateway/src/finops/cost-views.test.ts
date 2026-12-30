@@ -90,6 +90,12 @@ describe("periodWindow", () => {
     expect(periodWindow("7d", NOW)).toMatchObject({ fromDay: "2026-11-20", toDay: "2026-11-26" });
     // 2026-11-26 is a Thursday.
     expect(periodWindow("week", NOW)).toMatchObject({ fromDay: "2026-11-23", toDay: "2026-11-26" });
+    expect(periodWindow("week", NOW)?.label).toBe("this week (Monday to today)");
+    expect(periodWindow("week", NOW, "sunday")).toEqual({
+      fromDay: "2026-11-22",
+      toDay: "2026-11-26",
+      label: "this week (Sunday to today)",
+    });
     expect(periodWindow("month", NOW)).toMatchObject({
       fromDay: "2026-11-01",
       toDay: "2026-11-26",

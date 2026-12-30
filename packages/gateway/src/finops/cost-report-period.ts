@@ -2,10 +2,16 @@
 //
 // Confined by static rule D48 (no network, no connector, no model). Pure.
 //
-// `week` is the previous full Monday–Sunday week by the zone's calendar, `month` the previous full calendar
+// `week` is the previous full week by the zone's calendar (from Monday unless `[time] week_start` says otherwise), `month` the previous full calendar
 // month, `<N>d` the N days ending yesterday. `previous` is the period before it of the same kind: the week
 // before, the calendar month before (by calendar, never a day-count shift), the N days before. The zone only
 // decides WHICH dates; cost lines carry UTC charge days, so a line is never re-split by hour (a stated bound).
+import {
+  DEFAULT_WEEK_START,
+  firstDayOfWeek,
+  type WeekStart,
+  weekStartName,
+} from "../util/calendar-week.ts";
 import { wallOfInstant } from "../util/zoned-time.ts";
 import type { CostWindow } from "./cost-views.ts";
 
@@ -34,7 +40,7 @@ export class CostReportPeriodError extends Error {
 export interface CostReportPeriods {
   readonly range: CostWindow;
   readonly previous: CostWindow;
-  /** The Monday of `range` for a `week` report; null otherwise. */
+  /** The first day of `range` for a `week` report; null otherwise. */
   readonly weekStart: string | null;
 }
 
@@ -51,19 +57,18 @@ function todayIn(tz: string, nowMs: number): number {
   return dateMs(wall.y, wall.mo, wall.d);
 }
 
-function weekPeriods(today: number): CostReportPeriods {
-  const sinceMonday = (new Date(today).getUTCDay() + 6) % 7;
-  const monday = today - (sinceMonday + 7) * DAY_MS;
-  const weekStart = dayText(monday);
+function weekPeriods(today: number, startsOn: WeekStart): CostReportPeriods {
+  const first = firstDayOfWeek(today, startsOn) - 7 * DAY_MS;
+  const weekStart = dayText(first);
   return {
     range: {
       fromDay: weekStart,
-      toDay: dayText(monday + 6 * DAY_MS),
-      label: `week of Monday ${weekStart}`,
+      toDay: dayText(first + 6 * DAY_MS),
+      label: `week of ${weekStartName(startsOn)} ${weekStart}`,
     },
     previous: {
-      fromDay: dayText(monday - 7 * DAY_MS),
-      toDay: dayText(monday - DAY_MS),
+      fromDay: dayText(first - 7 * DAY_MS),
+      toDay: dayText(first - DAY_MS),
       label: "the week before",
     },
     weekStart,
@@ -102,14 +107,19 @@ function dayPeriods(today: number, n: number): CostReportPeriods {
 }
 
 /** The period a report covers now, and the period before it, in `tz`. Throws on a bad period or zone. */
-export function reportPeriods(period: string, tz: string, nowMs: number): CostReportPeriods {
+export function reportPeriods(
+  period: string,
+  tz: string,
+  nowMs: number,
+  startsOn: WeekStart = DEFAULT_WEEK_START,
+): CostReportPeriods {
   const m = PERIOD_RE.exec(period);
   const n = m?.[1] === undefined ? null : Number(m[1]);
   if (m === null || (n !== null && (n < 1 || n > MAX_DAYS))) {
     throw new CostReportPeriodError(`not a report period: ${period.slice(0, 32)}`);
   }
   const today = todayIn(tz, nowMs);
-  if (period === "week") return weekPeriods(today);
+  if (period === "week") return weekPeriods(today, startsOn);
   if (period === "month") {
     return { range: monthWindow(today, 1), previous: monthWindow(today, 2), weekStart: null };
   }
