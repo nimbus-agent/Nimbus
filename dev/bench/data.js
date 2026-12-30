@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798629921910,
+  "lastUpdate": 1798634581716,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c3386276173d7e09e160b8886d4195d2dbc1d46f",
-          "message": "chore: release main (#2216)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.23.0</summary>\n\n##\n[11.23.0](https://github.com/nimbus-agent/Nimbus/compare/v11.22.0...v11.23.0)\n(2026-11-28)\n\n\n### Features\n\n* AWS Cost Explorer as an opt-in fallback for AWS cost (Phase 7, slice\n11b) ([#2208](https://github.com/nimbus-agent/Nimbus/issues/2208))\n([80facff](https://github.com/nimbus-agent/Nimbus/commit/80facffaa4f95291e7e6b64be634ee9b9103f740))\n* AWS cost from a FOCUS Data Export in S3, one source per provider\n(Phase 7, slice 11a)\n([#2204](https://github.com/nimbus-agent/Nimbus/issues/2204))\n([a0372ac](https://github.com/nimbus-agent/Nimbus/commit/a0372ac98644224c509fc0a78740207ab9945652))\n* Azure cost from a FOCUS Cost Management export (Phase 7, slice 12a)\n([#2210](https://github.com/nimbus-agent/Nimbus/issues/2210))\n([dcb6e01](https://github.com/nimbus-agent/Nimbus/commit/dcb6e011f77870e823f75ac2df8620beeff877b7))\n* Azure Cost Management Query API as the fallback for Azure cost (Phase\n7, slice 12b)\n([#2213](https://github.com/nimbus-agent/Nimbus/issues/2213))\n([1933689](https://github.com/nimbus-agent/Nimbus/commit/193368936a29cfb067a11d5384842fb5f4645e27))\n* Bitbucket Pipelines minutes as cost lines, and the connector on API\ntokens (Phase 7, slice 9)\n([#2205](https://github.com/nimbus-agent/Nimbus/issues/2205))\n([12bf66f](https://github.com/nimbus-agent/Nimbus/commit/12bf66fad30e2518ec328d841ec99a5aefe1da2c))\n* GCP cost from the BigQuery billing export (Phase 7, slice 13)\n([#2209](https://github.com/nimbus-agent/Nimbus/issues/2209))\n([242abda](https://github.com/nimbus-agent/Nimbus/commit/242abdafd562837ad05f5e24a720d5e83dca1143))\n* Jenkins agents priced from their cloud machine cost (Phase 7, slice\n15) ([#2215](https://github.com/nimbus-agent/Nimbus/issues/2215))\n([b282017](https://github.com/nimbus-agent/Nimbus/commit/b282017a6c28ad14957a9d112eb9cdd84201ec45))\n* Jenkins build minutes as cost lines at your agent rates (Phase 7,\nslice 10) ([#2211](https://github.com/nimbus-agent/Nimbus/issues/2211))\n([d02270e](https://github.com/nimbus-agent/Nimbus/commit/d02270eef6f89686e144a75f33fc7e51134743f0))\n* LaunchDarkly flag changes in nimbus cost why (Phase 7, slice 14)\n([#2203](https://github.com/nimbus-agent/Nimbus/issues/2203))\n([4625b9d](https://github.com/nimbus-agent/Nimbus/commit/4625b9dda4a972c01c430916d60b1c37de5daaab))\n\n\n### Bug Fixes\n\n* **gateway:** pin @nimbus-dev/connectors 0.23.2 (guarded requests,\nevery mail recipient scoped)\n([#2202](https://github.com/nimbus-agent/Nimbus/issues/2202))\n([667ce1b](https://github.com/nimbus-agent/Nimbus/commit/667ce1b07f0bc8b87fb849842f1a99ea82c2f795))\n* **gateway:** pin @nimbus-dev/connectors 0.23.4 (no credential leaves\nits origin)\n([#2207](https://github.com/nimbus-agent/Nimbus/issues/2207))\n([4c47669](https://github.com/nimbus-agent/Nimbus/commit/4c47669dabfa6ff6a52211950ab90fd4a5b2515e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-28T18:33:51+02:00",
-          "tree_id": "a4da885674edc644070e3b105dc4ee734c5aba5d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c3386276173d7e09e160b8886d4195d2dbc1d46f"
-        },
-        "date": 1795884084883,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.71281144999958,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.58288240000147,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 297.23517915000593,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0c80bd6abb48924c46097d9a7cf917ab11a25e9c",
+          "message": "chore(nix): nimbus 12.29.0 (#2910)\n\nThe Nix flake now fetches v12.29.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-30T12:34:28Z",
+          "tree_id": "266e808dd29fb580644041b721b6590576ef36d0",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0c80bd6abb48924c46097d9a7cf917ab11a25e9c"
+        },
+        "date": 1798634573910,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 242.1836188000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 243.0526453500035,
             "unit": "ms"
           }
         ]
