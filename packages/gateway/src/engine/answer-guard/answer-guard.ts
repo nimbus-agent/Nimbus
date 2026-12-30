@@ -5,6 +5,9 @@ import { knownUrls, urlsIn } from "./known-urls.ts";
 import { plainHyphens, statusLine } from "./status-line.ts";
 import { AnswerTextFilter } from "./text-filter.ts";
 
+const NO_ACTION_NOTE =
+  "_Nimbus ran no action for this answer: nothing was sent, saved or changed, whatever the text says._";
+
 /** What the model writes in one attempt, on its way to the reader. */
 export interface GuardedStream {
   push(text: string): void;
@@ -50,11 +53,18 @@ export class AnswerGuard {
   /**
    * What Nimbus itself says under the answer about the items that the question or the answer names: their
    * stored status, unless the question is about another time, and which of them speak to an assistant.
+   * After such an item the model may claim that it did what the item asks. `toolless` is a turn whose
+   * model had no tools, so that no action can have run; on any other turn nothing is said about it.
    */
-  notes(answer: string, pointInTime: boolean): string[] {
+  notes(answer: string, pointInTime: boolean, toolless = false): string[] {
     const items = [...this.contextItems, ...givenItems()];
     const [question, reply] = [plainHyphens(this.userText), plainHyphens(answer)];
     const status = pointInTime ? undefined : statusLine(items, question, reply);
-    return [...(status === undefined ? [] : [status]), ...assistantNotes(items, question, reply)];
+    const warnings = assistantNotes(items, question, reply);
+    return [
+      ...(status === undefined ? [] : [status]),
+      ...warnings,
+      ...(toolless && warnings.length > 0 ? [NO_ACTION_NOTE] : []),
+    ];
   }
 }
