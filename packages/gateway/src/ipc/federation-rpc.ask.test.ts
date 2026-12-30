@@ -8,7 +8,7 @@ import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { dispatchFederationRpc, type FederationRpcContext } from "./federation-rpc.ts";
 import { generateBoxKeypair } from "./lan-crypto.ts";
-import { setupFederationRpcTests } from "./testing/federation-rpc.test-helpers.ts";
+import { OWNER, setupFederationRpcTests } from "./testing/federation-rpc.test-helpers.ts";
 
 const { ctx } = setupFederationRpcTests();
 
@@ -43,6 +43,7 @@ test("federation.ask throws UNKNOWN_PEER for a peer with no host/port", async ()
   const askCtx: FederationRpcContext = {
     db: peerDb,
     consentTimeoutMs: 1000,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(peerIndex),
@@ -73,6 +74,7 @@ test("federation.ask sends the query over the wire to a paired peer and returns 
   ): FederationRpcContext => ({
     db: ctxDb,
     consentTimeoutMs: 1000,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(ctxIndex),
@@ -183,6 +185,7 @@ test("federation.ask records the namespace on a successful (kind ok) answer", as
   const askCtx: FederationRpcContext = {
     db: askDb,
     consentTimeoutMs: 1000,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(askIndex),
@@ -217,6 +220,7 @@ test("federation.ask does NOT record on a kind error answer", async () => {
   const askCtx: FederationRpcContext = {
     db: askDb,
     consentTimeoutMs: 1000,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(askIndex),

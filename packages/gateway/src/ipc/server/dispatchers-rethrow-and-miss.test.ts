@@ -139,7 +139,7 @@ describe("a non-domain error propagates unchanged — never remapped to an RPC c
           federationPairing: new PeerPairing(index),
         };
       },
-      (ctx) => tryDispatchFederationRpc(ctx, "federation.peers", {}),
+      (ctx) => tryDispatchFederationRpc(ctx, "federation.peers", {}, "c"),
     ],
     [
       "demo.seed on a demo-rooted gateway",

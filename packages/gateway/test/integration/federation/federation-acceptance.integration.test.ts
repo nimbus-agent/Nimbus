@@ -25,6 +25,7 @@ import type { FederationRpcContext } from "../../../src/ipc/federation-rpc.ts";
 import { dispatchFederationRpc } from "../../../src/ipc/federation-rpc.ts";
 import { generateBoxKeypair } from "../../../src/ipc/lan-crypto.ts";
 import { checkLanMethodAllowed, LanError } from "../../../src/ipc/lan-rpc.ts";
+import { asColleague, OWNER } from "../../../src/ipc/testing/federation-rpc.test-helpers.ts";
 
 let db: Database;
 let index: LocalIndex;
@@ -34,6 +35,7 @@ function ctx(): FederationRpcContext {
   return {
     db,
     consentTimeoutMs: 50,
+    caller: OWNER,
     notify: (method, params) => notes.push({ method, params }),
     discovery: new InMemoryDiscoveryProvider([
       { instanceName: "gateway-b", host: "gateway-b.test", port: 7475 },
@@ -104,7 +106,7 @@ test("acceptance: discover → pair → publish → grant → scoped leak-proof 
   const ungranted = await dispatchFederationRpc(
     "federation.query",
     { peerId, namespace: ns, purpose: "snoop" },
-    c,
+    asColleague(c),
   );
   expect(ungranted.kind).toBe("hit");
   if (ungranted.kind === "hit") {
@@ -124,7 +126,7 @@ test("acceptance: discover → pair → publish → grant → scoped leak-proof 
   const answered = await dispatchFederationRpc(
     "federation.query",
     { peerId, namespace: ns, purpose: "review" },
-    c,
+    asColleague(c),
   );
   expect(answered.kind).toBe("hit");
   if (answered.kind === "hit") {
@@ -154,7 +156,7 @@ test("acceptance: discover → pair → publish → grant → scoped leak-proof 
   const undeclared = await dispatchFederationRpc(
     "federation.query",
     { peerId, namespace: ns, purpose: "review", types: ["email"] },
-    c,
+    asColleague(c),
   );
   expect(undeclared.kind).toBe("hit");
   if (undeclared.kind === "hit") {
@@ -168,7 +170,7 @@ test("acceptance: discover → pair → publish → grant → scoped leak-proof 
   const afterRevoke = await dispatchFederationRpc(
     "federation.query",
     { peerId, namespace: ns, purpose: "review" },
-    c,
+    asColleague(c),
   );
   expect(afterRevoke.kind).toBe("hit");
   if (afterRevoke.kind === "hit") {
@@ -190,7 +192,7 @@ test("acceptance: discover → pair → publish → grant → scoped leak-proof 
   const exp = await dispatchFederationRpc(
     "federation.expertise",
     { query: "auth", purpose: "who-knows" },
-    c,
+    asColleague(c),
   );
   expect(exp.kind).toBe("hit");
   if (exp.kind === "hit") {
@@ -238,7 +240,7 @@ test("criterion 10 (broker consent seam): a non-standing grant with no owner res
   const res = await dispatchFederationRpc(
     "federation.query",
     { peerId, namespace: ns, purpose: "review" },
-    c,
+    asColleague(c),
   );
   expect(res.kind).toBe("hit");
   if (res.kind === "hit") {

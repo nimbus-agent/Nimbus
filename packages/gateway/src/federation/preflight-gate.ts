@@ -7,13 +7,17 @@ import type { PreflightApprovalInput } from "./preflight-consent-broker.ts";
 import {
   type PreflightRunParams,
   type PreflightRunResult,
+  preflightFolder,
   runPreflightCommand,
 } from "./preflight-runner.ts";
 import { questionWindowMs, WAY_BACK_MS } from "./question-window.ts";
+import { shownWords } from "./shown-text.ts";
 
-const REF_RE = /^[A-Za-z0-9_./~^-]+$/;
-const SURFACE_SYMBOL_RE = /^[A-Za-z0-9_.:#/-]+$/;
+// The owner is shown the ref and the first symbols as they are, so each has a length a line can hold.
+const REF_RE = /^[A-Za-z0-9_./~^-]{1,300}$/;
+const SURFACE_SYMBOL_RE = /^[A-Za-z0-9_.:#/-]{1,300}$/;
 const MAX_SURFACE = 200;
+const SHOWN_SURFACE = 10;
 
 export type PreflightDecision =
   "answered" | "no_grant" | "not_configured" | "denied" | "no_answer" | "invalid";
@@ -75,6 +79,29 @@ function validRequest(q: InboundPreflight): boolean {
   return q.changedSurface.every((s) => SURFACE_SYMBOL_RE.test(s));
 }
 
+const ESCAPED_QUOTE = String.raw`\"`;
+
+/** The command as one line to read: a part gets quotes when its borders would not show without them. */
+function commandLine(cfg: PreflightCommandConfig): string {
+  const readable = (part: string) =>
+    /^[^\s"]+$/.test(part) ? part : `"${part.replaceAll('"', ESCAPED_QUOTE)}"`;
+  return [cfg.command, ...cfg.args].map(readable).join(" ");
+}
+
+/** The question the owner answers: what the colleague sent, and what a yes runs on this computer. */
+function questionFor(q: InboundPreflight, cfg: PreflightCommandConfig): PreflightApprovalInput {
+  return {
+    peerId: q.peerId,
+    namespace: q.namespace,
+    ref: q.ref,
+    changedSurface: q.changedSurface.slice(0, SHOWN_SURFACE),
+    changedCount: q.changedSurface.length,
+    purpose: shownWords(q.purpose),
+    command: commandLine(cfg),
+    cwd: preflightFolder(cfg),
+  };
+}
+
 /**
  * I24 — the SOLE path from an inbound federation.preflight to a sandbox spawn.
  * identity → validate → grant → resolve-LOCAL-command → LOCAL HITL approval → sandbox-run.
@@ -102,10 +129,10 @@ export async function answerFederatedPreflight(
     return { kind: "error", error: "not_configured" };
   }
   const workMs = cfg.timeoutSeconds * 1000 + WAY_BACK_MS;
-  const verdict = await ctx.requestApproval(
-    { peerId: q.peerId, namespace: q.namespace, ref: q.ref, purpose: q.purpose },
-    { ms: questionWindowMs(ctx.approvalWindowMs, q.waitMs, workMs), gone: q.gone },
-  );
+  const verdict = await ctx.requestApproval(questionFor(q, cfg), {
+    ms: questionWindowMs(ctx.approvalWindowMs, q.waitMs, workMs),
+    gone: q.gone,
+  });
   // A yes counts only while the asker is there: nothing runs for nobody.
   const outcome = verdict === "approved" && q.gone?.aborted === true ? "no_answer" : verdict;
   if (outcome !== "approved") {

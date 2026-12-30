@@ -85,6 +85,23 @@ export const AUDIT_LOG_TOOL_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>>
 };
 
 /**
+ * The kinds that may call `computer.*` at all (I35): the terminal alone. A session runs in the terminal
+ * that opened it, and its prompts go there. Its own table, not `COMPUTER_USE_OFFER_BY_KIND`
+ * (`ipc/server/inline-handlers.ts`), which decides what a model is given. TOTAL over `ClientKind`.
+ */
+export const COMPUTER_RPC_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  cli: true,
+  ui: false,
+  editor: false,
+  unknown: false,
+  mcp: false,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
+};
+
+/**
  * The kinds that may START a share (`share.create`, I27): the owner's surfaces, `cli`, `ui` and
  * `editor`. A share finishes only on an owner's answer, and no other kind may answer
  * ({@link SHARE_ANSWER_BY_KIND}), so another kind's share could only wait out its prompt. TOTAL over

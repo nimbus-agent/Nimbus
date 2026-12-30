@@ -234,12 +234,14 @@ describe("tryDispatchAgentsRpc", () => {
 describe("tryDispatchFederationRpc", () => {
   test("skips a non-federation method", async () => {
     const { ctx } = makeCtx();
-    expect(await tryDispatchFederationRpc(ctx, "engine.ask", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchFederationRpc(ctx, "engine.ask", {}, "c")).toBe(phase4RpcSkipped);
   });
   test("skips a federation method when the federation services are not wired", async () => {
     // ctx has no federationDiscovery/federationPairing => skip
     const { ctx } = makeCtx();
-    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {}, "c")).toBe(
+      phase4RpcSkipped,
+    );
   });
 });
 
@@ -274,16 +276,16 @@ describe("tryDispatchTeamVaultRpc", () => {
 describe("tryDispatchHitlRpc", () => {
   test("skips non-hitl methods", async () => {
     const { ctx } = makeCtx();
-    expect(await tryDispatchHitlRpc(ctx, "engine.ask", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchHitlRpc(ctx, "engine.ask", {}, "c")).toBe(phase4RpcSkipped);
   });
   test("skips when localIndex is undefined", async () => {
     const { ctx } = makeCtx();
-    expect(await tryDispatchHitlRpc(ctx, "hitl.listDelegations", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchHitlRpc(ctx, "hitl.listDelegations", {}, "c")).toBe(phase4RpcSkipped);
   });
   test("dispatches hitl.listDelegations when the index is present", async () => {
     const localIndex = new LocalIndex(trackedDb());
     const { ctx } = makeCtx({ localIndex });
-    const out = await tryDispatchHitlRpc(ctx, "hitl.listDelegations", {});
+    const out = await tryDispatchHitlRpc(ctx, "hitl.listDelegations", {}, "c");
     expect(out).toMatchObject({ delegations: [] });
   });
 });

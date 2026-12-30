@@ -34,10 +34,10 @@ export const APPROVAL_PENDING_TITLE = "Nimbus is waiting for your approval";
 export const GENERIC_APPROVAL_KIND_LABEL = "an action";
 
 /**
- * Human labels for every `ConsentBroker` request method, plus the quorum aggregator and the
- * delegated-approval broker, which raise their hop by these method names. `approval-pending.test.ts`
- * enumerates every `extends ConsentBroker` subclass in the tree and fails if one's method is missing
- * here, so a new broker cannot silently fall through to the generic label.
+ * Human labels for every `ConsentBroker` request method, plus the quorum aggregator, which raises its
+ * hop by its method name. `approval-pending.test.ts` enumerates every `extends ConsentBroker` subclass
+ * in the tree and fails if one's method is missing here, so a new broker cannot silently fall through
+ * to the generic label.
  */
 export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.freeze({
   "exec.approvalRequest": "code execution",
@@ -49,9 +49,9 @@ export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.fre
   "federation.preflightRequest": "a federated preflight",
   "federation.scheduleRequest": "a federated free/busy request",
   "federation.consentRequest": "a federated query",
-  // Not ConsentBroker subclasses: the quorum aggregator and the delegated-approval broker.
-  "federation.quorumRequest": "a quorum approval",
   "federation.approvalRequest": "a delegated approval",
+  // Not a ConsentBroker subclass: the quorum aggregator.
+  "federation.quorumRequest": "a quorum approval",
 });
 
 /**
@@ -60,6 +60,11 @@ export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.fre
  */
 const ACTION_TYPE_SHAPE = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$/;
 const ACTION_TYPE_MAX_LEN = 96;
+
+/** True for the shape every executor action-type id has. Text of any other shape is not one. */
+export function isActionTypeId(s: string): boolean {
+  return s.length <= ACTION_TYPE_MAX_LEN && ACTION_TYPE_SHAPE.test(s);
+}
 
 export type ApprovalPendingKind =
   | { readonly source: "broker"; readonly method: string }
@@ -71,14 +76,16 @@ export function approvalKindLabel(kind: ApprovalPendingKind): string {
     return BROKER_METHOD_LABELS[kind.method] ?? GENERIC_APPROVAL_KIND_LABEL;
   }
   const t = kind.actionType;
-  if (t === undefined || t.length > ACTION_TYPE_MAX_LEN || !ACTION_TYPE_SHAPE.test(t)) {
-    return GENERIC_APPROVAL_KIND_LABEL;
-  }
-  return t;
+  return t !== undefined && isActionTypeId(t) ? t : GENERIC_APPROVAL_KIND_LABEL;
 }
 
 export function approvalPendingBody(kind: ApprovalPendingKind): string {
-  return `Pending: ${approvalKindLabel(kind)}. Open Nimbus to review it.`;
+  // One command shows what colleagues and the chat bot ask; the desktop app has no screen for it.
+  const isTeamRequest = kind.source === "broker" && kind.method.startsWith("federation.");
+  const where = isTeamRequest
+    ? "Run nimbus team listen in a terminal to answer it."
+    : "Open Nimbus to review it.";
+  return `Pending: ${approvalKindLabel(kind)}. ${where}`;
 }
 
 let notifier: ApprovalPendingNotifier | undefined;

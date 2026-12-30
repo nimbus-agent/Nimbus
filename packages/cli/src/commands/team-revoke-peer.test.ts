@@ -95,7 +95,6 @@ describe("nimbus team revoke-peer", () => {
     const noop = async () => undefined;
     await routeTeam(["revoke-peer", "laptop", "--yes"], {
       schedule: noop,
-      listen: noop,
       team: noop,
       revokePeer: async (argv) => {
         seen.push(argv);

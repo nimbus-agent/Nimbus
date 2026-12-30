@@ -18,7 +18,15 @@ export type ConsentTargetedSend = (
   origin: ConsentOrigin | undefined,
 ) => boolean;
 
+/** A request that still waits for an answer, exactly as it was sent. */
+export interface WaitingRequest {
+  readonly method: string;
+  /** What the question says, besides its id and the moment it ends by itself. */
+  readonly params: { readonly requestId: string; readonly expiresAtMs: number };
+}
+
 interface Pending {
+  request: WaitingRequest;
   resolve: (verdict: ApprovalVerdict) => void;
   /** Calls off the end that is waiting for an answer (its timer, and the asker's signal). */
   answered: () => void;
@@ -27,15 +35,16 @@ interface Pending {
 
 /**
  * Owner-approval round-trip shared by the gates that ask the owner outside an executor's consent
- * channel: a share (I27), a federated query (I17), preflight (I24) or free/busy request (I17 (b)),
- * running code (I33), a generated tool (I39, I40). A request goes out under `requestMethod` through the
- * send its wiring bound ({@link ConsentBroker.setBroadcast}), which decides the connections it reaches;
+ * channel: a share (I27), a federated query (I17), preflight (I24) or free/busy request (I17 (b)), a
+ * decision as a colleague's delegate (I20), running code (I33), a generated tool (I39, I40). A request
+ * goes out under `requestMethod` through the send its wiring bound
+ * ({@link ConsentBroker.setBroadcast}), which decides the connections it reaches;
  * the owner answers via the paired RPC → {@link ConsentBroker.respond}. An unanswered request ends by
  * itself, after its time or when whoever asked is gone, as `no_answer`: a refusal (fail-closed), but
  * never the owner's no.
  *
- * `TInput` is the per-gate request payload (sent alongside the generated `requestId`); subclasses bind
- * the concrete payload type + the request method name.
+ * `TInput` is the per-gate request payload, sent with the generated `requestId` and `expiresAtMs`, the
+ * moment the request ends unanswered; subclasses bind the concrete payload type + the method name.
  */
 export class ConsentBroker<TInput extends object> {
   private readonly pending = new Map<string, Pending>();
@@ -102,13 +111,17 @@ export class ConsentBroker<TInput extends object> {
   ): Promise<ApprovalVerdict> {
     if (pointlessToAsk(end)) return Promise.resolve("no_answer");
     const requestId = randomUUID();
+    const request = {
+      method: this.requestMethod,
+      params: { ...input, requestId, expiresAtMs: Date.now() + end.ms },
+    };
     return new Promise<ApprovalVerdict>((resolve) => {
       const answered = armQuestionEnd(end, () => {
         this.pending.delete(requestId);
         resolve("no_answer");
       });
-      this.pending.set(requestId, { resolve, answered, origin });
-      if (send(this.requestMethod, { requestId, ...input }) === false) {
+      this.pending.set(requestId, { request, resolve, answered, origin });
+      if (send(request.method, request.params) === false) {
         this.respond(requestId, false); // delivered to no one: no one can answer it
         return;
       }
@@ -156,6 +169,11 @@ export class ConsentBroker<TInput extends object> {
 
   pendingIds(): string[] {
     return [...this.pending.keys()];
+  }
+
+  /** What still waits, for a client that connects after the requests were sent. */
+  pendingRequests(): WaitingRequest[] {
+    return [...this.pending.values()].map((p) => p.request);
   }
 
   /**

@@ -5,6 +5,7 @@ import { dispatchAutomationRpc } from "./automation-rpc.ts";
 import { dispatchFederationRpc } from "./federation-rpc.ts";
 import { checkLanMethodAllowed } from "./lan-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
+import { COLLEAGUE } from "./testing/federation-rpc.test-helpers.ts";
 
 function freshDb(): Database {
   const db = new Database(":memory:");
@@ -107,7 +108,7 @@ describe("workflow.save with a schedule (Phase 10 SA4)", () => {
     const out = await dispatchFederationRpc(
       "workflow.save",
       { name: "wf", stepsJson: WRITE_ONLY, schedule: "0 6 * * *" },
-      { db } as never,
+      { db, caller: COLLEAGUE } as never,
     );
     expect(out.kind).toBe("miss");
     expect(scheduleOf(db)).toBeNull();

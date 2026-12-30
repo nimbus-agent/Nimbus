@@ -398,28 +398,27 @@ test("vault put with a trailing --secret and no key=value is refused", () => {
 // ---------------------------------------------------------------------------
 
 test("approve / deny name the verb they were given when the request id is missing", () => {
-  expect(() => parseTeamArgs(["approve"])).toThrow(
-    "Usage: nimbus team approve <requestId> [--as <peerId>]",
-  );
-  expect(() => parseTeamArgs(["deny"])).toThrow(
-    "Usage: nimbus team deny <requestId> [--as <peerId>]",
-  );
+  expect(() => parseTeamArgs(["approve"])).toThrow("Usage: nimbus team approve <requestId>");
+  expect(() => parseTeamArgs(["deny"])).toThrow("Usage: nimbus team deny <requestId>");
 });
 
-test("approve defaults the responder to self; deny carries --as through", () => {
-  expect(parseTeamArgs(["approve", "req-1"])).toEqual({
-    kind: "respond",
-    requestId: "req-1",
-    approved: true,
-    as: "self",
-  });
-  expect(parseTeamArgs(["deny", "req-2", "--as", "peer:bob"])).toEqual({
-    kind: "respond",
-    requestId: "req-2",
+test("approve and deny carry the id and the decision", () => {
+  const answer = { kind: "respond", requestId: "req-1" };
+  expect(parseTeamArgs(["approve", "req-1"])).toEqual({ ...answer, approved: true } as never);
+  expect(parseTeamArgs(["deny", "req-1", "--as", "self"])).toEqual({
+    ...answer,
     approved: false,
-    as: "peer:bob",
-  });
+  } as never);
 });
+
+test.each([[["--as", "peer:bob"]], [["--as"]]])(
+  "approve with %p is refused, and says why",
+  (as) => {
+    expect(() => parseTeamArgs(["approve", "req-1", ...as])).toThrow(
+      "Your answer counts only in your own name, so --as cannot name somebody else. Nimbus has no way yet for colleagues to vote from their own computers.",
+    );
+  },
+);
 
 test.each([
   ["gw.lan", { host: "gw.lan" }],

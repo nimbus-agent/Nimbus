@@ -594,6 +594,7 @@ merges the answers.
 nimbus preflight src/billing/retry.ts --namespace project:zurich
 nimbus preflight src/billing/retry.ts --namespace project:zurich --strict
 nimbus preflight approve req_8f3c21
+nimbus preflight deny req_8f3c21
 ```
 
 `--namespace` is **required**. Each downstream owner approves the request behind
@@ -601,8 +602,9 @@ their *own* consent gate, so the call waits for people: up to forty minutes for
 each peer, all peers at the same time. A peer whose owner did not answer is
 listed under Gaps with "nobody answered in time", not as a refusal. The exit code is non-zero if any downstream's verification failed —
 with `--strict`, also on incomplete coverage — which makes it usable as a CI
-gate. `nimbus preflight approve <request-id>` responds to an inbound request as
-the local owner.
+gate. `nimbus team listen` shows what colleagues ask you, with the command a yes
+would run on your computer; `nimbus preflight approve|deny <request-id>` answers
+one such request by its id.
 
 **Not the same command as `nimbus deploy preflight`,** which runs *local*
 pre-deploy checks for a service.

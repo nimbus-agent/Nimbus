@@ -111,7 +111,7 @@ import { bootComputerUse } from "./assemble/computer-use-boot.ts";
 import { attachEpisodicMemory } from "./assemble/episodic-boot.ts";
 import { bootExtensions } from "./assemble/extension-boot.ts";
 import { startExtensionObservation } from "./assemble/extension-observation.ts";
-import { bindFederationBroadcasts, bootFederationIntoIpcOpts } from "./assemble/federation-boot.ts";
+import { bindFederationPrompts, bootFederationIntoIpcOpts } from "./assemble/federation-boot.ts";
 import { startFinopsSidecars } from "./assemble/finops-sidecars.ts";
 import { assembleFleetRuntime, fleetRpcCtxFor } from "./assemble/fleet-boot.ts";
 import { bindGatewayEventStreams } from "./assemble/gateway-event-binding.ts";
@@ -1048,7 +1048,7 @@ export async function assemblePlatformServices(
   // I35 (OR-MCU-2): the computer-use prompts, UNICAST to the asking connection only, never a broadcast.
   computerUseBoot.bindIpc(ipc);
 
-  bindFederationBroadcasts(ipc, federationBooted);
+  bindFederationPrompts(ipc, federationBooted);
   // Bind the live broadcast so identity.loginProgress/Done/Error reach subscribers (see identity-boot.ts).
   identityBoot?.bindLoginNotify((method, payload) => ipc.broadcast(method, payload));
   sidecarStops.push(bindGatewayEventStreams(ipc, db));

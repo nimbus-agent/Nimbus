@@ -7,12 +7,12 @@ import { InMemoryDiscoveryProvider } from "../../federation/discovery.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { PeerPairing } from "../../federation/peer-pairing.ts";
 import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
-import { IdentityStore } from "../../identity/identity-store.ts";
 import type { ForwardShareDeps } from "../../share/share-forward.ts";
 import { makeFrameReader } from "../lan-client.ts";
 import { generateBoxKeypair } from "../lan-crypto.ts";
 import { presentedStaticKey } from "../testing/lan-v2.test-helpers.ts";
 import type { TribalRpcCtx } from "../tribal-rpc.ts";
+import type { ClientKind } from "./client-kind.ts";
 import type { ServerCtx } from "./context.ts";
 import {
   tryDispatchFederationRpc,
@@ -31,164 +31,100 @@ import {
 const { peerListeners, freshIndex, tempDir } = setupDispatchersWiringTests();
 
 // ---------------------------------------------------------------------------
-// Federation: I24 preflight closures, I18 identity guard, share-forward deps
+// Federation: who is calling, and the share-forward deps
 // ---------------------------------------------------------------------------
 
-describe("federation — the closures tryDispatchFederationRpc builds from local state", () => {
+describe("federation — what the local socket hands to dispatchFederationRpc", () => {
   const PEER = "peer:remote-1";
   const NAMESPACE = "team-a";
-  const PREFLIGHT = {
-    peerId: PEER,
-    namespace: NAMESPACE,
-    ref: "main",
-    purpose: "pre-merge blast radius",
-    changedSurface: ["src/api.ts"],
-  };
 
-  function fedCtx(
-    opts: { grant: boolean; configured: boolean; defaultTimeout?: boolean },
-    extra: Partial<CreateIpcServerOptions> = {},
-  ): { ctx: ServerCtx; db: Database } {
+  function fedCtx(extra: Partial<CreateIpcServerOptions> = {}): { ctx: ServerCtx; db: Database } {
     const index = freshIndex();
-    const db = index.getDatabase();
-    const configDir = tempDir("disp-wiring-fed-");
-    if (opts.configured) {
-      writeFileSync(
-        join(configDir, "nimbus.toml"),
-        `[federation.preflight."${NAMESPACE}"]\ncommand = "bun"\nargs = ["--version"]\n`,
-        "utf8",
-      );
-    }
-    if (opts.grant) {
-      const store = new NamespaceStore(db);
-      store.publish(NAMESPACE, [{ kind: "service", value: "github" }]);
-      store.grant(NAMESPACE, PEER, "viewer", false);
-    }
     const { ctx } = harness({
       localIndex: index,
       federationDiscovery: new InMemoryDiscoveryProvider(),
       federationPairing: new PeerPairing(index),
-      configDir,
-      ...(opts.defaultTimeout === true ? {} : { federationConsentTimeoutSeconds: 1 }),
       ...extra,
     });
-    return { ctx, db };
+    return { ctx, db: index.getDatabase() };
   }
 
-  test("an ungranted peer is refused no_grant, and the refusal is audited through the db closure", async () => {
-    const { ctx, db } = fedCtx({ grant: false, configured: true });
-    expect(await tryDispatchFederationRpc(ctx, "federation.preflight", PREFLIGHT)).toEqual({
-      kind: "error",
-      error: "no_grant",
-    });
-    expect(auditRows(db, "federation.preflight.%")).toEqual([
-      { action_type: "federation.preflight.no_grant", hitl_status: "not_required" },
-    ]);
+  test("who calls is read from the connection, by its id, and never from a parameter", async () => {
+    const { ctx, db } = fedCtx();
+    const kinds: Record<string, ClientKind> = { terminal: "cli", agent: "mcp" };
+    ctx.getClientKind = (clientId) => kinds[clientId] ?? "unknown";
+    const publish = (clientId: string) =>
+      tryDispatchFederationRpc(
+        ctx,
+        "federation.namespace.publish",
+        { name: NAMESPACE, filters: [], kind: "cli", clientId: "terminal" },
+        clientId,
+      );
+
+    for (const clientId of ["agent", "nobody"]) {
+      const err = await rpcErrorOf(publish(clientId));
+      expect(err.rpcCode).toBe(-32000);
+      expect(err.message).toStartWith("ERR_FEDERATION_FORBIDDEN_CLIENT: ");
+    }
+    const store = new NamespaceStore(db);
+    expect(store.getByName(NAMESPACE)).toBeUndefined();
+    await publish("terminal");
+    expect(store.getByName(NAMESPACE)).toMatchObject({ name: NAMESPACE, ownerSelf: true });
   });
 
-  test("a granted peer whose namespace has no LOCAL command is refused not_configured", async () => {
-    const { ctx, db } = fedCtx({ grant: true, configured: false });
-    expect(await tryDispatchFederationRpc(ctx, "federation.preflight", PREFLIGHT)).toEqual({
-      kind: "error",
-      error: "not_configured",
-    });
-    expect(auditRows(db, "federation.preflight.%")).toEqual([
-      { action_type: "federation.preflight.not_configured", hitl_status: "not_required" },
-    ]);
+  // Granted and configured, so that the old local path would have asked the owner and run it.
+  test("a colleague's question asked by a program on this computer is refused, unasked and unrecorded", async () => {
+    const configDir = tempDir("disp-wiring-fed-");
+    writeFileSync(
+      join(configDir, "nimbus.toml"),
+      `[federation.preflight."${NAMESPACE}"]\ncommand = "bun"\nargs = ["--version"]\n`,
+      "utf8",
+    );
+    const { ctx, db } = fedCtx({ configDir });
+    ctx.getClientKind = () => "cli";
+    const store = new NamespaceStore(db);
+    store.publish(NAMESPACE, [{ kind: "service", value: "github" }]);
+    store.grant(NAMESPACE, PEER, "viewer", true);
+    const waiting = preflightConsent.pendingIds();
+    const question = { peerId: PEER, namespace: NAMESPACE, ref: "main", purpose: "pre-merge" };
+
+    for (const method of ["federation.preflight", "federation.query"]) {
+      const err = await rpcErrorOf(tryDispatchFederationRpc(ctx, method, question, "terminal"));
+      expect(err.rpcCode).toBe(-32000);
+      expect(err.message).toBe(
+        `ERR_FEDERATION_PEER_ONLY: ${method} answers only a paired gateway, over the network`,
+      );
+    }
+    expect(preflightConsent.pendingIds()).toEqual(waiting);
+    expect(auditRows(db, "federation.%")).toEqual([]);
   });
 
-  test.each([
-    ["an explicit consent timeout", false],
-    ["the default consent timeout", true],
-  ] as const)(
-    "a granted, configured preflight asks the LOCAL owner first — a denial runs nothing (%s)",
-    async (_label, defaultTimeout) => {
-      const { ctx, db } = fedCtx({ grant: true, configured: true, defaultTimeout });
-      const before = new Set(preflightConsent.pendingIds());
-      const pending = tryDispatchFederationRpc(ctx, "federation.preflight", PREFLIGHT);
-
-      // The approval request lands on the shared broker; answer it the way
-      // `federation.preflightRespond` would. Bounded wait, so a regression fails instead of hanging.
-      let requestId: string | undefined;
-      for (let i = 0; i < 100 && requestId === undefined; i++) {
-        requestId = preflightConsent.pendingIds().find((id) => !before.has(id));
-        if (requestId === undefined) await new Promise<void>((r) => setImmediate(r));
-      }
-      expect(requestId).toBeDefined();
-      expect(preflightConsent.respond(requestId as string, false)).toBe(true);
-
-      expect(await pending).toEqual({ kind: "error", error: "denied" });
-      expect(auditRows(db, "federation.preflight.%")).toEqual([
-        { action_type: "federation.preflight.denied", hitl_status: "rejected" },
-      ]);
-    },
-  );
-
-  test("federation.query consults the LIVE identity store on each call (I18)", async () => {
-    const index = freshIndex();
-    const identityStore = new IdentityStore(index.getDatabase());
-    const { ctx } = harness({
-      localIndex: index,
-      federationDiscovery: new InMemoryDiscoveryProvider(),
-      federationPairing: new PeerPairing(index),
-      identityStore,
-      identityIssuer: "https://issuer.test",
-    });
-    const query = { peerId: PEER, namespace: "never-published", purpose: "status" };
-
-    // No operator session: the guard refuses before the namespace is even looked up.
-    expect(await tryDispatchFederationRpc(ctx, "federation.query", query)).toEqual({
-      kind: "error",
-      error: "no_grant",
-    });
-
-    // A valid session, no restart: the SAME ctx now passes the guard and reaches the namespace
-    // check — proving the closure reads the store per call rather than a captured verdict.
-    identityStore.upsertSession({
-      issuer: "https://issuer.test",
-      externalId: "op-1",
-      email: "owner@example.com",
-      validatedAt: Date.now(),
-      expiresAt: Date.now() + 3_600_000,
-      status: "active",
-    });
-    expect(await tryDispatchFederationRpc(ctx, "federation.query", query)).toEqual({
-      kind: "error",
-      error: "namespace_unknown",
-    });
-  });
+  const forward = (ctx: ServerCtx) =>
+    tryDispatchFederationRpc(
+      ctx,
+      "federation.shareForward",
+      { contentHash: "abc123", recipient: "peer:bob" },
+      "any-program",
+    );
 
   test("federation.shareForward receives BOTH asker-side deps and consults the resolver", async () => {
     const resolved: string[] = [];
-    const { ctx } = fedCtx(
-      { grant: false, configured: false },
-      {
-        federationForwardShareDeps: {} as ForwardShareDeps,
-        federationResolvePeerPubkey: (peerOrKey) => {
-          resolved.push(peerOrKey);
-          return undefined;
-        },
+    const { ctx } = fedCtx({
+      federationForwardShareDeps: {} as ForwardShareDeps,
+      federationResolvePeerPubkey: (peerOrKey) => {
+        resolved.push(peerOrKey);
+        return undefined;
       },
-    );
-    const err = await rpcErrorOf(
-      tryDispatchFederationRpc(ctx, "federation.shareForward", {
-        contentHash: "abc123",
-        recipient: "peer:bob",
-      }),
-    );
+    });
+    const err = await rpcErrorOf(forward(ctx));
     expect(err.rpcCode).toBe(-32602);
     expect(err.message).toBe("ERR_UNKNOWN_RECIPIENT: peer:bob is not a paired gateway");
     expect(resolved).toEqual(["peer:bob"]);
   });
 
   test("federation.shareForward without the deps fails closed (negative control)", async () => {
-    const { ctx } = fedCtx({ grant: false, configured: false });
-    const err = await rpcErrorOf(
-      tryDispatchFederationRpc(ctx, "federation.shareForward", {
-        contentHash: "abc123",
-        recipient: "peer:bob",
-      }),
-    );
+    const { ctx } = fedCtx();
+    const err = await rpcErrorOf(forward(ctx));
     expect(err.rpcCode).toBe(-32603);
     expect(err.message).toBe("ERR_SHARE_FORWARD_UNAVAILABLE: federation forwarding not configured");
   });

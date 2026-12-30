@@ -1,6 +1,5 @@
 import { isConnectorCodeExecutionToolId } from "../connectors/connector-code-execution-tool-ids.ts";
 import { isConnectorWriteOrPrepareToolId } from "../connectors/connector-write-registry.ts";
-import { appendAuditEntry } from "../db/audit-chain.ts";
 import { delegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
 import { quorumCoordinator } from "../engine/quorum/quorum-singleton.ts";
 import { answerFederatedAuditExport } from "../federation/audit-export.ts";
@@ -15,6 +14,7 @@ import type { ConsentPrompter } from "../federation/query-gate.ts";
 import { answerFederatedQuery } from "../federation/query-gate.ts";
 import { questionWindowMs, TOOL_RUN_MS, WAY_BACK_MS } from "../federation/question-window.ts";
 import { probeResourceRecency } from "../federation/resource-probe.ts";
+import { shownWords } from "../federation/shown-text.ts";
 import type {
   ExpertiseRequest,
   FederatedQueryRequest,
@@ -25,20 +25,35 @@ import { servePolicy } from "../policy/policy-distribution.ts";
 import { PolicyStore } from "../policy/policy-store.ts";
 import { forwardShare, receiveForwardedShare } from "../share/share-forward.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
-import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import {
+  dispatchByMethod,
+  type RpcMethodHandler,
+  type RpcMissOrHit,
+} from "./_lib/dispatch-by-method.ts";
 import { askExpertise, askInvoke, askNamespace, mergedTeamAudit } from "./federation-rpc/asker.ts";
+import {
+  answererOf,
+  type FederationMethod,
+  requireFederationCaller,
+} from "./federation-rpc/callers.ts";
 import {
   asRecord,
   type FederationRpcContext,
   FederationRpcError,
+  peerGone,
   requireString,
 } from "./federation-rpc/context.ts";
+import { decideForPeer } from "./federation-rpc/delegate.ts";
 import { purgeForPeer } from "./federation-rpc/purge.ts";
 
 // One session-scoped consent cache per process. Shared across calls (the dispatcher is per-call).
 const sessionConsent = new SessionConsentCache();
 
-export { type FederationRpcContext, FederationRpcError } from "./federation-rpc/context.ts";
+export {
+  type FederationCaller,
+  type FederationRpcContext,
+  FederationRpcError,
+} from "./federation-rpc/context.ts";
 
 function parseFilters(raw: unknown): NamespaceFilter[] {
   if (!Array.isArray(raw)) throw new FederationRpcError(-32602, "ERR_INVALID_PARAMS: filters[]");
@@ -61,7 +76,8 @@ function parseFilters(raw: unknown): NamespaceFilter[] {
  *  remembered, so the peer's next query has it. */
 function makePrompter(ctx: FederationRpcContext): ConsentPrompter {
   return async (input) => {
-    const verdict = await federationConsent.requestVerdict(input, ctx.consentTimeoutMs);
+    const question = { ...input, purpose: shownWords(input.purpose) };
+    const verdict = await federationConsent.requestVerdict(question, ctx.consentTimeoutMs);
     return verdict === "no_answer" ? "timeout" : verdict;
   };
 }
@@ -71,6 +87,7 @@ export async function dispatchFederationRpc(
   params: unknown,
   ctx: FederationRpcContext,
 ): Promise<RpcMissOrHit> {
+  requireFederationCaller(method, ctx.caller);
   const store = new NamespaceStore(ctx.db);
   return dispatchByMethod<FederationRpcContext>(method, params, ctx, {
     "federation.discover": async () => {
@@ -168,7 +185,7 @@ export async function dispatchFederationRpc(
       );
     },
     // Asker-side: the team-wide merged federation audit. Local-only entrypoint.
-    "team.auditMerged": async (p) => mergedTeamAudit(ctx, asRecord(p)),
+    "team.auditMerged": (p) => mergedTeamAudit(ctx, asRecord(p)),
     "federation.consentRespond": (p) => {
       const rec = asRecord(p);
       const requestId = requireString(rec, "requestId");
@@ -219,11 +236,10 @@ export async function dispatchFederationRpc(
         changedSurface,
         purpose: requireString(rec, "purpose"),
         waitMs: rec["waitMs"],
-        gone: ctx.gone,
+        gone: peerGone(ctx),
       });
     },
-    // The LOCAL owner's approval response for a pending inbound preflight (broker is local-only
-    // state; a remote/unknown requestId simply doesn't match → { matched:false }, harmless).
+    // The LOCAL owner's answer to a waiting preflight. An unknown id matches nothing.
     "federation.preflightRespond": (p) => {
       const rec = asRecord(p);
       const matched = preflightConsent.respond(
@@ -240,17 +256,16 @@ export async function dispatchFederationRpc(
       return servePolicy(new PolicyStore(ctx.db));
     },
     // Asker-side: each of these looks up a paired peer and sends over the wire (see asker.ts).
-    "federation.ask": async (p) => askNamespace(ctx, asRecord(p)),
-    "federation.askExpertise": async (p) => askExpertise(ctx, asRecord(p)),
-    "federation.askInvoke": async (p) => askInvoke(ctx, asRecord(p)),
+    "federation.ask": (p) => askNamespace(ctx, asRecord(p)),
+    "federation.askExpertise": (p) => askExpertise(ctx, asRecord(p)),
+    "federation.askInvoke": (p) => askInvoke(ctx, asRecord(p)),
     // Anchor-side: a teammate asks the trust anchor to run a named team-vault tool. The secret is
     // injected inside teamVault.runTool (never in this scope); I19 gate enforces RBAC + quorum.
     // SECURITY (I17/R1): `peerId` here is NOT trusted from the request body. The LAN transport
     // (federation-server.ts onMessage) overwrites it with the NaCl-authenticated session id BEFORE
-    // dispatch — `const forced = { ...body, peerId: peer.peerId }`. The same forcing protects
-    // federation.query. These handlers (invoke RBAC subject; *Respond quorum/delegate identity)
-    // are therefore spoof-proof over the wire. They MUST only be reached via a transport that forces
-    // peerId; never dispatch them with a caller-supplied peerId (see Task 17 local-path note).
+    // dispatch — `const forced = { ...body, peerId: peer.peerId }`, as for federation.query. No
+    // program on this computer reaches either (`callers.ts`), so nobody runs a tool in the name of a
+    // colleague: that name decides which tools they may run (RBAC) and whose question the votes see.
     "federation.invoke": async (p) => {
       const rec = asRecord(p);
       if (ctx.teamVault === undefined) {
@@ -263,15 +278,10 @@ export async function dispatchFederationRpc(
           store: new TeamVaultStore(ctx.db),
           quorumFor: tv.quorumFor,
           // The votes end with the rule's window, or earlier when the peer waits less or hangs up.
-          runQuorum: (rule) =>
-            quorumCoordinator.collect({
-              approvers: rule.approvers,
-              windowMs: questionWindowMs(
-                rule.windowSeconds * 1000,
-                rec["waitMs"],
-                TOOL_RUN_MS + WAY_BACK_MS,
-              ),
-              gone: ctx.gone,
+          runQuorum: (vote, windowSeconds) =>
+            quorumCoordinator.collect(vote, {
+              ms: questionWindowMs(windowSeconds * 1000, rec["waitMs"], TOOL_RUN_MS + WAY_BACK_MS),
+              gone: peerGone(ctx),
             }),
           runTool: tv.runTool,
           // I26/D20: a federated peer can NEVER trigger a connector write (warehouse/BI ∪ GitOps/ML)
@@ -294,11 +304,11 @@ export async function dispatchFederationRpc(
           toolId: requireString(rec, "toolId"),
           purpose: requireString(rec, "purpose"),
           args: rec["args"],
-          gone: ctx.gone,
+          gone: peerGone(ctx),
         },
       );
     },
-    // Quorum approver's response (over the wire) → feeds the QuorumCoordinator singleton.
+    // One person's vote (I21): the owner's own from this computer, a colleague's from the network.
     "federation.quorumRespond": (p) => {
       const rec = asRecord(p);
       if (typeof rec["approved"] !== "boolean") {
@@ -306,59 +316,26 @@ export async function dispatchFederationRpc(
       }
       const matched = quorumCoordinator.respond(
         requireString(rec, "requestId"),
-        requireString(rec, "peerId"),
+        answererOf(rec, ctx.caller),
         rec["approved"],
       );
       return { ok: true, matched };
     },
-    // Delegate's approval response (over the wire) → feeds the delegated-approval broker singleton.
+    // The owner here decides as somebody's delegate (I20). Never answerable over the wire (I5): the
+    // colleague gets the decision as the result of their federation.requestApproval.
     "federation.approvalRespond": (p) => {
       const rec = asRecord(p);
       if (typeof rec["approved"] !== "boolean") {
         throw new FederationRpcError(-32602, "ERR_INVALID_PARAMS: approved must be a boolean");
       }
-      const matched = delegatedApprovalBroker.respond(
-        requireString(rec, "requestId"),
-        requireString(rec, "peerId"),
-        rec["approved"],
-      );
-      return { ok: true, matched };
+      const requestId = requireString(rec, "requestId");
+      answererOf(rec, ctx.caller); // refuses an answer in another name
+      return { ok: true, matched: delegatedApprovalBroker.respond(requestId, rec["approved"]) };
     },
-    // Delegate-side: an owner routes a HITL approval to this peer (I20). `peerId` is the OWNER's
-    // forced authenticated id (I17/R1). The delegate decides locally and AUDITS its own decision on
-    // THIS gateway (so the approval is recorded in both the owner's and the delegate's logs).
-    // `outcome` tells the owner's gateway whether the delegate said no or nobody answered: after
-    // silence the owner is asked themselves.
-    "federation.requestApproval": async (p) => {
-      const rec = asRecord(p);
-      const actionType = requireString(rec, "actionType");
-      const ownerPeerId = requireString(rec, "peerId");
-      const end = {
-        ms: questionWindowMs(ctx.consentTimeoutMs, rec["waitMs"], WAY_BACK_MS),
-        gone: ctx.gone,
-      };
-      const verdict =
-        (await ctx.delegateApproval?.({ actionType, ownerPeerId }, end)) ?? "no_answer";
-      const approved = verdict === "approved";
-      // I4: `hitlStatus` is consent-gate-output-only — never written as approved/rejected outside
-      // `executor.gate()`. This row records the *delegate's* answer to a federated request, not a
-      // local HITL-gated action, so the row is `not_required` and the decision lives in
-      // `federationJson.decision` (the owner's own audit row carries the real gate-set hitlStatus).
-      appendAuditEntry(ctx.db, {
-        actionType: "hitl.delegate.answered",
-        hitlStatus: "not_required",
-        actionJson: JSON.stringify({ method: "federation.requestApproval", actionType }),
-        timestamp: Date.now(),
-        federationJson: JSON.stringify({
-          peer_id: ownerPeerId,
-          action_type: actionType,
-          decision: verdict === "denied" ? "rejected" : verdict,
-        }),
-      });
-      return { approved, outcome: verdict === "no_answer" ? "no_answer" : "answered" };
-    },
+    // Delegate-side: a colleague asks the person here to decide for them (I20).
+    "federation.requestApproval": (p) => decideForPeer(ctx, asRecord(p)),
     // Answerer-side GDPR purge (Slice 4, spec D11): the LOCAL operator approves before anything is deleted.
-    "federation.purge": async (p) => purgeForPeer(ctx, asRecord(p)),
+    "federation.purge": (p) => purgeForPeer(ctx, asRecord(p)),
     // Asker-side: re-forward an existing signed share to a peer (Slice 8d, I27 second chokepoint); the
     // owner's share.publish approval is mandatory and fail-closed (forwardShare handles it). Local-only entrypoint — federation.shareForward is FORBIDDEN_OVER_LAN (I5, mirrors federation.ask).
     "federation.shareForward": async (p, ctx) => {
@@ -404,5 +381,5 @@ export async function dispatchFederationRpc(
       const rec = asRecord(p);
       return receiveForwardedShare(rec["share"], ctx.receiveShareDeps);
     },
-  });
+  } satisfies Record<FederationMethod, RpcMethodHandler<FederationRpcContext>>);
 }

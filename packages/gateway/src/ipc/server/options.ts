@@ -36,7 +36,7 @@ import type { EnforcedPolicy, PolicyGate } from "../../policy/policy-gate.ts";
 import type { PolicyStore } from "../../policy/policy-store.ts";
 import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
 import type { ShareFile } from "../../share/share-format.ts";
-import type { ForwardShareDeps, ReceiveShareDeps } from "../../share/share-forward.ts";
+import type { ForwardShareDeps } from "../../share/share-forward.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
 import type { AgentLatencyRecorder } from "../../telemetry/agent-latency.ts";
@@ -53,7 +53,6 @@ import type { ChatopsRpcCtx } from "../chatops-rpc.ts";
 import type { ComputerRpcCtx } from "../computer-rpc.ts";
 import type { EgressRpcCtx } from "../egress-rpc.ts";
 import type { ExecRpcCtx } from "../exec-rpc.ts";
-import type { FederationRpcContext } from "../federation-rpc.ts";
 import type { FleetRpcCtx } from "../fleet-rpc.ts";
 import type { IacDriftRpcCtx } from "../iac-drift-rpc.ts";
 import type { IncidentRpcCtx } from "../incident-rpc.ts";
@@ -215,11 +214,6 @@ export type CreateIpcServerOptions = {
   identityGraceSeconds?: number;
   identityStartLogin?: () => { jobId: string };
   identityVault?: NimbusVault; // for scim.setToken
-  // Team Vault (Phase 6 Slice 2). The anchor's invoke backing: per-action quorum lookup, the
-  // credential-injecting runTool and the I22 connector allowlist. Present only when
-  // [federation].enabled; the federation dispatcher throws ERR_TEAMVAULT_UNAVAILABLE when unset, and
-  // teamvault.*/hitl.* dispatch skips cleanly. The federation context's own type, not a copy of it.
-  teamVault?: FederationRpcContext["teamVault"];
   // Policy / admin / GDPR-purge (Phase 6 Slice 4). The dependency seam behind the policy.* + team.purge
   // IPC namespace (Lanes A–G). Present only when assembled at boot; the dispatcher skips cleanly when unset.
   policyRpcCtx?: PolicyRpcCtx;
@@ -347,9 +341,6 @@ export type CreateIpcServerOptions = {
   federationForwardShareDeps?: ForwardShareDeps;
   // Resolve a peerId or raw b64 pubkey to a b64 pubkey; undefined when the peer is unknown.
   federationResolvePeerPubkey?: (peerIdOrPubkey: string) => string | undefined;
-  // Share receiving — answerer-side (Slice 8d). Wired into the LAN server's FederationRpcContext so
-  // inbound `federation.shareReceive` calls can persist the share; absent → fails closed.
-  federationReceiveShareDeps?: ReceiveShareDeps;
   // 8d origin emit: deliver an already-approved (createShare-HITL'd) share to a peer over the wire
   // (resolve peerId→pubkey→reachable peer→federation.shareReceive). Present only when federation is
   // enabled; share.create --to-peer reports delivered:false when unset/unreachable (share stays local).

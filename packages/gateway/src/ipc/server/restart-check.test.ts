@@ -7,7 +7,10 @@ import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { workflowRunLock } from "../../automation/workflow-run-lock.ts";
-import { federationConsent } from "../../federation/consent-broker.ts";
+import {
+  RAISE_TEAM_REQUEST,
+  resetTeamRequests,
+} from "../../federation/testing/team-requests.test-helpers.ts";
 import type { FleetScheduler } from "../../fleet/fleet-scheduler.ts";
 import { recordLoadedRoots } from "../../index/loaded-roots.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
@@ -149,18 +152,13 @@ describe("gateway.restartCheck", () => {
     await expect(outcome).rejects.toThrow(/ERR_OWNER_ONLY/);
   });
 
-  test("an approval waiting in one of the separate brokers counts", async () => {
+  test("everything a colleague asked that still waits counts", async () => {
     const cli = await connectAs(await boot(), "cli");
-    const answer = federationConsent.request(
-      { peerId: "p", namespace: "n", purpose: "x", role: "r" },
-      60_000,
-    );
-    expect((await rpc(cli, METHOD, { root: dir }))["result"]).toEqual({
-      ...IDLE,
-      pendingApprovals: 1,
-    });
-    for (const id of federationConsent.pendingIds()) federationConsent.respond(id, false);
-    await answer;
+    for (const raise of Object.values(RAISE_TEAM_REQUEST)) void raise(60_000);
+    const waiting = (await rpc(cli, METHOD, { root: dir }))["result"];
+    resetTeamRequests();
+    expect(waiting).toEqual({ ...IDLE, pendingApprovals: 5 });
+    expect((await rpc(cli, METHOD, { root: dir }))["result"]).toEqual(IDLE);
   });
 
   test("another kind of connection is refused, and so is a paired peer", async () => {

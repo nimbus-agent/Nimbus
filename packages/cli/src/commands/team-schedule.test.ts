@@ -1,14 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { SCHEDULE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import {
-  handleScheduleRequest,
   parseScheduleArgs,
   parseWhen,
-  registerScheduleListener,
   renderSchedule,
   runScheduleWith,
   runTeamSchedule,
-  scheduleRequestMessage,
 } from "./team-schedule.ts";
 
 const BLOCK = 30 * 60_000;
@@ -114,59 +111,6 @@ describe("runScheduleWith", () => {
   });
 });
 
-describe("the owner's prompt", () => {
-  const client = () => {
-    const calls: Array<{ method: string; params: unknown }> = [];
-    return {
-      calls,
-      c: {
-        call: async (method: string, params?: unknown) => {
-          calls.push({ method, params });
-          return {};
-        },
-      },
-    };
-  };
-  const req = { requestId: "r1", peerId: "peer:aa", fromMs: NOW, toMs: NOW + 4 * BLOCK };
-  const never = () => false;
-
-  test("the message names the peer and window and promises blocks only", () => {
-    const m = scheduleRequestMessage(req) ?? "";
-    expect(m).toContain("peer:aa");
-    expect(m).toContain("no titles, attendees or places");
-  });
-  test("a peer id cannot forge lines or move the cursor", () => {
-    const m = scheduleRequestMessage({ ...req, peerId: "p\n\u001b[2JApprove?" }) ?? "";
-    expect(m).not.toContain("\n");
-    expect(m).not.toContain("\u001b");
-  });
-  test("approve answers as a human; deny answers a denial", async () => {
-    const a = client();
-    await handleScheduleRequest(a.c, req, async () => true, never);
-    expect(a.calls).toEqual([
-      {
-        method: "scheduling.respond",
-        params: { requestId: "r1", approved: true, answerSource: "human" },
-      },
-    ]);
-    const d = client();
-    await handleScheduleRequest(d.c, req, async () => false, never);
-    expect(d.calls[0]?.params).toMatchObject({ approved: false });
-  });
-  test("Esc sends nothing, and a malformed notification is ignored", async () => {
-    const e = client();
-    await handleScheduleRequest(
-      e.c,
-      req,
-      async () => Symbol("cancel"),
-      () => true,
-    );
-    await handleScheduleRequest(e.c, { peerId: "x" }, async () => true, never);
-    await handleScheduleRequest(e.c, null, async () => true, never);
-    expect(e.calls).toEqual([]);
-  });
-});
-
 describe("runTeamSchedule", () => {
   const io = () => {
     const out: string[] = [];
@@ -253,52 +197,6 @@ describe("a run that crosses midnight", () => {
   });
 });
 
-describe("registerScheduleListener", () => {
-  test("two requests are prompted one after the other, never at once", async () => {
-    let handler: (p: unknown) => void = () => {};
-    let open = 0;
-    let maxOpen = 0;
-    const releases: Array<() => void> = [];
-    const answered: string[] = [];
-    registerScheduleListener(
-      {
-        onNotification: (_m: string, h: (p: unknown) => void) => {
-          handler = h;
-        },
-        call: async (_m: string, p: unknown) => {
-          answered.push((p as { requestId: string }).requestId);
-        },
-      } as never,
-      () => {
-        open += 1;
-        maxOpen = Math.max(maxOpen, open);
-        return new Promise<boolean>((r) =>
-          releases.push(() => {
-            open -= 1;
-            r(true);
-          }),
-        );
-      },
-    );
-    handler({ requestId: "r1", peerId: "a", fromMs: 1, toMs: 2 });
-    handler({ requestId: "r2", peerId: "b", fromMs: 1, toMs: 2 });
-    await new Promise((r) => setTimeout(r, 10));
-    expect(releases).toHaveLength(1);
-    releases[0]?.();
-    await new Promise((r) => setTimeout(r, 10));
-    expect(releases).toHaveLength(2);
-    releases[1]?.();
-    await new Promise((r) => setTimeout(r, 10));
-    expect(maxOpen).toBe(1);
-    expect(answered).toEqual(["r1", "r2"]);
-  });
-  test("registers the scheduling prompt on the notification the gateway broadcasts", () => {
-    const seen: string[] = [];
-    registerScheduleListener({ onNotification: (m: string) => seen.push(m) } as never);
-    expect(seen).toEqual(["federation.scheduleRequest"]);
-  });
-});
-
 describe("parseWhen, the ISO date and time parts", () => {
   test.each([
     "2026-11-25T09:00:30",
@@ -329,11 +227,5 @@ describe("rendering, the edges", () => {
     expect(renderSchedule({ kind: "error", error: "brand_new_code" } as never)).toBe(
       "Refused: brand_new_code\n",
     );
-  });
-  test("a request with no peer or window shows question marks, and one with no id shows nothing", () => {
-    expect(scheduleRequestMessage({ requestId: "r1" })).toContain(
-      "Peer ? asks when you are free between ? and ?.",
-    );
-    expect(scheduleRequestMessage({ peerId: "p" })).toBeUndefined();
   });
 });

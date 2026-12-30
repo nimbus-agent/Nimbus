@@ -94,6 +94,17 @@ function parseConsent(rest: string[]): TeamCommand {
   return { kind: "consent", requestId, approved: verb === "approve" };
 }
 
+function parseRespond(verb: "approve" | "deny", rest: string[]): TeamCommand {
+  const requestId = rest[0];
+  if (!requestId) throw new Error(`Usage: nimbus team ${verb} <requestId>`);
+  if (rest.includes("--as") && flagValue(rest, "--as") !== "self") {
+    throw new Error(
+      "Your answer counts only in your own name, so --as cannot name somebody else. Nimbus has no way yet for colleagues to vote from their own computers.",
+    );
+  }
+  return { kind: "respond", requestId, approved: verb === "approve" };
+}
+
 function parseSecrets(args: string[]): Record<string, string> {
   const secrets: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
@@ -230,16 +241,8 @@ export function parseTeamArgs(argv: string[]): TeamCommand {
     case "purge":
       return parsePurge(rest);
     case "approve":
-    case "deny": {
-      const requestId = rest[0];
-      if (!requestId) throw new Error(`Usage: nimbus team ${sub} <requestId> [--as <peerId>]`);
-      return {
-        kind: "respond",
-        requestId,
-        approved: sub === "approve",
-        as: flagValue(rest, "--as") ?? "self",
-      };
-    }
+    case "deny":
+      return parseRespond(sub, rest);
     default:
       throw new Error(
         `Unknown subcommand: ${sub}\nUsage: nimbus team [discover|pair|namespace|query|who-knows|vault|invoke|delegate|delegations|approve|deny|audit|purge|schedule|listen|revoke-peer]`,
