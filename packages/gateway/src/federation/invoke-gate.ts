@@ -197,12 +197,18 @@ export async function answerFederatedInvoke(
     if (refused !== undefined) return refused;
   }
 
-  const result = await ctx.runTool({
-    entry: q.entry,
-    service: entryDef.service,
-    toolId: q.toolId,
-    args: q.args,
-  });
+  let result: unknown;
+  try {
+    result = await ctx.runTool({
+      entry: q.entry,
+      service: entryDef.service,
+      toolId: q.toolId,
+      args: q.args,
+    });
+  } catch (e) {
+    audit(ctx, q, "tool_failed"); // it may have used the credential before it failed
+    throw e;
+  }
   audit(ctx, q, "answered");
   return { kind: "ok", result };
 }

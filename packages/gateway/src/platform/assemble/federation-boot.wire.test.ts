@@ -170,7 +170,7 @@ describe("a shared tool (I19)", () => {
 
   test("without the entry's own secret no connector is started", async () => {
     await expect(invoke()).rejects.toThrow('entry "prod" is missing required secret for github');
-    expect(w.auditTypes("teamvault.invoke")).toEqual([]);
+    expect(w.auditTypes("teamvault.invoke")).toEqual(["teamvault.invoke.tool_failed"]);
   });
 
   test("the org policy's list of connectors is read at each call (I22)", async () => {

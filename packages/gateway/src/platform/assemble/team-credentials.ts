@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 import type { ConnectorsConfig, TeamCredentialConnector } from "../../config/nimbus-toml.ts";
 import {
   type CONNECTOR_VAULT_SECRET_KEYS,
-  requiredSecretKeysFor as manifestRequiredSecretKeysFor,
   TEAM_SECRET_ANYOF_GROUPS,
+  teamRequiredSecretKeysFor,
 } from "../../connectors/connector-secrets-manifest.ts";
 import type { ConnectorWriteContext } from "../../connectors/connector-write-transport.ts";
 import { resolveTeamListOpenSession } from "../../connectors/warehouse-sync-transport.ts";
@@ -76,7 +76,7 @@ export function buildTeamCredentialContexts(deps: {
         {
           vault,
           sandboxCwd: paths.sandboxDir,
-          requiredSecretKeysFor: manifestRequiredSecretKeysFor,
+          requiredSecretKeysFor: teamRequiredSecretKeysFor,
           anyOfSecretGroupsFor: (service: string) =>
             TEAM_SECRET_ANYOF_GROUPS[service as keyof typeof CONNECTOR_VAULT_SECRET_KEYS],
           openSession: resolveTeamListOpenSession(
@@ -112,7 +112,7 @@ export function buildTeamCredentialContexts(deps: {
         {
           vault,
           sandboxCwd: paths.sandboxDir,
-          requiredSecretKeysFor: manifestRequiredSecretKeysFor,
+          requiredSecretKeysFor: teamRequiredSecretKeysFor,
           anyOfSecretGroupsFor: (service: string) =>
             TEAM_SECRET_ANYOF_GROUPS[service as keyof typeof CONNECTOR_VAULT_SECRET_KEYS],
           spawnAndCall: spawnTeamWriteAndCall,
