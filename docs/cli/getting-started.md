@@ -47,9 +47,9 @@ What it does:
 
 **What do you do?** Once the Gateway is up — after a successful index inside a repository, or
 after starting it outside one — an interactive terminal (not `CI=true`) is asked one question. The
-choices come from the Gateway: one per bundled role pack (`Product`, `DevOps`, `Developer`, `FinOps`), then
+choices come from the Gateway: one per bundled role pack (`Product`, `DevOps`, `SecOps`, `Developer`, `FinOps`), then
 `Engineering`, `Design` and `Something else`; `--role <value>` answers it up front with a pack role
-tag (`product`, `devops`, `sre`, `developer`, `finops`), a pack id (`pm`, `devops`, `developer`, `finops`) or `engineering` / `design` / `other`.
+tag (`product`, `devops`, `sre`, `secops`, `security`, `developer`, `finops`), a pack id (`pm`, `devops`, `secops`, `developer`, `finops`) or `engineering` / `design` / `other`.
 
 - **A pack** (for example Product): `init` runs [`nimbus pack install`](./briefs.md#nimbus-pack) for it, with
   its usual approval at this terminal, then lists the pack's suggested connectors (`connected`, or

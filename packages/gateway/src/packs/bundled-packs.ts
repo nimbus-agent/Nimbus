@@ -6,8 +6,9 @@ import developer from "./bundled/developer.json" with { type: "json" };
 import devops from "./bundled/devops.json" with { type: "json" };
 import finops from "./bundled/finops.json" with { type: "json" };
 import pm from "./bundled/pm.json" with { type: "json" };
+import secops from "./bundled/secops.json" with { type: "json" };
 
-const entries: readonly RolePackManifest[] = [pm, devops, developer, finops].map((raw) =>
+const entries: readonly RolePackManifest[] = [pm, devops, secops, developer, finops].map((raw) =>
   parseRolePackManifestValue(raw),
 );
 

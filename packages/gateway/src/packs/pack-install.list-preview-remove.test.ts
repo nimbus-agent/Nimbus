@@ -30,10 +30,10 @@ describe("listPacks and previewPack", () => {
     const before = listPacks(deps());
     expect(before.profile).toBe(profile());
     expect(before.installed).toEqual([]);
-    expect(before.available.map((p) => p.id).join()).toBe("pm,devops,developer,finops");
+    expect(before.available.map((p) => p.id).join()).toBe("pm,devops,secops,developer,finops");
     await installPack({ id: "pm" }, deps(), gate().gate);
     const after = listPacks(deps());
-    expect(after.available.map((p) => p.id)).toEqual(["devops", "developer", "finops"]);
+    expect(after.available.map((p) => p.id)).toEqual(["devops", "secops", "developer", "finops"]);
     expect(after.installed).toEqual([
       {
         id: "pm",
