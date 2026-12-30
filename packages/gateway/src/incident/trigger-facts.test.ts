@@ -56,10 +56,11 @@ describe("trigger sources", () => {
       "bigeye:data_quality_test",
       "prometheus:alert",
       "grafana:alert",
+      "datadog:alert",
     ]);
     for (const s of TRIGGER_SOURCES)
       expect(ITEM_HISTORY_SPECS.has(`${s.service}:${s.type}`)).toBe(true);
-    expect(TRIGGER_SERVICES).toHaveLength(7);
+    expect(TRIGGER_SERVICES).toHaveLength(8);
     expect(isTriggerService("jira")).toBe(true);
     expect(isTriggerService("github")).toBe(false);
     expect(isTriggerPair("jira", "alert")).toBe(true);
@@ -223,7 +224,7 @@ describe("triggerFacts over the real writers", () => {
     db.close();
   });
 
-  test.each(["prometheus", "grafana"] as const)(
+  test.each(["prometheus", "grafana", "datadog"] as const)(
     "%s: the severity label, status, and the server's own times",
     (tool) => {
       const db = createMemoryIndexDb();
@@ -297,9 +298,10 @@ describe("triggerFacts over the real writers", () => {
 });
 
 describe("qualifies", () => {
-  test.each(["prometheus", "grafana"] as const)(
+  test.each(["prometheus", "grafana", "datadog"] as const)(
     "%s: what calls somebody by default, and `severities` replaces it",
     (tool) => {
+      expect(qualifyingLabels(tool, NONE)).toEqual(["critical", "page", "p1"]);
       expect(qualifyingLabels(tool, NONE)).toEqual([...SEVERE_ALERT_SEVERITIES]);
       const labels = qualifyingLabels(tool, { ...NONE, severities: ["Warning"] });
       expect(labels).toEqual(["warning"]);
@@ -402,6 +404,7 @@ describe("qualifiesSql parity with qualifies", () => {
       writeJsmAlert(db, { id: id(), openedAtMs: T, priority: p });
       writePrometheusAlert(db, { id: id(), openedAtMs: T, severity: p });
       writePrometheusAlert(db, { tool: "grafana", id: id(), openedAtMs: T, severity: p });
+      writePrometheusAlert(db, { tool: "datadog", id: id(), openedAtMs: T, severity: p });
     }
     for (const s of ["Critical", "page", " PAGE", "warning", ""]) {
       writePrometheusAlert(db, { id: id(), openedAtMs: T, severity: s });

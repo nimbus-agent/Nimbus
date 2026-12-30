@@ -210,7 +210,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   ),
   sentry: m("Sentry", "observability", "An application error and performance monitoring service"),
   newrelic: m("New Relic", "observability", "An application performance monitoring platform"),
-  datadog: m("Datadog", "observability", "A monitoring and analytics platform for cloud systems"),
+  datadog: m("Datadog", "observability", "Monitors, and the alerts they raise (read-only)"),
   snyk: m("Snyk", "security", "A scanner for vulnerabilities in code and dependencies"),
   bitrise: m("Bitrise", "ci-cd", "A CI/CD service for mobile apps"),
   codemagic: m("Codemagic", "ci-cd", "A CI/CD service for mobile apps"),

@@ -72,6 +72,11 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
         { tool: "grafana", id: "G", openedAtMs: T, alertService: "y" },
         resolver,
       );
+      writers.writePrometheusAlert(
+        db,
+        { tool: "datadog", id: "D", openedAtMs: T, alertService: "z" },
+        resolver,
+      );
       db.run("UPDATE _meta SET value = '0' WHERE key = 'incident_alert_decisions_since_ms'");
       const deps: EngineDeps = {
         db,
@@ -105,6 +110,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
           "bigeye",
           "prometheus",
           "grafana",
+          "datadog",
         ]) {
           await engine.trigger(svc);
         }
@@ -116,7 +122,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
         before,
       );
       expect((db.query("SELECT count(*) AS n FROM incident_record").get() as { n: number }).n).toBe(
-        7,
+        8,
       );
     } finally {
       db.close();

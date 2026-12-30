@@ -5,7 +5,7 @@
  * another source is a change here plus a test, not a migration.
  */
 export type TriggerService =
-  "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "grafana";
+  "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "grafana" | "datadog";
 
 /**
  * What a source is to an outage. `paging`: it calls somebody. `monitoring`: it watches, and its alert may be
@@ -28,6 +28,7 @@ export const TRIGGER_SOURCES: readonly TriggerSource[] = Object.freeze([
   Object.freeze({ service: "bigeye", type: "data_quality_test", class: "signal" }),
   Object.freeze({ service: "prometheus", type: "alert", class: "monitoring" }),
   Object.freeze({ service: "grafana", type: "alert", class: "monitoring" }),
+  Object.freeze({ service: "datadog", type: "alert", class: "monitoring" }),
 ] as const);
 
 /** Keyed by the union, so a service missing from the registry is a type error, not a runtime miss. */
@@ -39,6 +40,7 @@ const TYPE_OF: Readonly<Record<TriggerService, string>> = Object.freeze({
   bigeye: "data_quality_test",
   prometheus: "alert",
   grafana: "alert",
+  datadog: "alert",
 });
 
 export const TRIGGER_SERVICES: readonly TriggerService[] = Object.freeze(

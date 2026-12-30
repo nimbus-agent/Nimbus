@@ -2,17 +2,18 @@
 // `GET /api/v2/alerts` gives it and Grafana does for its own alerts. Pure.
 
 import { isRecord } from "../../util/json-object.ts";
-import { type AlertSeries, alertKeyHash } from "./alert-episodes.ts";
+import { type AlertSeries, alertKeyHash, type MuteState } from "./alert-episodes.ts";
 import { alertKeyOf, commonSummary } from "./alert-labels.ts";
 import { isSuppressed, isUnprocessed } from "./alert-mutes.ts";
 
 export type FiringAlert = {
   readonly keyHash: string;
-  /** When the first of its instances began. */
+  /** When the first of its instances began; this moment when the tool does not say. */
   readonly sinceMs: number;
+  readonly sinceKnown: boolean;
   readonly series: AlertSeries;
   readonly summary: string | undefined;
-  readonly muted: "yes" | "no";
+  readonly muted: MuteState;
 };
 
 type Instance = {
@@ -55,6 +56,7 @@ function alertOf(
   return {
     keyHash,
     sinceMs,
+    sinceKnown: true,
     series: { key, points: sinceMs < nowMs ? [[sinceMs, count], now] : [now], unbroken: true },
     summary: commonSummary(instances.map((i) => i.annotations)),
     muted: instances.every((i) => isSuppressed(i.status)) ? "yes" : "no",

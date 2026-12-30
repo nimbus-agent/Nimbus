@@ -18,6 +18,18 @@ const answering =
 const huge = "x".repeat(16 * 1024 * 1024 + 1);
 
 describe("monitoringAnswer", () => {
+  test("a tool with headers of its own gets them, and nobody it redirects to does", async () => {
+    const sent: [string, string | null, string | null][] = [];
+    const fetchImpl: MonitoringFetch = async (url, init) => {
+      const h = new Headers(init?.headers);
+      sent.push([new URL(url).origin, h.get("dd-api-key"), h.get("authorization")]);
+      return new Response("", { status: 302, headers: { location: "https://other.example/" } });
+    };
+    const request = { ...ask(fetchImpl), auth: { headers: { "DD-API-KEY": TOKEN } } };
+    await expect(monitoringAnswer(request)).rejects.toThrow("redirect");
+    expect(sent).toEqual([["https://mon.example", TOKEN, null]]);
+  });
+
   test("gives the text and the server's clock", async () => {
     const date = "Tue, 29 Dec 2026 20:50:48 GMT";
     expect(await monitoringAnswer(ask(answering("[]", { headers: { date } })))).toEqual({

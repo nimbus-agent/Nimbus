@@ -258,12 +258,13 @@ describe("buildNoDownstreamIncidentSql", () => {
   test("a monitoring alert counts only when it is severe and not muted", () => {
     const alert = (severity: string, muted: string): string[] =>
       followedBy("prometheus", JSON.stringify({ severity, muted }));
-    for (const severity of ["critical", "page", "Critical"]) {
+    for (const severity of ["critical", "page", "Critical", "P1"]) {
       expect(alert(severity, "no")).toEqual([]);
       expect(alert(severity, "unknown")).toEqual([]);
       expect(alert(severity, "yes")).toEqual(["da"]);
     }
-    for (const severity of ["warning", "info", ""]) expect(alert(severity, "no")).toEqual(["da"]);
+    for (const severity of ["warning", "info", "P2", ""])
+      expect(alert(severity, "no")).toEqual(["da"]);
   });
 
   test("an alert of any other tool counts whatever its metadata says", () => {

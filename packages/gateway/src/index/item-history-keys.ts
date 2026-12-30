@@ -121,6 +121,7 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
   // A monitoring alert's `modified_at` is when it began, or ended once it is closed.
   ["prometheus:alert", MONITORING_ALERT],
   ["grafana:alert", MONITORING_ALERT],
+  ["datadog:alert", MONITORING_ALERT],
   [
     "github:pr",
     spec({

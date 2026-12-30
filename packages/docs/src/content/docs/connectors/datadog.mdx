@@ -1,16 +1,26 @@
 ---
 title: Datadog
-description: Index Datadog monitors, read incidents and Cloud Cost, and change Cloud Cost budgets behind HITL.
+description: Index Datadog's monitors and the alerts they raise, read incidents and Cloud Cost, and change Cloud Cost budgets behind HITL.
 ---
 
-The Datadog connector indexes monitor definitions into the local SQLite index and exposes read tools for monitors, incidents and Datadog Cloud Cost. It creates, changes and deletes Cloud Cost budgets, behind the Gateway HITL gate. The Cloud Cost reply shapes were written from Datadog's API reference, not from a live account.
+The Datadog connector keeps the names of your monitors and the alerts they raise in the local index, so you can search them, be told about them and see them next to the deployments of the same service, and a severe one opens an incident record. It exposes read tools for monitors, incidents and Datadog Cloud Cost. It creates, changes and deletes Cloud Cost budgets, behind the Gateway HITL gate. The alerts and the Cloud Cost replies were written from Datadog's API reference, not from a live account.
 
 ---
 
 ## What's indexed
 
 - **Service id:** `datadog`
-- **Item types:** `monitor`
+- **Item types:** `monitor`, `alert`
+
+One `alert` item stands for one time an alert goes off:
+
+- All alerting groups of a service count as one item, with their number. Alerts are told apart by the monitor's name, service, environment and severity; other tags are not stored.
+- Only the state **Alert** counts, not **Warn** or **No Data**. A monitor that is still a draft gives no alerts.
+- The item begins when Datadog says the group was last triggered. An alert that Datadog no longer lists for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again.
+- The severity is the `severity` tag. Without that tag it is the monitor's priority, `P1` to `P5`. Alerts tagged `severity:none` are left out.
+- An alert is muted while a downtime covers all its groups.
+
+Nimbus asks every 2 minutes. One run stores at most 500 new alerts, the severe and the latest first, and writes a warning to the log when it leaves some out.
 
 ## Authenticate
 
@@ -18,7 +28,39 @@ The Datadog connector indexes monitor definitions into the local SQLite index an
 nimbus connector auth datadog --datadog-api-key <key> --datadog-app-key <key> --datadog-site <site>   # --datadog-site is optional
 ```
 
-Stored in the Vault as `datadog.api_key`, `datadog.app_key`, and `datadog.site` and injected at spawn as `DD_API_KEY`, `DD_APP_KEY`, `DD_SITE`. The MCP server uses the `DD-API-KEY` and `DD-APPLICATION-KEY` headers.
+Stored in the Vault as `datadog.api_key`, `datadog.app_key`, and `datadog.site` and injected at spawn as `DD_API_KEY`, `DD_APP_KEY`, `DD_SITE`. The gateway and the MCP server send them in the `DD-API-KEY` and `DD-APPLICATION-KEY` headers.
+
+If your application key is limited to certain scopes, it needs `monitors_read`, and `monitors_downtime` so that Nimbus knows which alerts are muted. Without the second one the alerts are stored all the same, but count as not muted.
+
+## Tell Nimbus which service an alert is about
+
+It works as for [Prometheus](/connectors/prometheus/#tell-nimbus-which-service-an-alert-is-about): Nimbus reads the `service` tag, or the one you name in `[monitoring] service_label`, and compares it with the id and the `alert_services` of each service you declared. The tag `environment` (or `env`) counts too. A tag of the alerting group, such as `service:checkout` of a monitor grouped by service, wins over a tag of the monitor. When a monitor itself carries the same tag with several values, Nimbus does not guess: that tag is ignored.
+
+## Incident records
+
+An alert of the severity `critical`, `page` or `P1` opens an incident record, or joins the one of a page about the same service. The [rules](/connectors/prometheus/#incident-records) are the same as for Prometheus. If two of your monitoring tools report an outage, there is one record, and it names both.
+
+```bash
+nimbus incident list --source datadog
+nimbus incident show <alert>          # its record, or the one it joined
+nimbus incident show <alert> --own    # give it a record of its own
+```
+
+If you set `[incident] severities` yourself, that list replaces the usual one for every tool. Add `p1` and `critical` to it, or no Datadog alert opens a record.
+
+:::caution[Watchers you already have]
+An `alert_fired` [watcher](/user-guide/watchers/) that names no service also fires for Datadog's alerts, of any priority. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management.
+:::
+
+## Limits
+
+- An alert that begins and ends between two looks (2 minutes) is missed.
+- An alert that is older than a day when Nimbus first reads Datadog's alerts opens no record, nor does one whose beginning Datadog does not say.
+- Nimbus asks about downtimes for at most 20 alerting monitors in one run. When more alert, the first 15 (the severe and the latest first) are asked about in every run, and the others in turn, 5 at a time.
+- When Nimbus cannot tell whether an alert is muted, it keeps what it knew before. An alert it knows nothing about counts as not muted.
+- Alerts are not part of the on-call push unless you list `datadog` in `[oncall.push] sources`: they open a record, but wake nobody.
+- An account with 50,000 monitors or more cannot be read: the run fails and says that the answer was too large.
+- Not yet run against a real Datadog account.
 
 ## Read tools (no HITL)
 
@@ -60,4 +102,5 @@ A budget update can be undone through Nimbus by another update that restores the
 ## See also
 
 - [Connectors overview](/connectors/overview/)
+- [Watchers](/user-guide/watchers/)
 - [HITL and safety](/user-guide/hitl-and-safety/)

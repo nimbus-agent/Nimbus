@@ -25,6 +25,7 @@ const KEY_FOR_SOURCE: Readonly<Record<TriggerService, string>> = {
   bigeye: "data_models",
   prometheus: "alert_services",
   grafana: "alert_services",
+  datadog: "alert_services",
 };
 
 const KEY_HINT: Readonly<Record<TriggerService, string>> = {
@@ -35,6 +36,7 @@ const KEY_HINT: Readonly<Record<TriggerService, string>> = {
   bigeye: "add a glob that matches the monitored table to `data_models`",
   prometheus: "add this alert's service name to `alert_services`",
   grafana: "add this alert's service name to `alert_services`",
+  datadog: "add this alert's service name to `alert_services`",
 };
 
 function str(meta: Record<string, unknown>, key: string): string | null {

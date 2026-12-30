@@ -3,7 +3,7 @@ name: nimbus-incident-engine
 description: >
   Phase 10 incident engine (IC1–IC10) — `packages/gateway/src/incident/`: per-item state history (`item_history`, V94,
   `--at` point-in-time queries), automatic assembly of one versioned `incident_record` per trigger (V100; PagerDuty, Jira
-  Service Management, Sentry, Monte Carlo, Bigeye, Prometheus, Grafana), the timeline and cascade ranking, remediation PROPOSALS (V102) and the
+  Service Management, Sentry, Monte Carlo, Bigeye, Prometheus, Grafana, Datadog), the timeline and cascade ranking, remediation PROPOSALS (V102) and the
   owner's `nimbus incident remediate|undo`, the radar and anomaly findings (V103), owner-authored runbooks (V104), post-mortem
   and update drafts, `--live` investigation. Invariant `I57` (a) read-only assembly, (b) the engine proposes and never runs,
   (c) runbooks; static `D46(a)`–`(h)`; `ipc/incident-rpc.ts`, `nimbus incident *`. Use when touching `incident/`,

@@ -21,6 +21,7 @@ import { mapMonteCarloIncidentToItem } from "../connectors/monte-carlo-dq-mappin
 import { encodeNimbusJsonCursor } from "../connectors/nimbus-json-cursor.ts";
 import { syncPagerdutyIncidentItems } from "../connectors/pagerduty-sync.ts";
 import { mapSentryIssueToItem } from "../connectors/sentry-issue-mapping.ts";
+import { DatadogWorld } from "../connectors/testing/datadog-world.ts";
 import { GrafanaWorld } from "../connectors/testing/grafana-world.ts";
 import { LABELS, World } from "../connectors/testing/prometheus-world.ts";
 import {
@@ -263,6 +264,20 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
       { labels: LABELS, from: 15, to: 16 },
     ];
     for (const minute of [1, 13, 16, 28]) await w.run(minute);
+    return w.alerts()[0]?.meta ?? {};
+  },
+  "datadog:alert": async () => {
+    const w = new DatadogWorld();
+    const down = { id: 1, name: "Down" };
+    for (const [minute, from] of [
+      [1, 0],
+      [13, undefined],
+      [16, 15],
+      [28, undefined],
+    ] as const) {
+      w.monitors = [{ ...down, alerting: from === undefined ? undefined : { "*": from } }];
+      await w.run(minute);
+    }
     return w.alerts()[0]?.meta ?? {};
   },
   "sentry:error_issue": async () => {
