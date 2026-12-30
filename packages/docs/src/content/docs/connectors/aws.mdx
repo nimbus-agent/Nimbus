@@ -12,6 +12,18 @@ The AWS connector indexes a thin slice of your AWS account into the local SQLite
 - **Service id:** `aws`
 - **Item types:** `lambda_function`
 
+### GuardDuty threats
+
+Off by default. With
+
+```toml
+[aws_security]
+guardduty = true
+regions = ["eu-west-1", "us-east-1"]
+```
+
+in `nimbus.toml` and a gateway restart, Nimbus reads the threats Amazon GuardDuty found, every five minutes, with the same credentials (service id `guardduty`, item type `threat`). The credentials need `guardduty:ListDetectors`, `guardduty:ListFindings` and `guardduty:GetFindings`. `nimbus posture` ranks the open threats, and `nimbus incident security guardduty:<finding id>` starts from one. At most ten Regions, and the 1,000 most severe open threats of each. A team policy with a connector allowlist must also name `guardduty`. Not run against a real AWS account yet. Details: [the CLI reference](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/security.md#aws-security-services-aws_security).
+
 ## Authenticate
 
 ```bash

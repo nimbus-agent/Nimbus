@@ -82,7 +82,7 @@ nimbus posture aws-prod --severity high --limit 10 --json
 
 ```toml
 [posture.target.aws-prod]
-accounts = ["123456789012"]       # account, subscription or project ids or names, as Wiz reports them
+accounts = ["123456789012"]       # account, subscription or project ids or names, as Wiz reports them; for GuardDuty the 12-digit id
 wiz_projects = ["Payments"]       # Wiz project ids or names; widens accounts
 repos = ["github:acme/infra"]     # the infrastructure-as-code repositories
 cluster = true                    # the cluster of the connected Kubernetes connector
@@ -91,13 +91,42 @@ criticality = "high"              # high | medium | low, where Wiz gives no busi
 
 Every key is optional, but a target must name at least one thing to cover. A bad entry in any `[posture.target.*]` table refuses the command and names the entry: it is never skipped, since a target that covered less than you wrote would show fewer risks than there are. Names match without regard to case; one that fits two names only by case is refused.
 
-**Lanes.** Each finding is in one: *runtime* (Wiz threat detections, and Kubernetes Deployments that run privileged or as root, share the host's network or process namespace, mount a host path or add `SYS_ADMIN`), *cloud* (every other open Wiz finding) and *infrastructure as code* (open Trivy misconfigurations in the target's repositories, which does not prove they are deployed). Dependency, code and secret findings stay in `nimbus security <repo>`.
+**Lanes.** Each finding is in one: *runtime* (Wiz threat detections, [GuardDuty's threats](#aws-security-services-aws_security), and Kubernetes Deployments that run privileged or as root, share the host's network or process namespace, mount a host path or add `SYS_ADMIN`), *cloud* (every other open Wiz finding) and *infrastructure as code* (open Trivy misconfigurations in the target's repositories, which does not prove they are deployed). Dependency, code and secret findings stay in `nimbus security <repo>`.
 
 **The score** is severity (10, 6, 3, 1, 0) × exploitability (2 for a detected threat, 1.5 for a toxic combination, else 1) × blast radius (1 plus a tenth per service that depends on the affected one through `depends_on`, up to 2) × criticality (1.5, 1 or 0.7). A cloud resource or workload is tied to a service by its service tag or label. A factor that cannot be known counts as 1 and is printed as unknown.
 
-**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, repositories the last Trivy scan did not read whole, and misconfigurations in a clone with no known repository (name it under `[security.project_repos]`). With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
+**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, each AWS Region GuardDuty was not read whole in, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, repositories the last Trivy scan did not read whole, and misconfigurations in a clone with no known repository (name it under `[security.project_repos]`). With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
 
 **Stated bounds.** Not run against a real Wiz tenant. One cluster, Deployments only. No identity over-permissions and no attack paths. **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection, rewritten by a local model only.
+
+## AWS security services (`[aws_security]`)
+
+Every five minutes Nimbus reads the threats [Amazon GuardDuty](https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html) found in your account. `nimbus posture` ranks the open ones, and [`nimbus incident security`](./supply-chain.md#okta-and-firehydrant) starts from one of them: `nimbus incident security guardduty:<finding id>`. **It only reads.** It uses the stored `aws` credential and the `aws` command, and needs no Vault key of its own.
+
+**Off by default:**
+
+```toml
+[aws_security]
+guardduty = true
+regions = ["eu-west-1", "us-east-1"]
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `guardduty` | `false` | Read GuardDuty. Turning it on needs a gateway restart. After you turn it off the next run stops; what was read before stays as it was, and the reports say that the source is off. |
+| `regions` | `[]` | The AWS Regions to read, at most ten. Empty: the Region stored with the credential, else the one of the AWS profile. A change counts from the next run. A threat of a Region you take out is closed as no longer watched. |
+
+A section with a mistake in it is refused whole, and `nimbus config explain aws_security` names the mistake. A role pack cannot set it.
+
+**What the credential must be allowed to do:** `guardduty:ListDetectors`, `guardduty:ListFindings` and `guardduty:GetFindings`. GuardDuty itself must be switched on in each Region. In an administrator account it lists the threats of the member accounts too.
+
+**What is stored of a threat:** its title, type, severity, times, account and Region, the resource it is about and that resource's `service` tag, up to 20 public addresses on the other side, and of the identity that was used the user or role name, the session name and the last four characters of the access key. The session name of a role is often a colleague's e-mail address; it is kept because it ties a threat to the sign-in events of Okta. GuardDuty's sample findings are left out. Like a Wiz finding, a threat is an item of the index, so `nimbus search`, and whoever else may search your index, can find it. Severity is GuardDuty's own: 9 and above is critical, 7 high, 4 medium, below that low.
+
+**When a threat is closed:** when you archive it in GuardDuty, when GuardDuty no longer has it (it deletes a finding after 90 days), when it is no longer in a Region you watch. A missing answer never closes one.
+
+**What could not be read is said first.** Above the summary a report names each Region that was not read whole, with the reason: not allowed, failed, GuardDuty is not switched on there, not read yet, last read more than two days ago, or more open threats than one read takes.
+
+**Stated bounds.** Of each Region the 1,000 most severe open threats are read, at first and once a day; in between only what changed. An archived threat is noticed at the next run with up to 100 open threats in a Region, later with more. One that is taken out of the archive again without any new activity can stay closed. A run begins no further Region after two minutes; the next run goes on there. In `nimbus posture` an account that Wiz does not name is known by its number only. A threat opens no incident record. Tried with the real `aws` program against a stand-in server; it has not been run against a real AWS account yet.
 
 ## `nimbus security triage`
 
@@ -111,7 +140,7 @@ nimbus security triage gitguardian:4711 resolve --revoked yes
 nimbus security triage semgrep:123 reopen         # undo: a second triage, approved the same way
 ```
 
-**`<finding>`** is an item id from the brief (the last field of a `## Top findings` line, or `itemIds` in `--json`), the same id as `item:<id>`, or a `groupKey` from `--json`. An item id is found whatever the finding's status, so a suppressed or resolved finding can be reopened. A group key must name exactly one finding that can be triaged; otherwise the command is refused and lists the members' ids. The brief prints ids and keys without control or format characters; that printed form still names the finding, and when it fits more than one id or key the command is refused and lists them all. A Snyk, Wiz, Trivy or GitHub finding, and a SonarQube `BUG` or `CODE_SMELL` issue, cannot be triaged.
+**`<finding>`** is an item id from the brief (the last field of a `## Top findings` line, or `itemIds` in `--json`), the same id as `item:<id>`, or a `groupKey` from `--json`. An item id is found whatever the finding's status, so a suppressed or resolved finding can be reopened. A group key must name exactly one finding that can be triaged; otherwise the command is refused and lists the members' ids. The brief prints ids and keys without control or format characters; that printed form still names the finding, and when it fits more than one id or key the command is refused and lists them all. A Snyk, Wiz, GuardDuty, Trivy or GitHub finding, and a SonarQube `BUG` or `CODE_SMELL` issue, cannot be triaged.
 
 **Verbs.**
 
