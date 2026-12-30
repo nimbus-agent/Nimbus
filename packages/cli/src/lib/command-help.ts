@@ -58,6 +58,7 @@ const COMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = {
     "  --keyword-only         No semantic ranking (also --no-semantic)",
     "  --semantic             Semantic ranking, the default; undoes an earlier --keyword-only",
     "  --at <time>            Answer as the index stood then (2026-11-11T09:00, yesterday-09:00, -2h)",
+    "  --json                 JSON, the default",
     "  --pretty               Readable cards instead of JSON",
   ],
 };

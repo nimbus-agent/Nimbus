@@ -24,7 +24,8 @@ export function syncDependencyGraph(db: Database, row: IndexedItemGraphInput, no
     service: row.service,
     metadata: { packageName: pkg, version: ver },
   });
-  clearRelationsTouchingEntity(db, depEntityId);
+  // The package node is shared by every folder that uses this version: clearing its edges here would
+  // leave only the folder that synced last.
   const wsId = upsertWorkspaceEntityFor(db, repoRoot);
   if (wsId !== undefined) upsertGraphRelation(db, wsId, depEntityId, "depends_on", now);
 }

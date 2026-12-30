@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -361,34 +361,43 @@ test("listPackageJsonFiles: stops recursing when depth exceeds 8 (deeply nested 
   expect(titles.some((t) => t.title.startsWith("deep@"))).toBe(false);
 });
 
-// ── listPackageJsonFiles: found.length >= maxFiles mid-loop (line 123) ────────
+// ── more manifests than the limit ─────────────────────────────────────────────
 
-test("dependencyGraph: stops mid-iteration once maxFiles (80) package.json files are found", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-pkgcap-"));
-  // Create 85 package.json files in subdirs to exceed the cap of 80
-  for (let i = 0; i < 85; i++) {
-    const sub = join(dir, `pkg${i}`);
-    mkdirSync(sub, { recursive: true });
-    writeFileSync(
-      join(sub, "package.json"),
-      JSON.stringify({ dependencies: { [`lib${i}`]: "1.0.0" } }),
-    );
-  }
-  const sync = createFilesystemV2Syncable({
-    roots: [
-      {
-        path: dir,
-        gitAware: false,
-        codeIndex: false,
-        dependencyGraph: true,
-        mediaIndex: false,
-        exclude: [],
-      },
-    ],
-  });
-  const db = createMemoryIndexDb();
-  const r = await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), null);
-  // At most 80 deps (one per package.json capped at 80 manifests)
-  expect(r.itemsUpserted).toBeLessThanOrEqual(80);
-  expect(r.itemsUpserted).toBeGreaterThan(0);
-});
+test.each([
+  [80, 0],
+  [81, 1],
+  [85, 1],
+])(
+  "%i package.json files: 80 are read, and %i warning says that there are more",
+  async (count, warnings) => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-pkgcap-"));
+    for (let i = 0; i < count; i++) {
+      const sub = join(dir, `pkg${i}`);
+      mkdirSync(sub, { recursive: true });
+      writeFileSync(
+        join(sub, "package.json"),
+        JSON.stringify({ dependencies: { [`lib${i}`]: "1.0.0" } }),
+      );
+    }
+    const sync = createFilesystemV2Syncable({
+      roots: [
+        {
+          path: dir,
+          gitAware: false,
+          codeIndex: false,
+          dependencyGraph: true,
+          mediaIndex: false,
+          exclude: [],
+        },
+      ],
+    });
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem");
+    const warn = spyOn(ctx.logger, "warn");
+    const r = await sync.sync(ctx, null);
+    expect(r.itemsUpserted).toBe(80);
+    expect(warn).toHaveBeenCalledTimes(warnings);
+    // The number only: a path says what the owner works on.
+    if (warnings > 0) expect(warn.mock.calls[0]?.[0] as unknown).toEqual({ maxFiles: 80 });
+  },
+);

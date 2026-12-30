@@ -96,6 +96,7 @@ Answer "if I change this, what breaks?" — reverse-dependency blast radius acro
 ```bash
 nimbus impact src/billing/retry.ts
 nimbus impact https://github.com/acme/payment-service/pull/312
+nimbus impact lodash                                 # the folders that depend on a package
 nimbus impact --json --service payment-service src/billing/retry.ts
 ```
 
@@ -105,6 +106,8 @@ nimbus impact --json --service payment-service src/billing/retry.ts
 |---|---|
 | `--service <id>` | Restrict the report to a single service id |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
+
+**A package** is named exactly as in `package.json`. The answer lists the folders under `[[filesystem.roots]]` whose `package.json` files depend on it, in any version, each folder once. A dependency that was removed from `package.json` can still be listed.
 
 **Output (Markdown):** structured blast-radius report grouped by category (services / pipelines / dashboards / endpoints / on-call), with gap notes when the local index lacks a connector or relation needed for a confident answer.
 

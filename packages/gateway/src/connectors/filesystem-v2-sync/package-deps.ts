@@ -8,14 +8,18 @@ import { isExcluded } from "../filesystem-v2-code-files.ts";
 // Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "filesystem";
 
+/** The most `package.json` files read in one root. */
+const MAX_MANIFESTS = 80;
+
 function listPackageJsonFiles(
   root: string,
   exclude: readonly string[],
   maxFiles: number,
-): string[] {
+): { found: string[]; capped: boolean } {
   const found: string[] = [];
+  let capped = false;
   const walk = (dir: string, depth: number): void => {
-    if (found.length >= maxFiles || depth > 8) {
+    if (capped || depth > 8) {
       return;
     }
     let entries: Dirent[];
@@ -25,7 +29,7 @@ function listPackageJsonFiles(
       return;
     }
     for (const ent of entries) {
-      if (found.length >= maxFiles) {
+      if (capped) {
         return;
       }
       const name = String(ent.name);
@@ -40,12 +44,14 @@ function listPackageJsonFiles(
       if (ent.isDirectory()) {
         walk(full, depth + 1);
       } else if (ent.isFile() && name === "package.json") {
-        found.push(full);
+        // One more than the limit is looked for, to know that something was left out.
+        if (found.length >= maxFiles) capped = true;
+        else found.push(full);
       }
     }
   };
   walk(root, 0);
-  return found;
+  return { found, capped };
 }
 
 function parsePackageJsonDeps(path: string): { name: string; version: string; kind: string }[] {
@@ -92,8 +98,14 @@ export function syncFilesystemPackageDeps(
 ): { upserted: number; bytes: number } {
   let upserted = 0;
   let bytes = 0;
-  const manifests = listPackageJsonFiles(root, exclude, 80);
-  for (const manifestPath of manifests) {
+  const manifests = listPackageJsonFiles(root, exclude, MAX_MANIFESTS);
+  if (manifests.capped) {
+    ctx.logger.warn(
+      { maxFiles: MAX_MANIFESTS },
+      "filesystem: a root has more package.json files than the limit; the dependencies of the rest are not indexed",
+    );
+  }
+  for (const manifestPath of manifests.found) {
     const deps = parsePackageJsonDeps(manifestPath);
     bytes += deps.length * 40;
     const rel = relative(root, manifestPath).replaceAll("\\", "/");

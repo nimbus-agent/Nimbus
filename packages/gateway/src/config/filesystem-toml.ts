@@ -8,6 +8,7 @@ export type NimbusFilesystemRootToml = {
   path: string;
   gitAware: boolean;
   codeIndex: boolean;
+  /** Records the dependencies in the first 80 `package.json` files of the root; more give a warning. */
   dependencyGraph: boolean;
   mediaIndex: boolean;
   exclude: string[];

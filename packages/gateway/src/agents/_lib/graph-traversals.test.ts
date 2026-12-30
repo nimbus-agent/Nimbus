@@ -20,7 +20,7 @@ test("returns entities that depend on the target, defaulting service to filesyst
   db.run(
     "INSERT INTO graph_relation (from_id, to_id, type, weight, created_at) VALUES ('d', 't', 'depends_on', 1.0, 0)",
   );
-  expect(reverseDependsOn(db, "t")).toEqual([
+  expect(reverseDependsOn(db, ["t"])).toEqual([
     { entityId: "d", label: "dependent", serviceId: "filesystem" },
   ]);
 });
@@ -35,7 +35,7 @@ test("a dangling relation yields no row (INNER JOIN)", () => {
   db.run(
     "INSERT INTO graph_relation (from_id, to_id, type, weight, created_at) VALUES ('ghost', 't', 'depends_on', 1.0, 0)",
   );
-  expect(reverseDependsOn(db, "t")).toEqual([]);
+  expect(reverseDependsOn(db, ["t"])).toEqual([]);
 });
 
 test("respects the limit", () => {
@@ -53,5 +53,5 @@ test("respects the limit", () => {
       [`d${String(i)}`],
     );
   }
-  expect(reverseDependsOn(db, "t", 2)).toHaveLength(2);
+  expect(reverseDependsOn(db, ["t"], 2)).toHaveLength(2);
 });

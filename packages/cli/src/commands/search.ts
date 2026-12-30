@@ -2,6 +2,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { gatewayStartCommand } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { takeJsonFlag } from "../lib/json-flag.ts";
 import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { printItemCard } from "./query.ts";
@@ -76,7 +77,7 @@ function consumeSearchArg(args: string[], i: number, f: SearchFlags): number {
   return i + 1;
 }
 
-function parseSearchArgs(args: string[]): {
+function parseSearchArgs(argv: string[]): {
   query: string;
   limit: number;
   semantic: boolean;
@@ -85,10 +86,14 @@ function parseSearchArgs(args: string[]): {
   itemType?: string;
   at?: string;
 } {
+  const { args, json } = takeJsonFlag(argv);
   const f: SearchFlags = { limit: 20, semantic: true, pretty: false, positional: [] };
   let i = 0;
   while (i < args.length) {
     i = consumeSearchArg(args, i, f);
+  }
+  if (json && f.pretty) {
+    throw new Error("--json and --pretty ask for different output: use one of them");
   }
   const query = f.positional.join(" ").trim();
   const out: {
@@ -137,7 +142,7 @@ export async function runSearch(args: string[]): Promise<void> {
   const { query, limit, semantic, pretty, service, itemType, at } = parseSearchArgs(args);
   if (query === "") {
     throw new Error(
-      "Usage: nimbus search <query> [--limit N] [--semantic|--no-semantic] [--service S] [--type T] [--at <time>] [--pretty]",
+      "Usage: nimbus search <query> [--limit N] [--semantic|--no-semantic] [--service S] [--type T] [--at <time>] [--json|--pretty]",
     );
   }
   const paths = getCliBasePaths();

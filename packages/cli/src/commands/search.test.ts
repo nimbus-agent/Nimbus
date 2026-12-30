@@ -31,6 +31,13 @@ describe("runSearch — validation", () => {
     await expect(runSearch(["--unknown-flag", "foo"])).rejects.toThrow(/Unknown flag/);
   });
 
+  it("refuses --json together with --pretty", async () => {
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
+    await expect(runSearch(["foo", "--json", "--pretty"])).rejects.toThrow(
+      /--json and --pretty ask for different output/,
+    );
+  });
+
   it("throws when gateway is not running", async () => {
     setFixture({});
     await expect(runSearch(["hello"])).rejects.toThrow(
@@ -60,6 +67,20 @@ describe("runSearch — dispatcher", () => {
       params: { name: "hello world", limit: 20, semantic: true, contextChunks: 2, envelope: true },
     });
     expect(out.stdout).toContain("My PR");
+  });
+
+  it("--json prints what a search prints without it, and is no search word", async () => {
+    const printed: string[] = [];
+    for (const args of [["deploy"], ["deploy", "--json"]]) {
+      out.reset();
+      const mock = createMockIpcClient([[{ id: "github:pr_1", title: "My PR" }]]);
+      setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+      await runSearch(args);
+      expect(mock.calls[0]?.params).toMatchObject({ name: "deploy" });
+      printed.push(out.stdout);
+    }
+    expect(printed[0]).toContain("My PR");
+    expect(printed[1]).toBe(printed[0] as string);
   });
 
   it("honours --limit / --semantic / --service / --type", async () => {

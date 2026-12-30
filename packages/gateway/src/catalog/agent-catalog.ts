@@ -255,7 +255,7 @@ export const AGENT_CATALOG = Object.freeze({
     category: "code",
     roles: ["engineer", "on-call", "data"],
     params: [
-      req("fileOrPrUrl", "string", "File or PR URL"),
+      req("fileOrPrUrl", "string", "File, package or PR URL"),
       opt("depth", "number", "Depth"),
       SERVICE,
     ],
