@@ -11,8 +11,9 @@
   areas touched. There is no list of reviews that wait for you. A vote has the time at which Nimbus first saw it. At
   most 1,000 open pull requests are read. A change behind the first 400 characters of the text is seen only together
   with another change, and linked tickets are read again only when the pull request itself changes. A closed one keeps
-  the old name after its project or repository is renamed. Scanner findings are not matched to Azure Repos. Tested
-  against a stand-in server built from Microsoft's API reference; not yet run against a real organization.
+  the old name after its project or repository is renamed. Scanner findings are not matched to Azure Repos. Checked
+  with a real token in a small organization made for it; not checked: forks, more than one page of pull requests, and
+  a repository or project that is switched off.
   **Who must act:** for pull requests the token needs a third right, Code (Read): sign in again with
   `nimbus connector auth azure_devops`. Without it everything else goes on as before, and the reports say that no
   pull requests are read.

@@ -202,15 +202,15 @@ export const AZURE_DEVOPS_TRACKER: EpicTracker = {
     "re-run once its tickets are indexed.",
   noChildrenWithPrsDetail: (epicKey, childCount) =>
     `\`${epicKey}\` has ${String(childCount)} ticket(s) below it, but none resolve to a merged pull ` +
-    "request yet, so no affected service could be derived. A ticket reaches one only when a pull " +
-    "request's title or opening text names it as `AB#<number>` and the pull request was indexed after " +
-    "the ticket (`nimbus index regraph` re-links earlier ones) — pass `--service`, or re-run once " +
-    "such pull requests are indexed.",
+    "request yet, so no affected service could be derived. A ticket reaches one that Azure DevOps " +
+    "lists it on, or whose title or opening text names it as `AB#<number>`; the pull request must be " +
+    "indexed after the ticket (`nimbus index regraph` re-links earlier ones) — pass `--service`, or " +
+    "re-run once such pull requests are indexed.",
   coverageStatement:
     "Pre-mortem compares an Azure DevOps epic only with other Azure DevOps epics (tickets of the type " +
     "`Epic`), and reads the tickets directly below it and one level further down. A ticket reaches a " +
-    "pull request only when the pull request's title or opening text names it as `AB#<number>` and " +
-    "the pull request was indexed after the ticket. Tickets older than the sync window are not " +
+    "pull request that Azure DevOps lists it on, or whose title or opening text names it as " +
+    "`AB#<number>`, and only one that was indexed after the ticket. Tickets older than the sync window are not " +
     "indexed unless widened. Themes are keyed by repository and may come from any tracker's closed " +
     "work; cohort rates never blend trackers.",
   themeCeilingNote: themeCeiling("Azure DevOps"),
