@@ -44,7 +44,12 @@ export {
 } from "./azure-devops/fetch-one.ts";
 export { parseOrg } from "./azure-devops/org.ts";
 export { type AdoFetch, AdoNotAllowed, isHttpFailure } from "./azure-devops/request.ts";
-export { lookUpTokenOwner, SIGN_IN_WHAT, type TokenOwner } from "./azure-devops/sign-in.ts";
+export {
+  lookUpTokenOwner,
+  type Refused,
+  SIGN_IN_WHAT,
+  type TokenOwner,
+} from "./azure-devops/sign-in.ts";
 
 const SERVICE_ID = "azure_devops";
 

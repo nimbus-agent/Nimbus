@@ -1,4 +1,4 @@
-/** What Azure DevOps says of a new token: whose it is, and whether it has the rights it needs. Four requests. */
+/** What Azure DevOps says of a new token: whose it is, and whether it has the rights it needs. Five requests. */
 
 import { UnauthenticatedError } from "../../sync/types.ts";
 import { asRecord, extractRecords, stringField } from "../unknown-record.ts";
@@ -14,9 +14,15 @@ export const SIGN_IN_WHAT = "Azure DevOps sign-in";
 /** Whoever asks without a valid token, in an organization with public projects. */
 const ANONYMOUS_USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
+/** What the token could not read in the one project it was asked in: it lacks the right, or its owner has no access. */
+export type Refused = {
+  readonly project: string;
+  readonly pullRequests: boolean;
+  readonly builds: boolean;
+};
+
 export type TokenOwner =
-  /** `codeRefusedIn`: the project whose pull requests the token could not read. It lacks the right, or its owner has no access there. */
-  | { readonly kind: "ok"; readonly userId: string; readonly codeRefusedIn: string | null }
+  | { readonly kind: "ok"; readonly userId: string; readonly refused: Refused | null }
   | { readonly kind: "anonymous" | "unnamed" | "no_ticket_right" | "no_project_right" };
 
 /** Throws what `adoRequest` throws when an answer is not a good one. */
@@ -42,13 +48,18 @@ export async function lookUpTokenOwner(
       throw err;
     }
   };
-  /** Asked through a project. Without one, or when no answer comes, nothing is claimed about the right. */
-  const codeRefusedIn = async (project: Record<string, unknown>): Promise<string | null> => {
+  /** Asked through a project. Without one, or when no answer comes, nothing is claimed about the rights. */
+  const refusedIn = async (project: Record<string, unknown>): Promise<Refused | null> => {
     const id = stringField(project, "id");
     if (id === undefined) return null;
-    const path = [id, "_apis", "git", "pullrequests"];
-    const answer = await answerTo({ path, query: { $top: "1" } }).catch(() => undefined);
-    return answer === null ? (stringField(project, "name") ?? id) : null;
+    const isRefused = async (...list: readonly string[]): Promise<boolean> => {
+      const req = { path: [id, "_apis", ...list], query: { $top: "1" } };
+      return (await answerTo(req).catch(() => undefined)) === null;
+    };
+    const pullRequests = await isRefused("git", "pullrequests");
+    const builds = await isRefused("build", "builds");
+    if (!pullRequests && !builds) return null;
+    return { project: stringField(project, "name") ?? id, pullRequests, builds };
   };
   // The one list that needs the right to read tickets and no project.
   if ((await answerTo({ path: ["_apis", "wit", "workitemrelationtypes"] })) === null) {
@@ -57,5 +68,5 @@ export async function lookUpTokenOwner(
   const projects = await answerTo({ path: ["_apis", "projects"], query: { $top: "1" } });
   if (projects === null) return { kind: "no_project_right" };
   const [first = {}] = extractRecords(projects, "value");
-  return { kind: "ok", userId, codeRefusedIn: await codeRefusedIn(first) };
+  return { kind: "ok", userId, refused: await refusedIn(first) };
 }

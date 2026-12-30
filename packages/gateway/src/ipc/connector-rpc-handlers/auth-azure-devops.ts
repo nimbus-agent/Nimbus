@@ -6,6 +6,7 @@ import {
   isHttpFailure,
   lookUpTokenOwner,
   parseOrg,
+  type Refused,
   SIGN_IN_WHAT,
   type TokenOwner,
 } from "../../connectors/azure-devops-sync.ts";
@@ -27,9 +28,14 @@ const SERVICE_ID = "azure_devops";
 const NOT_ACCEPTED =
   "Azure DevOps did not accept this token for the organization: it may be mistyped, expired, or made for another one.";
 const RIGHTS =
-  "It needs the rights Work Items (Read) and Project and Team (Read), and Code (Read) for pull requests.";
-const noCode = (project: string): string =>
-  `Nimbus could not read pull requests with this token (asked in the project ${project}); it reads tickets either way. If the token lacks the right Code (Read), sign in again with one that has it.`;
+  "It needs the rights Work Items (Read) and Project and Team (Read), and also Code (Read) for pull requests and Build (Read) for builds.";
+
+function missing({ project, pullRequests, builds }: Refused): string {
+  const things = [...(pullRequests ? ["pull requests"] : []), ...(builds ? ["builds"] : [])];
+  const rights = [...(pullRequests ? ["Code (Read)"] : []), ...(builds ? ["Build (Read)"] : [])];
+  const [right, it] = rights.length === 1 ? ["right", "it"] : ["rights", "them"];
+  return `Nimbus could not read ${things.join(" and ")} with this token (asked in the project ${project}); it reads tickets either way. If the token lacks the ${right} ${rights.join(" and ")}, sign in again with one that has ${it}.`;
+}
 
 function refuse(message: string): never {
   throw new ConnectorRpcError(-32602, `${message} Nothing was stored.`);
@@ -102,7 +108,7 @@ export async function connectorAuthAzureDevops(
   const org = orgOf(textOf(ctx, "org"));
   const token = textOf(ctx, "personalAccessToken", "token");
   if (token === "") refuse("Azure DevOps needs a personal access token (--token <t>).");
-  const { userId, codeRefusedIn } = await confirm(ctx, org, token);
+  const { userId, refused } = await confirm(ctx, org, token);
 
   const { vault } = ctx;
   const before = {
@@ -118,6 +124,6 @@ export async function connectorAuthAzureDevops(
   await writeConnectorSecret(vault, SERVICE_ID, "user_id", userId);
   await writeConnectorSecret(vault, SERVICE_ID, "token", token);
   const hit = registerAndSucceed(ctx.localIndex, SERVICE_ID, "verified");
-  if (codeRefusedIn === null) return hit;
-  return { ...hit, value: { ...(hit.value as object), note: noCode(codeRefusedIn) } };
+  if (refused === null) return hit;
+  return { ...hit, value: { ...(hit.value as object), note: missing(refused) } };
 }

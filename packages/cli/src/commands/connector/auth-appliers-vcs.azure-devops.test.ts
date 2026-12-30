@@ -59,6 +59,7 @@ describe("nimbus connector auth azure_devops", () => {
       "Work Items (Read)",
       "Project and Team (Read)",
       "Code (Read)",
+      "Build (Read)",
     ]) {
       expect(help).toContain(part);
     }
