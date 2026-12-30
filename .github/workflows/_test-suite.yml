@@ -740,64 +740,14 @@ jobs:
       - name: SonarQube quality gate (enforced)
         # THIS is the gate that prevents a PR introducing a new bug / vulnerability
         # / unreviewed security hotspot / sub-80%-coverage new code from merging
-        # (the "Sonar way" On-New-Code conditions). It reads the analysis the scan
-        # step produced (.scannerwork/report-task.txt), waits for the Compute
-        # Engine task, then queries the project_status API.
-        #   - gate ERROR            -> fail the job (blocks the PR / push check)
-        #   - gate OK               -> pass
-        #   - no report             -> fail the job (fail-CLOSED: the scanner crashed
-        #                              or did not upload, so nothing was scored;
-        #                              until 2026-11 this passed, and an out-of-memory
-        #                              scan went unnoticed for days)
-        #   - CE failed / timed out / indeterminate verdict -> warn + pass (fail-OPEN
-        #                              on SonarCloud's server side; the upload happened)
-        # Kept as our own curl step (matching the autoscan step's style) rather
-        # than a new pinned action, so the fail-open/fail-closed policy is explicit.
+        # (the "Sonar way" On-New-Code conditions). The script's header says when it
+        # fails and when it passes with a warning. Kept as our own script rather than
+        # a new pinned action, so that policy is explicit and has tests.
         if: runner.os == 'Linux' && env.SONAR_TOKEN != ''
-        shell: bash
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SCAN_OUTCOME: ${{ steps.sonar-scan.outcome }}
-        run: |
-          set -euo pipefail
-          report=".scannerwork/report-task.txt"
-          if [[ ! -f "$report" ]]; then
-            echo "::error::No Sonar report-task.txt: the scan did not upload (scan step outcome: ${SCAN_OUTCOME:-unknown}), so nothing was scored. Read the 'SonarQube Cloud analysis' step log: an out-of-memory crash needs a larger sonar.javascript.node.maxspace in sonar-project.properties; a network or SonarCloud failure is a rerun."
-            exit 1
-          fi
-          ce_task_url=$(grep '^ceTaskUrl=' "$report" | cut -d= -f2-)
-          if [[ -z "${ce_task_url:-}" ]]; then
-            echo "::error::report-task.txt has no ceTaskUrl: the scan did not complete an upload, so nothing was scored."
-            exit 1
-          fi
-          auth=(-sS -H "Authorization: Bearer ${SONAR_TOKEN}")
-          analysis_id=""
-          for _ in $(seq 1 40); do
-            task_json=$(curl "${auth[@]}" "$ce_task_url" || true)
-            status=$(printf '%s' "$task_json" | jq -r '.task.status // empty')
-            case "$status" in
-              SUCCESS) analysis_id=$(printf '%s' "$task_json" | jq -r '.task.analysisId // empty'); break;;
-              FAILED|CANCELED) echo "::warning::Sonar CE task $status. Skipping gate (fail-open)."; exit 0;;
-              *) sleep 3;;
-            esac
-          done
-          if [[ -z "$analysis_id" ]]; then
-            echo "::warning::Sonar CE task did not finish in time. Skipping gate (fail-open)."
-            exit 0
-          fi
-          gate_json=$(curl "${auth[@]}" "https://sonarcloud.io/api/qualitygates/project_status?analysisId=${analysis_id}" || true)
-          gate=$(printf '%s' "$gate_json" | jq -r '.projectStatus.status // empty')
-          echo "SonarQube quality gate: ${gate:-unknown}"
-          if [[ "$gate" == "ERROR" ]]; then
-            printf '%s' "$gate_json" | jq -r '.projectStatus.conditions[]? | select(.status=="ERROR") | "  FAILED: \(.metricKey) actual=\(.actualValue) \(.comparator) \(.errorThreshold)"'
-            echo "::error::SonarQube quality gate FAILED — see the failing conditions above and the SonarCloud dashboard."
-            exit 1
-          fi
-          if [[ "$gate" != "OK" ]]; then
-            echo "::warning::Sonar gate status '${gate:-unknown}' is not a definitive verdict. Skipping gate (fail-open)."
-            exit 0
-          fi
-          echo "::notice::SonarQube quality gate passed."
+        run: bun scripts/ci/sonar-gate.ts
 
       - name: JUnit test report
         uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3 (Node 24)
