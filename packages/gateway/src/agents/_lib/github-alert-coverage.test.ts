@@ -29,6 +29,7 @@ afterEach(() => {
 
 type States = readonly [ListState, ListState, ListState];
 const ALL_READ: States = ["read", "read", "read"];
+const HOUR = 3_600_000;
 
 function repo(name: string, states: States, unwatchedSince: number | null = null): RepoMemory {
   const list = (state: ListState) => {
@@ -98,6 +99,21 @@ describe("a target that is not the whole index", () => {
     expect(md).not.toContain("not all read");
     expect(md).not.toContain("no scanner findings in any state");
     expect(gaps).not.toContain("watch_repos");
+  });
+
+  test("what was last read days ago is not taken for read", () => {
+    connect(memory(repo("acme/api", ALL_READ), repo("acme/web", ALL_READ)));
+    const at = (now: number) => {
+      const built = buildSecurityBrief(db, { target: "pay" }, { views, projectRepos: {}, now });
+      return renderSecurity({ ...built, latencyMs: 0 });
+    };
+    expect(at(NOW + 23 * HOUR)).not.toContain("not all read");
+    const late = at(NOW + 25 * HOUR);
+    expect(late).toContain("were not all read for 2 of 2 repositories");
+    expect(late).toContain(
+      "- github:acme/api: Dependabot last read days ago; code scanning last read days ago;",
+    );
+    expect(late).toContain("- github:acme/api: no scanner findings in any state");
   });
 
   test("before the first read no repository is called unwatched", () => {
@@ -199,23 +215,28 @@ describe("a repository without findings", () => {
     ["not read yet", ["not_read_yet", "read", "read"], false],
   ])("%s", (_name, states, lookedAt) => {
     connect(memory(repo("Acme/API", states)));
-    expect(reposWithoutFindings(db, ["github:acme/api"], {})).toEqual(
+    expect(reposWithoutFindings(db, ["github:acme/api"], {}, NOW)).toEqual(
       lookedAt ? [] : ["github:acme/api"],
     );
   });
 
   test("in its last day it no longer counts", () => {
     connect(memory(repo("acme/api", ALL_READ, NOW - 1000)));
-    expect(reposWithoutFindings(db, ["github:acme/api"], {})).toEqual(["github:acme/api"]);
+    expect(reposWithoutFindings(db, ["github:acme/api"], {}, NOW)).toEqual(["github:acme/api"]);
   });
 });
 
 describe("the check of an incident's deployments", () => {
   const check = (...repos: string[]) => {
-    const { read, unread } = deployCheckOf(db, { state: "known", ids: ["pay"], repos } as never, {
-      from: 0,
-      to: NOW,
-    });
+    const { read, unread } = deployCheckOf(
+      db,
+      { state: "known", ids: ["pay"], repos } as never,
+      {
+        from: 0,
+        to: NOW,
+      },
+      NOW,
+    );
     const has = (l: readonly string[]) => l.includes("GitHub");
     if (has(read)) return "read";
     return has(unread) ? "unread" : "not named";

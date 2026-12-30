@@ -7,8 +7,9 @@
   the secret still works or was seen in public. **Stated bounds:** at most 50 watched repositories and 500 open alerts
   per list; code scanning only for the default branch and only alerts with a security rating; a changed state is seen
   within about an hour and a half with 50 repositories, a changed severity within a day; a CVE that a tool uploaded to
-  code scanning names no package and can be listed beside Dependabot's; an alert cannot be triaged from Nimbus. Not
-  run against a GitHub Enterprise Server or a repository with real leaked secrets. **Who must act:** owners who want
+  code scanning names no package and can be listed beside Dependabot's; GitHub's list leaves out generic secrets such
+  as private keys and passwords; an alert cannot be triaged from Nimbus. Not run against a GitHub Enterprise Server or
+  a repository with real leaked secrets. **Who must act:** owners who want
   these alerts give the token the right to read them: `Dependabot alerts`, `Code scanning alerts` and
-  `Secret scanning alerts` for a fine-grained token, `security_events` or `repo` for a classic one. Everybody else
-  changes nothing.
+  `Secret scanning alerts` for a fine-grained token, `security_events` or `repo` for a classic one. A team
+  policy with a connector allowlist must also name `github_security`. Everybody else changes nothing.

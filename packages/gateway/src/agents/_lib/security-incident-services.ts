@@ -200,6 +200,7 @@ export function deployCheckOf(
   db: Database,
   services: AffectedServices,
   window: { readonly from: number; readonly to: number },
+  nowMs?: number,
 ): SecurityIncidentBrief["deployCheck"] {
   const query = db.query(
     `SELECT COUNT(*) AS n FROM deployment_items
@@ -215,7 +216,7 @@ export function deployCheckOf(
     const { state } = connectorState(db, source);
     if (state === "not_connected") continue;
     // Of GitHub's own alerts it is known which repositories were read: a healthy sync alone does not say it.
-    const own = source === "github_security" ? githubAlertsRead(db, services.repos) : true;
+    const own = source === "github_security" ? githubAlertsRead(db, services.repos, nowMs) : true;
     if (own === null) continue;
     (state === "ok" && own ? read : unread).push(sourceLabel(source));
   }

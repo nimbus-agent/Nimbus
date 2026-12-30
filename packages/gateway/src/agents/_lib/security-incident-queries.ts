@@ -334,7 +334,7 @@ export function buildSecurityIncidentBrief(
     },
     exposed: listed(exposedEndpoints(db, services, subject)),
     deploys: listed(riskyDeploys(db, services, views, projectRepos, window)),
-    deployCheck: deployCheckOf(db, services, window),
+    deployCheck: deployCheckOf(db, services, window, now),
     runbooks: {
       ...listed(runbooks.names.map((n) => plain(n))),
       refusedFiles: runbooks.refusedFiles,

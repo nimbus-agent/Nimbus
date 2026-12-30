@@ -61,7 +61,9 @@ again.
 - **The leaked secret itself never reaches Nimbus.** Nimbus asks GitHub to leave it out, and reads neither it nor the comments on an alert. It keeps the kind of secret, the file and the line.
 - **What is kept.** Dependabot: the advisory's ids and summary, the package, the manifest, the vulnerable range and the first fixed version. Code scanning: the tool, the rule, its security rating, the file and the line; alerts about quality only, without a security rating, are left out. All: state, dates, GitHub's reason for closing, and the link. No names of people.
 - **How often.** Each list is looked at once an hour and read whole once a day, at most 60 requests every 10 minutes, through the same rate limiter as the rest of GitHub.
-- **Limits.** At most 50 repositories and 500 open alerts per list.
+- **Limits.** At most 50 repositories and 500 open alerts per list. GitHub's list of leaked secrets leaves out its generic patterns, such as private keys, passwords and connection strings, so look for those on GitHub itself.
+- **When you switch a feature off on GitHub** or take the right away, the alerts Nimbus read before stay in the index as they were; the report says that the list is off or not allowed.
+- **A team policy with a connector allowlist** must name `github_security` beside `github`.
 - **A repository you no longer watch** loses its alerts from the index a day later.
 - **Pause or remove.** `nimbus connector pause github_security` stops only this part. It is removed together with the GitHub connector.
 

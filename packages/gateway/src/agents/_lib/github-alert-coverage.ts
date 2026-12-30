@@ -17,12 +17,17 @@ import {
 import { isConnectorConnected } from "../../db/connector-connected.ts";
 import { loadSchedulerState } from "../../sync/scheduler-store.ts";
 
+/** `stale`: it was read, but so long ago that it says nothing of today. */
+export type ShownState = ListState | "stale";
+
+const STALE_AFTER_MS = 48 * 60 * 60_000;
+
 export type GithubRepoCoverage = {
   readonly repoUrn: string;
   /** False for a repository that is not among those whose alerts are read. */
   readonly watched: boolean;
   readonly lists: Readonly<
-    Record<AlertList, { readonly state: ListState; readonly completeMs: number | null }>
+    Record<AlertList, { readonly state: ShownState; readonly completeMs: number | null }>
   >;
 };
 
@@ -37,16 +42,22 @@ export type GithubAlertCoverage = {
 const FORGE = "github:";
 const urnOf = (name: string): string => `${FORGE}${name.toLowerCase()}`;
 
-function memoryOf(db: Database, nowMs?: number): AlertMemory | null {
+function memoryOf(db: Database, nowMs: number): AlertMemory | null {
   const cursor = loadSchedulerState(db, GITHUB_SECURITY_SERVICE_ID)?.cursor ?? null;
   return decodeAlertMemory(cursor, nowMs);
 }
 
-function coverageOf({ name, lists }: RepoMemory, watched: boolean): GithubRepoCoverage {
-  const of = (list: AlertList) => ({
-    state: lists[list].state,
-    completeMs: lists[list].completeMs,
-  });
+function coverageOf(
+  { name, lists }: RepoMemory,
+  watched: boolean,
+  nowMs: number,
+): GithubRepoCoverage {
+  const of = (list: AlertList): { state: ShownState; completeMs: number | null } => {
+    const { state, completeMs } = lists[list];
+    const said = state === "read" || state === "cut";
+    const stale = said && (completeMs === null || nowMs - completeMs > STALE_AFTER_MS);
+    return { state: stale ? "stale" : state, completeMs };
+  };
   return {
     repoUrn: urnOf(name),
     watched,
@@ -58,7 +69,7 @@ function coverageOf({ name, lists }: RepoMemory, watched: boolean): GithubRepoCo
 export function githubAlertCoverage(
   db: Database,
   repos: readonly string[] | "all",
-  nowMs?: number,
+  nowMs = Date.now(),
 ): GithubAlertCoverage | null {
   if (!isConnectorConnected(db, GITHUB_SECURITY_SERVICE_ID)) return null;
   const memory = memoryOf(db, nowMs);
@@ -66,7 +77,7 @@ export function githubAlertCoverage(
   const readYet = memory !== null;
   if (repos === "all") {
     const dropped = memory?.dropped ?? 0;
-    return { readYet, repos: known.map((r) => coverageOf(r, true)), dropped };
+    return { readYet, repos: known.map((r) => coverageOf(r, true, nowMs)), dropped };
   }
   const wanted = repos.filter((r) => r.startsWith(FORGE));
   if (wanted.length === 0) return null;
@@ -75,7 +86,7 @@ export function githubAlertCoverage(
     const found = byUrn.get(urn.toLowerCase());
     // Before the first run it is not known which repositories are watched, so none is called unwatched.
     const watched = found !== undefined || !readYet;
-    return coverageOf(found ?? unreadRepo(urn.slice(FORGE.length)), watched);
+    return coverageOf(found ?? unreadRepo(urn.slice(FORGE.length)), watched, nowMs);
   });
   return { readYet, repos: lines, dropped: 0 };
 }
@@ -91,7 +102,11 @@ export function wholeReadRepos(db: Database, nowMs?: number): ReadonlySet<string
 }
 
 /** Whether GitHub's alerts of a target's repositories were all read; null when that is no question for it. */
-export function githubAlertsRead(db: Database, repos: readonly string[]): boolean | null {
-  const coverage = githubAlertCoverage(db, repos);
+export function githubAlertsRead(
+  db: Database,
+  repos: readonly string[],
+  nowMs?: number,
+): boolean | null {
+  const coverage = githubAlertCoverage(db, repos, nowMs);
   return coverage === null ? null : coverage.repos.every(isWholeRead);
 }

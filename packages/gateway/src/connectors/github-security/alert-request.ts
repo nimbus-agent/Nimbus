@@ -105,6 +105,20 @@ type Read =
   | { readonly kind: "read"; readonly res: Response; readonly text: string }
   | { readonly kind: "failed"; readonly error: SyncRequestFailedError };
 
+/**
+ * GitHub sends a renamed repository's requests on to its new address, and that address is GitHub's: every hop carries
+ * what was asked, `hide_secret` first of all.
+ */
+function askingTheSame(url: string, fetchImpl: typeof fetch): typeof fetch {
+  const asked = new URL(url).searchParams;
+  const send = (hop: string, init?: RequestInit): Promise<Response> => {
+    const address = new URL(hop);
+    for (const [key, value] of asked) address.searchParams.set(key, value);
+    return fetchImpl(hop === url ? url : address.toString(), init);
+  };
+  return send as typeof fetch;
+}
+
 function pageOf(res: Response, text: string, what: string): PageAnswer {
   if (REFUSALS.has(res.status)) return { kind: "refused", state: refusedState(text) };
   if (!res.ok) return { kind: "failed", error: httpFailed(what, res.status) };
@@ -165,7 +179,7 @@ export function alertClient(
           pat: credential.pat,
           label,
           timeoutMs: opts.timeoutMs,
-          fetchImpl: opts.fetchImpl,
+          fetchImpl: askingTheSame(url, opts.fetchImpl ?? fetch),
         },
         judge,
       );

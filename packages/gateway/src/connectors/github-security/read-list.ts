@@ -163,6 +163,24 @@ async function walk(
   return { kind: "cut" };
 }
 
+/** Stores what changed since shortly before `completeMs`: the open alerts, and those already in the index. */
+function walkChanges(
+  run: ListRun,
+  target: Target,
+  before: ListMemory,
+  completeMs: number,
+  writer: Writer,
+): Promise<Walk> {
+  const sinceMs = completeMs - OVERLAP_MS;
+  return walk(run, target, before, { mode: "changed" }, (raws) => {
+    const alerts = writer.mapAll(raws);
+    const old = alerts.findIndex((a) => a.changedMs !== null && a.changedMs < sinceMs);
+    const changed = old === -1 ? alerts : alerts.slice(0, old);
+    writer.write(changed.filter((a) => a.open || writer.has(a.number)));
+    return old !== -1;
+  });
+}
+
 async function readWhole(
   run: ListRun,
   target: Target,
@@ -179,8 +197,16 @@ async function readWhole(
   });
   if (ended.kind === "stopped") return ended.outcome;
   const read = { completeMs: nowMs, attemptMs: nowMs, wholeMs: nowMs };
-  // What a cut list does not hold may be open still, so nothing is asked for.
-  if (ended.kind === "cut") return { memory: { ...read, state: "cut" }, error: null };
+  if (ended.kind === "cut") {
+    // What a cut list does not hold may be open still, so nothing is asked for by number. What was closed since the last
+    // read is among the changes; if they are cut too, it goes on from here, or it would read the same ones for ever.
+    const changes =
+      before.completeMs === null
+        ? null
+        : await walkChanges(run, target, before, before.completeMs, writer);
+    if (changes?.kind === "stopped") return changes.outcome;
+    return { memory: { ...read, state: "cut" }, error: null };
+  }
   const goOn = await settleMissing(run, target, writer, seen);
   return { memory: { ...read, state: "read", wholeMs: goOn ? null : nowMs }, error: null };
 }
@@ -189,17 +215,11 @@ async function readChanged(
   run: ListRun,
   target: Target,
   before: ListMemory,
-  sinceMs: number,
+  completeMs: number,
   writer: Writer,
 ): Promise<Outcome> {
   const { nowMs } = run;
-  const ended = await walk(run, target, before, { mode: "changed" }, (raws) => {
-    const alerts = writer.mapAll(raws);
-    const old = alerts.findIndex((a) => a.changedMs !== null && a.changedMs < sinceMs);
-    const changed = old === -1 ? alerts : alerts.slice(0, old);
-    writer.write(changed.filter((a) => a.open || writer.has(a.number)));
-    return old !== -1;
-  });
+  const ended = await walkChanges(run, target, before, completeMs, writer);
   if (ended.kind === "stopped") return ended.outcome;
   // A list that was cut stays cut: only a whole read that reaches its end can say more.
   const memory: ListMemory =
@@ -216,10 +236,12 @@ export async function readList(
 ): Promise<ListTurn> {
   const writer = new Writer(run, target);
   const { completeMs, wholeMs } = before;
-  const whole = completeMs === null || wholeMs === null || run.nowMs - wholeMs >= WHOLE_EVERY_MS;
-  const outcome = whole
-    ? await readWhole(run, target, before, writer)
-    : await readChanged(run, target, before, completeMs - OVERLAP_MS, writer);
+  const restsNot = wholeMs === null || run.nowMs - wholeMs >= WHOLE_EVERY_MS;
+  // The owner who asks for a sync wants to see everything as it is now, a changed rating too.
+  const outcome =
+    completeMs === null || restsNot || run.ctx.forced
+      ? await readWhole(run, target, before, writer)
+      : await readChanged(run, target, before, completeMs, writer);
   const { upserted, deleted, unreadable } = writer;
   return { ...outcome, upserted, deleted, unreadable };
 }

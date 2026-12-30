@@ -292,8 +292,9 @@ function byServiceCounts(
 function shownGithubCoverage(
   db: Database,
   { scope, repos }: Extract<Resolved, { ok: true }>,
+  now: number,
 ): GithubAlertCoverage | null {
-  const found = githubAlertCoverage(db, scope.kind === "all" ? "all" : repos);
+  const found = githubAlertCoverage(db, scope.kind === "all" ? "all" : repos, now);
   if (found === null) return null;
   return { ...found, repos: found.repos.map((r) => ({ ...r, repoUrn: plain(r.repoUrn) })) };
 }
@@ -357,7 +358,7 @@ export function buildSecurityBrief(
 
   const coverage = sourceCoverage(db);
   const scope = resolved.scope;
-  const github = shownGithubCoverage(db, resolved);
+  const github = shownGithubCoverage(db, resolved, deps.now);
   const gaps: GapNote[] = [...coverageGaps(db, coverage), ...githubAlertGaps(github)];
   if (scope.kind === "all") gaps.push(...invalidRepoGaps(deps.views, plain, true));
   else if (scope.kind === "service") {
@@ -411,9 +412,12 @@ export function buildSecurityBrief(
     unattributed: { count: unattributedOpen.length, top: unattributedTop.map(line) },
     coverage: {
       sources: coverage,
-      reposWithoutFindings: reposWithoutFindings(db, resolved.repos, deps.projectRepos).map((r) =>
-        plain(r),
-      ),
+      reposWithoutFindings: reposWithoutFindings(
+        db,
+        resolved.repos,
+        deps.projectRepos,
+        deps.now,
+      ).map((r) => plain(r)),
       github,
     },
   };

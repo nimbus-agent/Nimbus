@@ -231,6 +231,24 @@ describe("a failure says nothing of the answer", () => {
     expect((await alerts.one(REPO, "secret", 4)).kind).toBe(one);
   });
 
+  test.each([
+    ["without what was asked", `${API}-new/secret-scanning/alerts`],
+    ["with the value shown", `${API}-new/secret-scanning/alerts?hide_secret=false&state=resolved`],
+  ])("a renamed repository's new address %s is asked the same", async (_name, location) => {
+    const { alerts, seen } = client((url) =>
+      url.includes("-new") ? json([]) : new Response(null, { status: 301, headers: { location } }),
+    );
+    expect((await alerts.page(REPO, "secret", WHOLE, { page: "2" })).kind).toBe("page");
+    const asked = new URL(seen[1]?.url ?? "");
+    expect(asked.pathname).toBe("/repos/Acme/API-new/secret-scanning/alerts");
+    expect(Object.fromEntries(asked.searchParams)).toEqual({
+      per_page: "100",
+      hide_secret: "true",
+      state: "open",
+      page: "2",
+    });
+  });
+
   test("a server that does not answer is given up", async () => {
     const { alerts } = client(() => new Promise<Response>(() => {}), { timeoutMs: 20 });
     expect((await alerts.page(REPO, "dependabot", WHOLE, null)).kind).toBe("failed");

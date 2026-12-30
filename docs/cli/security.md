@@ -49,6 +49,7 @@ Where GitHub is connected, Nimbus reads the security alerts GitHub itself keeps 
 |---|---|
 | `read` | Read to its end. |
 | `read in part` | More than 500 open alerts, or more changes than fit; the newest are there. |
+| `last read days ago` | Nothing was read for two days or more, for example because the token has expired. |
 | `not read yet` | Its turn has not come. With 50 repositories the first round takes about an hour. |
 | `could not be read` | The request failed. It is tried again after an hour. |
 | `off` | GitHub says the feature is not switched on for the repository. |
@@ -59,7 +60,7 @@ When anything in the target was not read, a sentence above the summary says so.
 
 **Leaked secrets.** Nimbus asks GitHub to leave the secret out of its answer and never reads it, nor any comment on the alert (invariant I74). You see the kind of secret, the file and the line. GitHub does not rate them, so the reason line says `high (Nimbus's rating)`; it is critical when GitHub says that the secret still works or was seen in public.
 
-**Stated bounds.** At most 50 watched repositories, and 500 open alerts per list. Code scanning covers the default branch, and only alerts with a security rating. A changed state is seen within about an hour and a half with 50 repositories, a changed severity within a day; `nimbus connector sync github_security` reads everything now. "Open N days" counts from the day Nimbus first saw the alert. A CVE that a tool such as Trivy uploaded to code scanning names no package, so it can be listed beside Dependabot's report of the same one; `## Gaps` says how many there are. An alert cannot be triaged from Nimbus. Not run against a GitHub Enterprise Server, nor against a repository with real leaked secrets.
+**Stated bounds.** At most 50 watched repositories, and 500 open alerts per list. Code scanning covers the default branch, and only alerts with a security rating. A changed state is seen within about an hour and a half with 50 repositories, a changed severity within a day. `nimbus connector sync github_security` does not wait: it reads the lists whole, those that waited longest first, as many as fit into 60 requests; run it again for the rest. In a list with more than 500 open alerts, more than 500 changes between two reads are not all seen. GitHub's list leaves out its generic patterns (private keys, passwords and connection strings, for example), so Nimbus does not see those alerts. When a list is switched off or the token loses the right, the alerts read before stay as they were. "Open N days" counts from the day Nimbus first saw the alert. A CVE that a tool such as Trivy uploaded to code scanning names no package, so it can be listed beside Dependabot's report of the same one; `## Gaps` says how many there are. An alert cannot be triaged from Nimbus. Not run against a GitHub Enterprise Server, nor against a repository with real leaked secrets.
 
 ## `nimbus posture`
 

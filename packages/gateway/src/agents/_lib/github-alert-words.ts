@@ -3,11 +3,11 @@
 
 import type { GapNote } from "@nimbus-dev/sdk";
 import { ALERT_LISTS, type AlertList } from "../../connectors/github-security/alert-mapping.ts";
-import type { ListState } from "../../connectors/github-security/read-state.ts";
 import {
   type GithubAlertCoverage,
   type GithubRepoCoverage,
   isWholeRead,
+  type ShownState,
 } from "./github-alert-coverage.ts";
 
 const LIST_NAMES: Readonly<Record<AlertList, string>> = {
@@ -21,16 +21,17 @@ const RIGHTS: Readonly<Record<AlertList, string>> = {
   code: "Code scanning alerts",
   secret: "Secret scanning alerts",
 };
-const STATE_WORDS: Readonly<Record<ListState, string>> = {
+const STATE_WORDS: Readonly<Record<ShownState, string>> = {
   read: "read",
   cut: "read in part",
+  stale: "last read days ago",
   not_read_yet: "not read yet",
   failed: "could not be read",
   off: "off",
   not_allowed: "not allowed",
   off_or_not_allowed: "off or not allowed",
 };
-const STATE_ORDER = Object.keys(STATE_WORDS) as readonly ListState[];
+const STATE_ORDER = Object.keys(STATE_WORDS) as readonly ShownState[];
 
 const WATCH_REMEDIATION =
   "Add the repositories to `[github] watch_repos` in nimbus.toml, or bind them to a service. At most 50 repositories are read.";
@@ -97,7 +98,7 @@ function refusalGap(list: AlertList, repos: readonly GithubRepoCoverage[]): GapN
   const unsure = refused.some((r) => r.lists[list].state === "off_or_not_allowed");
   return {
     category: "missing_connector",
-    detail: `GitHub did not show Nimbus the ${LIST_NAMES[list]} alerts of ${first.repoUrn}${others}.`,
+    detail: `GitHub did not show Nimbus the \`${RIGHTS[list]}\` of ${first.repoUrn}${others}.`,
     remediation: `Give the token the right to read \`${RIGHTS[list]}\` (a classic token: the scope \`security_events\` or \`repo\`)${unsure ? ", or switch the feature on in the repository's settings" : ""}, then run \`nimbus connector sync github_security\`.`,
   };
 }

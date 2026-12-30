@@ -30,8 +30,8 @@ import {
 } from "./github-security/read-state.ts";
 
 const MAX_REQUESTS = 60;
-/** A list is begun only when its pages and one more request still fit. */
-const REQUESTS_TO_BEGIN = MAX_PAGES + 1;
+/** A list is begun only when its longest turn still fits: five pages of what is open, and five of what changed. */
+const REQUESTS_TO_BEGIN = 2 * MAX_PAGES;
 /** How long a run may wait for the request limit it shares with GitHub's other syncs. */
 const WAIT_BUDGET_MS = 2 * 60_000;
 

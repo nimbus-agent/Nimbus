@@ -28,7 +28,7 @@ export type LogLine = { readonly level: string; readonly args: readonly unknown[
 export class FakeGithub {
   /** By `<repo in lower case> <list>`, in the order GitHub made them. */
   readonly alerts = new Map<string, RawAlert[]>();
-  /** An answer in place of the list, or of one alert: `acme/api code`, `acme/api code 4`. */
+  /** In place of a list, of one of its pages or of one alert: `acme/api code`, `acme/api code changed 1`, `acme/api code 4`. */
   readonly answers = new Map<string, () => Response | Promise<Response>>();
   readonly seen: string[] = [];
   /** Every address asked for, over all runs. */
@@ -47,8 +47,9 @@ export class FakeGithub {
     const key = `${(m[1] ?? "").toLowerCase()} ${list}`;
     const number = m[3];
     const name = number === undefined ? key : `${key} ${number}`;
-    this.seen.push(number === undefined ? `${key} ${this.mode(url)}` : name);
-    const own = this.answers.get(name);
+    const seen = number === undefined ? `${key} ${this.mode(url)}` : name;
+    this.seen.push(seen);
+    const own = this.answers.get(name) ?? this.answers.get(seen);
     if (own !== undefined) return own();
     const all = this.alerts.get(key) ?? [];
     if (number === undefined) return this.page(url, all);

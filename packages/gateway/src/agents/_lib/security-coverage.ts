@@ -37,6 +37,7 @@ export function reposWithoutFindings(
   db: Database,
   repos: readonly string[],
   projectRepos: Readonly<Record<string, string>>,
+  nowMs?: number,
 ): string[] {
   if (repos.length === 0) return [];
   const wanted = new Set(repos);
@@ -62,7 +63,7 @@ export function reposWithoutFindings(
   };
   collect("repo_urn", repos);
   collect("project_ref", refs);
-  const lookedAt = wholeReadRepos(db);
+  const lookedAt = wholeReadRepos(db, nowMs);
   return repos.filter((r) => !seen.has(r) && !lookedAt.has(r));
 }
 

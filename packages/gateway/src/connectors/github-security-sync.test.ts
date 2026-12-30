@@ -356,7 +356,7 @@ describe("the shared request limit", () => {
     expect((await w.run()).hasMore).toBe(false);
     const first = [...w.github.seen];
     expect(first.length).toBeLessThanOrEqual(60);
-    expect(first.length).toBeGreaterThan(54);
+    expect(first.length).toBeGreaterThan(50);
     await after(w, 10 * MIN);
     expect(new Set([...first, ...w.github.seen]).size).toBe(90);
     expect(w.github.seen).toHaveLength(90 - first.length);
