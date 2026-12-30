@@ -3,6 +3,7 @@ import { renderCandidates } from "../agents/_lib/incident-candidates-render.ts";
 import { dbRun } from "../db/write.ts";
 import { configMap, T0, writeDeployment } from "../incident/__fixtures__/index-writers.ts";
 import { writePagerdutyIncident } from "../incident/__fixtures__/trigger-writers.ts";
+import { setCause } from "../incident/cause-store.ts";
 import type { IncidentRecordV1 } from "../incident/incident-record-types.ts";
 import { getByTriggerItem } from "../incident/incident-store.ts";
 import { recordCandidates } from "../incident/record-candidates.ts";
@@ -117,12 +118,32 @@ test("a record from before the list gets one worked out now", async () => {
 
 test("and says so when the settings cannot be read", async () => {
   withoutList();
-  expect(await got(unreadable)).toEqual({ status: "unavailable" });
+  const said = (await got(unreadable)) as { status: string; markdown: string };
+  expect(said.status).toBe("ok");
+  expect(said.markdown).toContain("could not be worked out for this older record");
   for (const method of ["incident.investigate", "incident.postmortem"]) {
     const text = await markdownOf(method, unreadable);
     expect(text).toContain("could not be worked out for this older record");
     expect(text).not.toContain("SETTINGS-TEXT");
   }
+});
+
+test("the owner's mark is in every answer, also when the list cannot be worked out", async () => {
+  const deploymentId = stored().change.candidates?.items[0]?.deployment.id ?? "";
+  setCause(s.db, getByTriggerItem(s.db, itemId)?.id ?? "", {
+    verdict: "deployment",
+    deploymentId,
+    recordVersion: 1,
+    decidedAtMs: NOW,
+  });
+  const each = async (configs?: Configs): Promise<string[]> => [
+    ((await got(configs)) as { markdown: string }).markdown,
+    await markdownOf("incident.investigate", configs),
+    await markdownOf("incident.postmortem", configs),
+  ];
+  for (const text of await each()) expect(text).toContain("### Confirmed by you");
+  withoutList();
+  for (const text of await each(unreadable)) expect(text).toContain(`\`${deploymentId}\``);
 });
 
 test("a record without a service has none, and the post-mortem says why", async () => {

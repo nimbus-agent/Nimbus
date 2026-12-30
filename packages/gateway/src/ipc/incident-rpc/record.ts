@@ -59,10 +59,7 @@ function candidatesFor(ctx: IncidentRpcCtx, row: RecordRow): unknown {
   try {
     const record = JSON.parse(row.record_json) as IncidentRecordV1;
     const read = recordCandidates(ctx.db, record, readServiceConfigs(ctx));
-    if (read === null) return null;
-    return read.status === "unavailable"
-      ? read
-      : { status: "ok", markdown: renderCandidates(read) };
+    return read === null ? null : { status: "ok", markdown: renderCandidates(read) };
   } catch {
     return { status: "unavailable" };
   }

@@ -92,6 +92,7 @@ export function buildRecordCandidates(over: Partial<RecordCandidates> = {}): Rec
       ],
     },
     gaps: [],
+    mark: null,
     ...over,
   };
 }

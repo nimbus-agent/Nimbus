@@ -6,9 +6,15 @@
 import type { Database } from "bun:sqlite";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { type Undone, undoneOf } from "./candidate-undone.ts";
+import { type CauseMark, causeOf } from "./cause-store.ts";
+import { incidentIdFor } from "./incident-id.ts";
 import type { CandidateList, GapNote, IncidentRecordV1 } from "./incident-record-types.ts";
+import { getById } from "./incident-store.ts";
 import { candidatesOf } from "./lanes/candidates.ts";
 import { isThreatService } from "./threat-sources.ts";
+
+/** What the owner said was the cause; `olderVersion`: the record has changed since. */
+export type OwnerMark = CauseMark & { readonly olderVersion: boolean };
 
 export type RecordCandidates = {
   /** `worked_out_now`: the rows may have changed since the incident. */
@@ -19,10 +25,22 @@ export type RecordCandidates = {
   readonly undone: Readonly<Record<string, readonly Undone[]>>;
   /** What the list could not take in. A stored list's are in its record. */
   readonly gaps: readonly GapNote[];
+  readonly mark: OwnerMark | null;
 };
 
 /** An old record whose service cannot be looked up in the settings. */
-export type CandidatesUnavailable = { readonly status: "unavailable" };
+export type CandidatesUnavailable = {
+  readonly status: "unavailable";
+  readonly mark: OwnerMark | null;
+};
+
+function markOf(db: Database, record: IncidentRecordV1): OwnerMark | null {
+  const recordId = incidentIdFor(record.trigger.itemId);
+  const mark = causeOf(db, recordId);
+  if (mark === null) return null;
+  const row = getById(db, recordId);
+  return { ...mark, olderVersion: row !== null && mark.recordVersion < row.version };
+}
 
 /** `configs` is null when the settings cannot be read. Null for a threat, and without a service or an open time. */
 export function recordCandidates(
@@ -35,6 +53,7 @@ export function recordCandidates(
   if (isThreatService(record.trigger.service) || service === null || openedAtMs === null) {
     return null;
   }
+  const mark = markOf(db, record);
   const withLater = (
     status: RecordCandidates["status"],
     list: CandidateList,
@@ -45,11 +64,12 @@ export function recordCandidates(
     list,
     undone: Object.fromEntries(list.items.map((c) => [c.deployment.id, undoneOf(db, c)])),
     gaps,
+    mark,
   });
   const stored = record.change.candidates;
   if (stored !== undefined) return withLater("stored", stored, []);
   const cfg = configs?.get(service);
-  if (!configs || cfg === undefined) return { status: "unavailable" };
+  if (!configs || cfg === undefined) return { status: "unavailable", mark };
   const { list, gaps } = candidatesOf(db, {
     cfg,
     configs,

@@ -75,7 +75,7 @@ describe("renderIncidentPostmortem", () => {
     const md = (candidates: typeof base.candidates): string =>
       renderIncidentPostmortem({ ...base, record: { ...base.record, change }, candidates });
     const list = { items: [], ownTotal: 0, dependencyTotal: 0 };
-    const unread = md({ status: "unavailable" });
+    const unread = md({ status: "unavailable", mark: null });
     expect(unread).toContain("STORED");
     expect(unread).toContain("could not be worked out");
     expect(md(buildRecordCandidates({ status: "worked_out_now", list }))).toContain("STORED");
