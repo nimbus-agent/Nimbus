@@ -290,7 +290,7 @@ only in the stored organization and only in a listed project; any other organiza
 egress row.
 
 **In the reports.** Tickets are `issue` rows of the shared tracker shape (`trackers/registry.ts`), and a person has
-an `azure_devops_id` (schema **V129**). `agents/_lib/azure-ticket-gaps.ts` turns what the cursor says into the gap
+an `azure_devops_id` (schema **V129**). `agents/_lib/azure-gaps.ts` turns what the cursor says into the gap
 lines of the briefing, the stand-up and the pre-mortem.
 
 ## Connector migration

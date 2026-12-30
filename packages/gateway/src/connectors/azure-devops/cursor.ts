@@ -155,7 +155,8 @@ export function decodeCursor(raw: string | null): AdoCursor | null {
 /** What the last run could not read. */
 export type AzureDevopsReport = {
   readonly org: string;
-  readonly projects: number;
+  /** The names of all projects it reads. */
+  readonly projects: readonly string[];
   readonly missing: readonly string[];
   readonly notAllowed: readonly string[];
   readonly failed: readonly string[];
@@ -174,7 +175,7 @@ export function azureDevopsReport(cursor: string | null): AzureDevopsReport | nu
     state.projects.filter((p) => p.trouble === trouble).map((p) => p.name);
   return {
     org: state.account.slice(state.account.indexOf("@") + 1),
-    projects: state.projects.length,
+    projects: state.projects.map((p) => p.name),
     missing: state.missing,
     notAllowed: inTrouble("not_allowed"),
     failed: inTrouble("failed"),

@@ -1,6 +1,6 @@
 import { dateKeyInZone, dayRange } from "../../briefing/briefing-day.ts";
 import { type OncallShiftView, queryOncallNow } from "../../index/oncall-now-query.ts";
-import { azureTicketGaps } from "./azure-ticket-gaps.ts";
+import { azureGaps } from "./azure-gaps.ts";
 import { depsSection } from "./briefing-deps-section.ts";
 import { FLAGS_CAP, flagsSection } from "./briefing-flags-section.ts";
 import {
@@ -293,7 +293,7 @@ function ticketsSection(ctx: Ctx): SectionOut {
     );
     return notConnected("tickets", "Tickets");
   }
-  ctx.gaps.push(...azureTicketGaps(ctx.input.db, { mine: true }));
+  ctx.gaps.push(...azureGaps(ctx.input.db, { tickets: true, mine: true }));
   const r = selectTickets(ctx.input.db, ctx.input.tz, ctx.day, ctx.input.nowMs);
   const newest = r.snapshots.reduce<number | null>(
     (m, s) => (s.capturedAtMs === null ? m : Math.max(m ?? 0, s.capturedAtMs)),

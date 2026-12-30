@@ -90,7 +90,7 @@ function withMondayDetail(ctx: ConnectorRpcHandlerContext, hit: ConnectorRpcHit)
   return { kind: "hit", value: { ...(hit.value as object), ...detail } };
 }
 
-/** `connector.status` for Azure DevOps: the organization, and the projects whose tickets could not be read. */
+/** `connector.status` for Azure DevOps: the organization, and what could not be read of its projects. */
 async function withAzureDevopsDetail(
   ctx: ConnectorRpcHandlerContext,
   hit: ConnectorRpcHit,
@@ -103,10 +103,11 @@ async function withAzureDevopsDetail(
     report === null
       ? {}
       : {
-          projects: report.projects,
+          projects: report.projects.length,
           projectsNotAllowed: report.notAllowed,
           projectsNotFound: report.missing,
           projectsFailed: report.failed,
+          pullRequests: report.prs,
         };
   return { kind: "hit", value: { ...(hit.value as object), organization, ...detail } };
 }

@@ -6,10 +6,12 @@
 
 export const AZURE_ORG_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,48}[A-Za-z0-9])?$/;
 
-const encoded = (part: string): string => encodeURIComponent(part.normalize("NFC").toLowerCase());
+/** One part of the name in that form. */
+export const azureNamePart = (part: string): string =>
+  encodeURIComponent(part.normalize("NFC").toLowerCase());
 
 export function azureRepoName(org: string, project: string, repo: string): string {
-  return [org, project, repo].map(encoded).join("/");
+  return [org, project, repo].map(azureNamePart).join("/");
 }
 
 /** One part of an address as it was meant, or null when it is empty or could lead somewhere else. */

@@ -141,7 +141,7 @@ describe("which projects", () => {
     w.azure.put(2, WEB.id);
     await w.run();
     expect(w.ids()).toEqual(["1"]);
-    expect(w.report()).toMatchObject({ projects: 1, missing: ["Gone"] });
+    expect(w.report()).toMatchObject({ projects: ["Payments"], missing: ["Gone"] });
   });
 
   test("a project taken off the list goes at the next run, not after a day", async () => {
@@ -167,7 +167,7 @@ describe("which projects", () => {
     w.azure.projects = [WEB, PAY];
     w.now += DAY + 1;
     await w.run();
-    expect(w.report()?.projects).toBe(2);
+    expect(w.report()?.projects).toHaveLength(2);
   });
 
   test("a list over several pages is whole before anything is removed", async () => {
@@ -183,7 +183,7 @@ describe("which projects", () => {
     expect(w.ids()).toEqual(["2"]);
     w.azure.intercept = undefined;
     await w.run({ forced: true });
-    expect(w.report()?.projects).toBe(2);
+    expect(w.report()?.projects).toHaveLength(2);
   });
 
   test.each([

@@ -242,6 +242,13 @@ describe("connector.status azure_devops", () => {
       projectsNotAllowed: ["Payments"],
       projectsNotFound: ["Gone"],
       projectsFailed: [],
+      pullRequests: {
+        refused: false,
+        openCapped: false,
+        notAllowed: [],
+        failed: [],
+        unread: ["Payments", "Web"],
+      },
     });
   });
 });
