@@ -22,7 +22,14 @@ test("what a push carries: run here before, then a rollback, a repeat, acknowled
 });
 
 test("why: the reasons and that it ran here before, and nothing for what is not known", () => {
-  const evidence = { rule: "x", items: [], blast: null, confidence: null, dryRun: "", target: "" };
+  const evidence = {
+    rule: "x",
+    items: [],
+    blast: { service: null, environment: null, dependents: [], dependentsTruncated: false },
+    confidence: null,
+    dryRun: "",
+    target: "",
+  };
   expect(whyOf(null)).toEqual({});
   expect(whyOf(evidence)).toEqual({});
   expect(whyOf({ ...evidence, reasons: ["r"], ranBefore: true })).toEqual({
