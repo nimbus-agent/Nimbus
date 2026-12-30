@@ -39,14 +39,18 @@ const candidateSources = (record: IncidentRecordV1): string[] => [
   ...linkedServices(record),
 ];
 
+const changeServices = (record: IncidentRecordV1): string[] => {
+  const { deployment, pr, ci } = record.change;
+  return [
+    ...(deployment === null ? [] : [deployment.provider]),
+    ...[pr, ci].flatMap((x) => (x === null ? [] : [x.service])),
+    ...candidateServices(record),
+  ];
+};
+
 /** Every tool whose text the record quotes: removing one of them erases the record. */
 export function citedServicesOf(record: IncidentRecordV1): string[] {
-  const out = new Set<string>([record.trigger.service]);
-  const c = record.change;
-  if (c.deployment !== null) out.add(c.deployment.provider);
-  if (c.pr !== null) out.add(c.pr.service);
-  if (c.ci !== null) out.add(c.ci.service);
-  for (const s of candidateServices(record)) out.add(s);
+  const out = new Set<string>([record.trigger.service, ...changeServices(record)]);
   for (const m of record.chat.messages) out.add(m.service);
   for (const p of record.prior.incidents) out.add(p.service);
   for (const r of record.alsoReported?.items ?? []) out.add(r.service);

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { firstToPush } from "./push-order.ts";
+import { firstToPush, whyOf } from "./push-order.ts";
 
 const p = (kind: string, ranBefore?: true) => ({
   kind,
@@ -19,6 +19,16 @@ test("what a push carries: run here before, then a rollback, a repeat, acknowled
     expect(firstToPush(order.slice(i).reverse())).toBe(order[i]);
   }
   expect(firstToPush([])).toBeUndefined();
+});
+
+test("why: the reasons and that it ran here before, and nothing for what is not known", () => {
+  const evidence = { rule: "x", items: [], blast: null, confidence: null, dryRun: "", target: "" };
+  expect(whyOf(null)).toEqual({});
+  expect(whyOf(evidence)).toEqual({});
+  expect(whyOf({ ...evidence, reasons: ["r"], ranBefore: true })).toEqual({
+    reasons: ["r"],
+    ranBefore: true,
+  });
 });
 
 test("of two alike, the first in the list", () => {
