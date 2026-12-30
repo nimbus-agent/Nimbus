@@ -105,6 +105,24 @@ type Read =
   | { readonly kind: "read"; readonly res: Response; readonly text: string }
   | { readonly kind: "failed"; readonly error: SyncRequestFailedError };
 
+function pageOf(res: Response, text: string, what: string): PageAnswer {
+  if (REFUSALS.has(res.status)) return { kind: "refused", state: refusedState(text) };
+  if (!res.ok) return { kind: "failed", error: httpFailed(what, res.status) };
+  let alerts: unknown;
+  try {
+    alerts = JSON.parse(text);
+  } catch {
+    return { kind: "failed", error: notJson(what) };
+  }
+  if (!Array.isArray(alerts)) return { kind: "failed", error: unexpectedAnswer(what) };
+  const link = nextPageUrl(res.headers.get("link"));
+  if (link === null) return { kind: "page", alerts, next: null };
+  const next = nextOf(link);
+  return next === null
+    ? { kind: "failed", error: unexpectedAnswer(what) }
+    : { kind: "page", alerts, next };
+}
+
 export function alertClient(
   ctx: SyncContext,
   credential: { readonly pat: string; readonly base: ValidGithubBase },
@@ -170,22 +188,7 @@ export function alertClient(
         query.mode === "whole" ? { state: "open" } : { sort: "updated", direction: "desc" };
       const got = await read(address(repo, list, null, { ...wanted, ...next }), list);
       if (got.kind === "failed") return got;
-      const { res, text } = got;
-      if (REFUSALS.has(res.status)) return { kind: "refused", state: refusedState(text) };
-      if (!res.ok) return { kind: "failed", error: httpFailed(what, res.status) };
-      let alerts: unknown;
-      try {
-        alerts = JSON.parse(text);
-      } catch {
-        return { kind: "failed", error: notJson(what) };
-      }
-      if (!Array.isArray(alerts)) return { kind: "failed", error: unexpectedAnswer(what) };
-      const link = nextPageUrl(res.headers.get("link"));
-      if (link === null) return { kind: "page", alerts, next: null };
-      const goOn = nextOf(link);
-      return goOn === null
-        ? { kind: "failed", error: unexpectedAnswer(what) }
-        : { kind: "page", alerts, next: goOn };
+      return pageOf(got.res, got.text, what);
     },
 
     async one(repo, list, number) {

@@ -86,6 +86,11 @@ type Round = {
   readonly deleted: number;
 };
 
+/** No time left, or a rate limit after something was read: the run keeps what it has. */
+function endsRunWell(err: unknown, read: number): boolean {
+  return err instanceof WaitedLongEnough || (err instanceof RateLimitError && read > 0);
+}
+
 /** The lists whose turn it is, as many as the run has requests and time for. */
 async function readDueLists(run: ListRun, start: AlertMemory): Promise<Round> {
   let memory = start;
@@ -106,10 +111,8 @@ async function readDueLists(run: ListRun, start: AlertMemory): Promise<Round> {
       read += 1;
       if (turn.error !== null) failures.push(turn.error);
     } catch (err) {
-      // The list that was interrupted keeps its old memory, and with it its turn.
-      const limited = err instanceof RateLimitError;
-      if (!(limited || err instanceof WaitedLongEnough) || (limited && read === 0)) throw err;
-      break;
+      if (!endsRunWell(err, read)) throw err;
+      break; // The list that was interrupted keeps its old memory, and with it its turn.
     }
   }
   if (unreadable > 0) {

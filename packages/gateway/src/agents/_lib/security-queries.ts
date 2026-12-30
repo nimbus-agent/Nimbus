@@ -13,7 +13,7 @@ import {
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
-import { githubAlertCoverage } from "./github-alert-coverage.ts";
+import { type GithubAlertCoverage, githubAlertCoverage } from "./github-alert-coverage.ts";
 import { githubAlertGaps } from "./github-alert-words.ts";
 import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
@@ -289,6 +289,15 @@ function byServiceCounts(
     }));
 }
 
+function shownGithubCoverage(
+  db: Database,
+  { scope, repos }: Extract<Resolved, { ok: true }>,
+): GithubAlertCoverage | null {
+  const found = githubAlertCoverage(db, scope.kind === "all" ? "all" : repos);
+  if (found === null) return null;
+  return { ...found, repos: found.repos.map((r) => ({ ...r, repoUrn: plain(r.repoUrn) })) };
+}
+
 export function buildSecurityBrief(
   db: Database,
   input: SecurityInput,
@@ -348,12 +357,8 @@ export function buildSecurityBrief(
 
   const coverage = sourceCoverage(db);
   const scope = resolved.scope;
-  const github = githubAlertCoverage(db, scope.kind === "all" ? "all" : resolved.repos);
-  const shownGithub = github && {
-    ...github,
-    repos: github.repos.map((r) => ({ ...r, repoUrn: plain(r.repoUrn) })),
-  };
-  const gaps: GapNote[] = [...coverageGaps(db, coverage), ...githubAlertGaps(shownGithub)];
+  const github = shownGithubCoverage(db, resolved);
+  const gaps: GapNote[] = [...coverageGaps(db, coverage), ...githubAlertGaps(github)];
   if (scope.kind === "all") gaps.push(...invalidRepoGaps(deps.views, plain, true));
   else if (scope.kind === "service") {
     gaps.push(
@@ -409,7 +414,7 @@ export function buildSecurityBrief(
       reposWithoutFindings: reposWithoutFindings(db, resolved.repos, deps.projectRepos).map((r) =>
         plain(r),
       ),
-      github: shownGithub,
+      github,
     },
   };
 }
