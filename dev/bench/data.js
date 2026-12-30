@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798625786577,
+  "lastUpdate": 1798626290566,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "193368936a29cfb067a11d5384842fb5f4645e27",
-          "message": "feat: Azure Cost Management Query API as the fallback for Azure cost (Phase 7, slice 12b) (#2213)\n\nStacked on slice 12a (#2210, not merged yet): this PR's diff shows 12a's\ncommits until 12a merges, which is expected. The slice 12b change is the\nlast commit.\n\n## What changed\n- With no `[cost.azure] export`, each `scopes` entry is read from the\nCost Management Query API once a day (on by default, spec C2). New:\n`connectors/azure-cost-query.ts` (client + paged month read),\n`connectors/azure-billing-query-run.ts` (month loop and write),\n`finops/azure-query-lines.ts` (pure mapper, D48);\n`azure-billing-cost-sync.ts` routes to it.\n- Request: `POST\nhttps://management.azure.com/{scope}/providers/Microsoft.CostManagement/query?api-version=2026-06-01`\n(ActualCost, Custom period, Daily, Sum of `Cost`, grouped by ServiceName\nand ResourceGroupName). api-version is the current non-preview version\nof\nhttps://learn.microsoft.com/en-us/rest/api/cost-management/query/usage\n- `[cost.azure] scopes` now accepts only `/subscriptions/<guid>`,\n`.../resourceGroups/<name>` and\n`/providers/Microsoft.Billing/billingAccounts/<id>`; slashes are\nstripped before the URL is built (Antigravity advisory 10).\n- Lines: billing account = the scope, sub-account = the resource group,\nservice = the service name; one write per (scope, month).\n\n## Owner rulings\n- D10: no `az` CLI. The token comes from `_lib/azure-token.ts` with\n`AZURE_MANAGEMENT_SCOPE`, the call goes through `fetchSameOriginOnly`.\nThis overrides the plan's `az rest`.\n- 429: wait `x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after`\nseconds (60 when missing) once per run, then the month is retried next\nrun. A wait over 5 minutes is not taken.\n\n## Stated bounds\n- Aggregated grain only (day, service, resource group). QPU quotas (12\nper 10 s, 60 per min, 600 per hour per tenant,\nhttps://learn.microsoft.com/en-us/azure/cost-management-billing/costs/manage-automation)\nare documented.\n- Whole months only: unreadable row, 20-page cap, a nextLink that\nrepeats or leaves management.azure.com, or an empty answer for a month\nthat holds lines keeps the stored month and shows a gap. A missing\ncurrency column is a retry. A 401/403 gap names the Cost Management\nReader role.\n- Documentation-verified only (no live tenant). With an `export` set,\nscopes are not read.\n- Lane status docs (roadmap, CLAUDE.md, GEMINI.md) are not touched: 11b\n(#2208), 13 (#2209) and 12a (#2210) are all still open.\n\n## Verification\n`bun run preflight:fast` passes; `bunx tsc --noEmit -p\npackages/gateway`; `bun run typecheck:tests`; 43 tests in the touched\nsuites pass (new: `azure-billing-query.test.ts`,\n`azure-query-lines.test.ts`).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-28T15:39:15Z",
-          "tree_id": "38743df8d798e5fecaa887ab42105fc35dd0c13a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/193368936a29cfb067a11d5384842fb5f4645e27"
-        },
-        "date": 1795880822831,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 184.0744717999989,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.6335177499972,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 204.1988174999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3bd2dd0eb3b5ea19ba39cb60938d30c37c6d2a5f",
+          "message": "fix(team): a team credential needs only the values its service needs (#2904)\n\nA colleague's `nimbus team invoke` was refused with `team_secret_missing` until the team entry held every value the manifest lists for that service, also those it never needs.\n\n**What changes**\n- Only the values without which the connector does not start are needed (invariant I19). This concerns about 20 services: Jira without the site id of the alert tools, GitLab, Sentry or Datadog without their own address, Bitbucket with one kind of sign-in instead of both, and more.\n- The message names the missing key. Key names are the manifest's, not secrets.\n- An approved request whose tool fails leaves an audit row (`teamvault.invoke.tool_failed`): it may have used the credential before it failed.\n\n**Not loosened**\n- A value may be left out only when that can never make the tool use the owner's OWN sign-in. AWS still needs its access key, secret key and region, Google Cloud its key file.\n- Grants, votes, the refusal of writes and the sandbox are unchanged.\n\n**Tested**\n- A new test builds the start of every connector without each required key: what is required is needed, and what is left is enough.\n- Touched suites and `preflight:fast` on top of main. Between two test gateways the request now gets past the check; the tool itself was not run there, because connectors do not start in the Windows sandbox from source.\n\n**Stated bounds:** an address that is left out means the service's public one.\n\n**Who must act:** nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T12:02:34+02:00",
+          "tree_id": "e4678f77f14dbf20f1eab594257fb6bbb7ee297f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3bd2dd0eb3b5ea19ba39cb60938d30c37c6d2a5f"
+        },
+        "date": 1798626283177,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 245.3812294999978,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 244.05844694999467,
             "unit": "ms"
           }
         ]
