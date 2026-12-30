@@ -20,6 +20,7 @@ function registeredSyncables(): Syncable[] {
       pagerdutyMaxPagesPerSync: 1,
       workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
       discordHistoryDays: 30,
+      azureDevopsConfig: () => ({ kind: "ok", config: { projects: null } }),
     },
   );
   return out;

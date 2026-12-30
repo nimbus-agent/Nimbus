@@ -17,7 +17,7 @@ export type AssignedOpenItemsQuery = {
 };
 
 /** External ids, by due date (none last) and then the newest change. */
-// lane-census: scope=issue service=monday
+// lane-census: scope=issue service=monday,azure_devops
 export function selectAssignedOpenItems(
   db: Database,
   service: string,
