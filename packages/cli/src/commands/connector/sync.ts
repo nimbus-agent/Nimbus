@@ -19,12 +19,12 @@ type SyncReply = { ok: boolean; accepted?: boolean };
 export interface WatchDeps {
   readonly call: <T>(method: string, params: unknown) => Promise<T>;
   readonly now: () => number;
-  /** Resolves after `ms`. */
-  readonly sleep: (ms: number) => Promise<void>;
+  /** Resolves after `ms`, or as soon as `stop` is aborted. */
+  readonly sleep: (ms: number, stop: AbortSignal) => Promise<void>;
   /** Replaces the live line; an empty text removes it. */
   readonly draw: (text: string) => void;
-  /** Resolves when the owner presses Ctrl+C. */
-  readonly interrupted: Promise<void>;
+  /** Aborted when the owner presses Ctrl+C. */
+  readonly interrupted: AbortSignal;
 }
 
 export type WatchResult =
@@ -64,27 +64,39 @@ const LEFT = Symbol("left");
 
 /** Draws `line` once a second until `work` settles or the owner stops watching. */
 async function drawUntil<T>(deps: WatchDeps, work: Promise<T>, line: () => string): Promise<T> {
-  let open = true;
-  const close = (): void => {
-    open = false;
-  };
-  void deps.interrupted.then(close);
-  const settled = work.finally(close);
+  const settled = new AbortController();
+  const stop = AbortSignal.any([deps.interrupted, settled.signal]);
   const drawing = async (): Promise<void> => {
-    while (open) {
+    while (!stop.aborted) {
       deps.draw(line());
-      await Promise.race([deps.sleep(LOOK_EVERY_MS), settled.catch(() => undefined)]);
+      await deps.sleep(LOOK_EVERY_MS, stop);
     }
   };
   void drawing();
-  return await settled;
+  return await work.finally(() => settled.abort());
+}
+
+/** `work`, or `LEFT` when the owner stops watching first. Takes its listener back: a sync is watched for hours. */
+function orLeft<T>(interrupted: AbortSignal, work: Promise<T>): Promise<T | typeof LEFT> {
+  if (interrupted.aborted) {
+    work.catch(() => undefined);
+    return Promise.resolve(LEFT);
+  }
+  return new Promise((resolve, reject) => {
+    const leave = (): void => resolve(LEFT);
+    interrupted.addEventListener("abort", leave, { once: true });
+    work.then(resolve, reject).finally(() => interrupted.removeEventListener("abort", leave));
+  });
+}
+
+/** Leaves no timer behind that would keep the finished command alive. */
+async function pause(ms: number, stop: AbortSignal): Promise<void> {
+  await delay(ms, undefined, { signal: stop }).catch(() => undefined);
 }
 
 /** Asks for the sync and draws its progress until nothing of it runs or waits any more. */
 export async function watchSync(deps: WatchDeps, params: SyncParams): Promise<WatchResult> {
   const service = params.serviceId;
-  const orLeft = <T>(work: Promise<T>): Promise<T | typeof LEFT> =>
-    Promise.race([work, deps.interrupted.then((): typeof LEFT => LEFT)]);
   const look = async (includeStats: boolean): Promise<SyncStatusWithTelemetry> =>
     deps.call("connector.status", {
       serviceId: service,
@@ -96,6 +108,7 @@ export async function watchSync(deps: WatchDeps, params: SyncParams): Promise<Wa
   const asked = deps.call<SyncReply>("connector.sync", { ...params, wait: false });
   // A gateway that does not know `wait` answers only when the first part is done.
   const reply = await orLeft(
+    deps.interrupted,
     drawUntil(deps, asked, () => `${service}   syncing   ${elapsed(deps.now() - askedAt)}`),
   );
   if (reply === LEFT) return { kind: "left" };
@@ -113,13 +126,14 @@ export async function watchSync(deps: WatchDeps, params: SyncParams): Promise<Wa
   let saved = 0;
   let startedAt = askedAt;
   for (;;) {
-    const row = await orLeft(watched(false));
+    const row = await orLeft(deps.interrupted, watched(false));
     if (row === LEFT) return { kind: "left" };
     if (row.progress === undefined) break;
     saved = row.progress.itemsSaved ?? saved;
     startedAt = row.progress.startedAt ?? startedAt;
     deps.draw(`${service}   ${progressText(row.progress, deps.now())}`);
-    if ((await orLeft(deps.sleep(LOOK_EVERY_MS))) === LEFT) return { kind: "left" };
+    await deps.sleep(LOOK_EVERY_MS, deps.interrupted);
+    if (deps.interrupted.aborted) return { kind: "left" };
   }
 
   const end = await watched(true);
@@ -142,10 +156,8 @@ function drawOnTerminal(text: string): void {
 }
 
 async function runLive(params: SyncParams): Promise<void> {
-  let interrupt = (): void => undefined;
-  const interrupted = new Promise<void>((resolve) => {
-    interrupt = resolve;
-  });
+  const stop = new AbortController();
+  const interrupt = (): void => stop.abort();
   process.on("SIGINT", interrupt);
   try {
     const result = await withIpc(
@@ -154,9 +166,9 @@ async function runLive(params: SyncParams): Promise<void> {
           {
             call: (method, p) => c.call(method, p),
             now: Date.now,
-            sleep: (ms) => delay(ms),
+            sleep: pause,
             draw: drawOnTerminal,
-            interrupted,
+            interrupted: stop.signal,
           },
           params,
         ),

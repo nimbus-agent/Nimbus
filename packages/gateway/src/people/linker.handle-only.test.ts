@@ -20,6 +20,9 @@ const HANDLES = [
   ["mondayUserId", "monday"],
 ] as const;
 
+/** Ids that say nothing to a reader do not become a name. */
+const OPAQUE: ReadonlySet<string> = new Set(["linearMemberId", "jiraAccountId", "mondayUserId"]);
+
 const dbs: Database[] = [];
 afterEach(() => {
   for (const d of dbs.splice(0)) d.close();
@@ -39,7 +42,7 @@ describe("a person known only by an account handle", () => {
   test.each(HANDLES)("%s alone creates an unlinked row holding only it", (field, source) => {
     const person = resolved(db(), { [field]: "  ada  " });
     expect(person?.id).toBe(uuidV5(`${source}:ada`, NIMBUS_PERSON_NAMESPACE_UUID));
-    expect(person?.displayName).toBe("ada");
+    expect(person?.displayName).toBe(OPAQUE.has(field) ? null : "ada");
     expect(person?.canonicalEmail).toBeNull();
     expect(person?.linked).toBe(false);
     expect(person?.metadata).toEqual({});
@@ -71,7 +74,8 @@ describe("a person met again under what they were first known by", () => {
     expect(getPersonById(d, ada)).toMatchObject({
       [field]: "ada",
       canonicalEmail: "ada@example.com",
-      displayName: "ada",
+      // A name they had stays; a missing one is filled.
+      displayName: OPAQUE.has(field) ? "a.d.a." : "ada",
       linked: true,
     });
   });

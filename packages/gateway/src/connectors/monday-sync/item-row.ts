@@ -128,8 +128,8 @@ function authorOf(
   const hints: PersonSyncHints = {};
   if (id !== undefined && id !== "") hints.mondayUserId = id;
   if (email !== undefined && email !== "") hints.canonicalEmail = email;
-  const shown = name ?? email ?? id;
-  if (shown !== undefined) hints.displayName = shown;
+  // A hidden name stays unknown, so that no id replaces a name already known (B185).
+  if (name !== undefined && name !== "") hints.displayName = name;
   return ctx.resolvePerson(hints);
 }
 
@@ -183,7 +183,6 @@ export function upsertMondayItem(
       board_id: board.id,
       board_name: board.name,
       ...(group === undefined ? {} : { group }),
-      assignee_ids: assigneeIds(values.get(choice.owner?.id ?? "")),
       ...(choice.status === undefined ? {} : { status_column: choice.status.title }),
       ...(choice.due === undefined ? {} : { due_column: choice.due.title }),
       ...workItemMetadata({
@@ -195,6 +194,9 @@ export function upsertMondayItem(
         dueAtMs: due?.atMs,
         dueKind: due?.kind,
         parentKey: parent,
+        // A board without an owner column says nothing about who has the item.
+        assigneeIds:
+          choice.owner === undefined ? undefined : assigneeIds(values.get(choice.owner.id)),
       }),
     },
     pinned: false,

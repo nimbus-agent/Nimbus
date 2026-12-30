@@ -2,6 +2,7 @@
 import { createTool } from "@mastra/core/tools";
 import { getConnectorHealth } from "../../connectors/health.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
+import { withoutAssigneeIds } from "../../guard/assignee-ids.ts";
 import type { LocalIndex, TraverseGraphOptions } from "../../index/local-index.ts";
 import { retrievalNoteFor } from "../../index/search-retrieval.ts";
 import {
@@ -66,7 +67,8 @@ export function createIndexTools(deps: {
       return {
         totalMatches: window.totalMatches,
         itemsInWindow: window.items.length,
-        items: window.items,
+        // The model may be a remote one.
+        items: withoutAssigneeIds(window.items),
         sourceSummary: window.sourceSummary,
         note: "Additional matches are collapsed into sourceSummary. Call fetchMoreIndexResults with the same service and indexedType values shown in sourceSummary.type to retrieve more rows (offset starts at 0).",
         ...healthExtras,
@@ -112,7 +114,7 @@ export function createIndexTools(deps: {
             : undefined;
         return {
           count: items.length,
-          items,
+          items: withoutAssigneeIds(items),
           offset,
           limit,
           service,

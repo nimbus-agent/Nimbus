@@ -395,6 +395,25 @@ describe("acquire with a signal", () => {
     await expect(limiter.acquire("google", 1, stop.signal)).rejects.toThrow("stopped");
   });
 
+  test("the next caller is not told of a wait that was aborted", async () => {
+    const limiter = new ProviderRateLimiter(
+      { google: { requestsPerMinute: 10, burstSize: 10 } },
+      () => 0,
+    );
+    await limiter.acquire("google", 5);
+    const stop = new AbortController();
+    const told: number[] = [];
+    const wait = limiter.acquire("google", 10, stop.signal, (until) => void told.push(until));
+    const ended = wait.catch((e: unknown) => e);
+    await Bun.sleep(5);
+    stop.abort(new Error("stopped"));
+    await ended;
+    expect(told).toEqual([30_000]);
+    // Five tokens are left: this one goes at once.
+    await limiter.acquire("google", 1, undefined, (until) => void told.push(until));
+    expect(told).toEqual([30_000]);
+  });
+
   test("without an abort it takes its token as before", async () => {
     const limiter = await drained();
     await limiter.acquire("google", 1, new AbortController().signal);

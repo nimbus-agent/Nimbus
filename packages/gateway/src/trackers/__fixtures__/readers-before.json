@@ -12,15 +12,15 @@
     "rebodyTargets": [
       {
         "service": "jira",
-        "requiredMetaVersion": 1
+        "requiredMetaVersion": 2
       },
       {
         "service": "linear",
-        "requiredMetaVersion": 1
+        "requiredMetaVersion": 2
       },
       {
         "service": "monday",
-        "requiredMetaVersion": 1
+        "requiredMetaVersion": 2
       },
       {
         "service": "pagerduty",

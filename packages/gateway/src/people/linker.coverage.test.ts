@@ -182,6 +182,9 @@ describe("resolvePersonForSync — email arrives for a person known only by hand
   });
 });
 
+/** Ids that say nothing to a reader do not become a name. */
+const OPAQUE: ReadonlySet<string> = new Set(["linearMemberId", "jiraAccountId"]);
+
 type HandleCase = { field: HandleField; prefix: string };
 const HANDLE_ONLY_CASES: HandleCase[] = [
   { field: "gitlabLogin", prefix: "gitlab" },
@@ -196,7 +199,7 @@ const HANDLE_ONLY_CASES: HandleCase[] = [
 
 describe("resolvePersonForSync — handle-only person without a display name", () => {
   test.each(HANDLE_ONLY_CASES)(
-    "$field: trimmed value becomes the display name and the only handle set",
+    "$field: the trimmed value is the only handle set, and the name unless it is an opaque id",
     ({ field, prefix }: HandleCase) => {
       const db = openDb();
       const hints: PersonSyncHints = {};
@@ -205,7 +208,7 @@ describe("resolvePersonForSync — handle-only person without a display name", (
 
       expect(id).toBe(uuidV5(`${prefix}:${prefix}-value`, NIMBUS_PERSON_NAMESPACE_UUID));
       const p = getPersonById(db, id as string);
-      expect(p?.displayName).toBe(`${prefix}-value`);
+      expect(p?.displayName).toBe(OPAQUE.has(field) ? null : `${prefix}-value`);
       expect(p?.canonicalEmail).toBeNull();
       expect(p?.linked).toBe(false);
       for (const f of HANDLE_FIELDS) {

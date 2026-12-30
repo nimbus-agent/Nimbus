@@ -54,6 +54,16 @@ describe("LanServer v2 - the handshake", () => {
     x.conn.close();
   });
 
+  test("a paired computer is not told who a ticket is assigned to", async () => {
+    const h = await start({
+      reply: { items: [{ rawMeta: { key: "S-1", assignee_ids: ["a1"] } }] },
+    });
+    const x = await connectV2(h.port, h.client, h.host.publicKey);
+    sendV2Request(x, { id: 1, method: "federation.ping" });
+    expect((await readV2Reply(x)).result).toEqual({ items: [{ rawMeta: { key: "S-1" } }] });
+    x.conn.close();
+  });
+
   test("a locked-out address gets no bytes, no lookup and no failure count", async () => {
     const h = await start({ allowed: false });
     // A perfectly valid first frame: the limiter says no before it is even opened.

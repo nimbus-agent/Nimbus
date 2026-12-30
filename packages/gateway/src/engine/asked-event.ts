@@ -67,16 +67,18 @@ const BACK = /\b(?:last|past|this)\s+(?:(\d{1,3})\s+)?(hour|day|week|month)s?\b/
 const DAY_WORD = /\b(since\s+)?(today|yesterday)\b/gi;
 const SINCE_DATE = /\bsince\s+(\d{4}-\d{2}-\d{2})\b/gi;
 const SINCE_WEEKDAY =
-  /\bsince\s+(?:last\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi;
+  /\bsince\s+(last\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi;
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 type Span = { readonly fromMs: number; readonly toMs?: number };
 
 const two = (n: number): string => String(n).padStart(2, "0");
 
-function weekdaySince(name: string, now: WallTime): string {
+/** The last such day, today included; "since last Tuesday", said on a Tuesday, is a week ago. */
+function weekdaySince(name: string, last: boolean, now: WallTime): string {
   const today = new Date(Date.UTC(now.y, now.mo - 1, now.d));
-  const back = (today.getUTCDay() - WEEKDAYS.indexOf(name) + 7) % 7;
+  const days = (today.getUTCDay() - WEEKDAYS.indexOf(name) + 7) % 7;
+  const back = days === 0 && last ? 7 : days;
   today.setUTCDate(today.getUTCDate() - back);
   return `${String(today.getUTCFullYear())}-${two(today.getUTCMonth() + 1)}-${two(today.getUTCDate())}`;
 }
@@ -103,7 +105,7 @@ function spansIn(text: string, clock: Clock): Array<{ words: RegExpMatchArray; s
   }));
   const weekdays = [...text.matchAll(SINCE_WEEKDAY)].map((words) => ({
     words,
-    span: { fromMs: at(weekdaySince((words[1] ?? "").toLowerCase(), now)) },
+    span: { fromMs: at(weekdaySince((words[2] ?? "").toLowerCase(), words[1] !== undefined, now)) },
   }));
   return [...back, ...days, ...dates, ...weekdays];
 }

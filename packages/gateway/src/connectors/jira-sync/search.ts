@@ -75,6 +75,7 @@ export async function jiraFetchSearchPage(p: {
       "issuetype",
       "status",
       "creator",
+      "assignee",
       "created",
       "resolutiondate",
       "parent",

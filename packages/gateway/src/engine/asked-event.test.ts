@@ -26,6 +26,7 @@ describe("a question about when something happened", () => {
       ["PRs merged since yesterday", TODAY - DAY],
       ["PRs merged since Monday", TODAY - DAY],
       ["PRs merged since Tuesday", TODAY],
+      ["PRs merged since last Tuesday", TODAY - 7 * DAY],
       ["PRs merged since last Wednesday", TODAY - 6 * DAY],
       ["PRs merged since 2026-12-01", Date.UTC(2026, 11, 1)],
     ];

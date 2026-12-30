@@ -39,6 +39,13 @@ const HANDLES = [
 
 type Handle = (typeof HANDLES)[number];
 
+/** Accounts whose id says nothing to a reader: a person known only by one has no name, and does not get the id as one. */
+const OPAQUE_ACCOUNTS: ReadonlySet<string> = new Set([
+  "linearMemberId",
+  "jiraAccountId",
+  "mondayUserId",
+]);
+
 /** The trimmed value of one handle, or `undefined` when the hints leave it blank. */
 function handleValue(hints: PersonSyncHints, handle: Handle): string | undefined {
   const v = hints[handle.field];
@@ -179,7 +186,7 @@ function mergeHintsIntoPerson(
 /**
  * An id is derived from the account or address a person was first known by, and stays theirs. So whoever has it
  * already is that person, even when the account was taken off them since (its service was removed) or replaced by a
- * newer one. What they have now stays; the hints fill only what is missing. False when nobody has the id.
+ * newer one. What they have now stays; the hints fill only what is missing, a name included. False when nobody has the id.
  */
 function rejoinPerson(db: Database, id: string, hints: PersonSyncHints): boolean {
   const known = getPersonById(db, id);
@@ -189,6 +196,8 @@ function rejoinPerson(db: Database, id: string, hints: PersonSyncHints): boolean
     const v = handleValue(hints, handle);
     if (known[handle.field] === null && v !== undefined) patch[handle.field] = v;
   }
+  if (known.displayName === null && nonEmpty(hints.displayName))
+    patch.displayName = hints.displayName;
   updatePersonHandles(db, id, patch);
   return true;
 }
@@ -209,7 +218,7 @@ function resolveHandleOnlyPerson(db: Database, hints: PersonSyncHints): string |
     if (rejoinPerson(db, id, hints)) return id;
     insertPerson(db, {
       id,
-      displayName: hints.displayName ?? v,
+      displayName: hints.displayName ?? (OPAQUE_ACCOUNTS.has(handle.field) ? null : v),
       canonicalEmail: null,
       githubLogin: null,
       gitlabLogin: null,

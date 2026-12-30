@@ -120,7 +120,7 @@ describe("periodic sync — sparse issues and creators", () => {
     };
   }
 
-  test("a creator with no displayName is named by its email, or by its account id when it has no email", async () => {
+  test("a creator whose name Jira hides gets none: neither the email nor the account id stands in for it", async () => {
     mock.respond("POST", `${BASE}/rest/api/3/search/jql`, {
       issues: [
         {
@@ -143,8 +143,8 @@ describe("periodic sync — sparse issues and creators", () => {
 
     expect(r.itemsUpserted).toBe(2);
     expect(seen).toEqual([
-      { jiraAccountId: "acc-1", canonicalEmail: "dev@acme.test", displayName: "dev@acme.test" },
-      { jiraAccountId: "acc-2", displayName: "acc-2" },
+      { jiraAccountId: "acc-1", canonicalEmail: "dev@acme.test" },
+      { jiraAccountId: "acc-2" },
     ]);
     db.close();
   });
