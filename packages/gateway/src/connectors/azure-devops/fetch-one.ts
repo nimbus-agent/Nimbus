@@ -1,6 +1,6 @@
 /**
- * Opening one ticket or pull request by its address, `https://dev.azure.com/<organization>/<project>` followed by
- * `/_workitems/edit/<id>` or `/_git/<repository>/pullrequest/<id>`. Only the signed-in organization's, only a
+ * Opening one ticket, pull request or build by its address, `https://dev.azure.com/<organization>/<project>` followed
+ * by `/_workitems/edit/<id>`, `/_git/<repository>/pullrequest/<id>` or `/_build/results?buildId=<id>`. Only the signed-in organization's, only a
  * project the owner lets Nimbus read, and the row is written as the sync writes it.
  */
 
@@ -18,9 +18,10 @@ import {
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
 import { extractRecords, stringField } from "../unknown-record.ts";
+import { listedBuild, upsertBuild } from "./build-row.ts";
 import { isElsewhere } from "./changes.ts";
 import { type AdoProject, upsertTicket } from "./item-row.ts";
-import { type PullRequestAddress, pullRequestAddress, ticketAddress } from "./org.ts";
+import { buildAddress, type PullRequestAddress, pullRequestAddress, ticketAddress } from "./org.ts";
 import { listedPr, upsertPullRequest } from "./pull-request-row.ts";
 import {
   type AdoAsk,
@@ -35,7 +36,7 @@ import { type TypesMemory, typesOf } from "./run.ts";
 import { readSignIn } from "./signed-in.ts";
 
 const SERVICE_ID = "azure_devops";
-const WHAT = "Azure DevOps ticket or pull request";
+const WHAT = "Azure DevOps ticket, pull request or build";
 
 export type FetchOneOptions = {
   readonly config: () => StrictConfig<AzureDevopsConfig>;
@@ -52,7 +53,7 @@ export async function azureDevopsConfiguredOrg(vault: NimbusVault): Promise<stri
 
 /** Whether a fetch of `url` would ask Azure DevOps: an address of the signed-in organization. */
 export function azureDevopsFetchOneUrlIsSupported(url: string, org: string | null): boolean {
-  return ticketAddress(url, org) !== null || pullRequestAddress(url, org) !== null;
+  return [ticketAddress, pullRequestAddress, buildAddress].some((read) => read(url, org) !== null);
 }
 
 function missed(reason: FetchMissReason): FetchOneResult {
@@ -75,14 +76,6 @@ function mayRead(setting: StrictConfig<AzureDevopsConfig>, project: string): boo
   return projects === null || projects.some((name) => name.toLowerCase() === project.toLowerCase());
 }
 
-/** The project's own id and spelling: the address may write it in another case. */
-async function projectNamed(ask: AdoAsk, name: string): Promise<AdoProject | null> {
-  const { data } = await ask(WHAT, { path: ["_apis", "projects", name] });
-  const id = stringField(data, "id") ?? "";
-  const written = stringField(data, "name") ?? "";
-  return id === "" || written === "" ? null : { id, name: written };
-}
-
 type Reading = {
   readonly ctx: SyncContext;
   readonly org: string;
@@ -90,12 +83,25 @@ type Reading = {
   readonly options: FetchOneOptions;
 };
 
-async function readTicket(
-  { ctx, org, ask, options }: Reading,
-  wanted: { readonly project: string; readonly id: number },
-): Promise<FetchOneResult> {
+/** One thing that is counted within its project. */
+type Numbered = { readonly project: string; readonly id: number };
+
+/**
+ * The project's own id and spelling: the address may write it in another case. An old name still leads to a project,
+ * so whether it may be read is decided by the name in the answer.
+ */
+async function projectNamed({ ask, options }: Reading, name: string): Promise<AdoProject | null> {
+  const { data } = await ask(WHAT, { path: ["_apis", "projects", name] });
+  const id = stringField(data, "id") ?? "";
+  const written = stringField(data, "name") ?? "";
+  if (id === "" || written === "" || !mayRead(options.config(), written)) return null;
+  return { id, name: written };
+}
+
+async function readTicket(reading: Reading, wanted: Numbered): Promise<FetchOneResult> {
+  const { ctx, org, ask, options } = reading;
   const { now, memory } = options;
-  const project = await projectNamed(ask, wanted.project);
+  const project = await projectNamed(reading, wanted.project);
   if (project === null) return missed("absent");
   const types = await typesOf(ask, { org, projectId: project.id, now: now(), memory });
   const { data } = await ask(WHAT, {
@@ -130,6 +136,36 @@ async function readPullRequest(
   return { status: "indexed", itemId: itemPrimaryKey(SERVICE_ID, read.externalId) };
 }
 
+/** Only the build's own project is known here: code in another one, named by an id, is filled in by the next sync. */
+async function readBuild(reading: Reading, wanted: Numbered): Promise<FetchOneResult> {
+  const { ctx, org, ask, options } = reading;
+  const project = await projectNamed(reading, wanted.project);
+  if (project === null) return missed("absent");
+  const { data } = await ask(WHAT, {
+    path: [project.id, "_apis", "build", "builds", String(wanted.id)],
+  });
+  if (options.removed()) return missed("no_credential");
+  const read = listedBuild(data, { org, project, projects: [project] });
+  if (read?.id !== wanted.id) return missed("absent");
+  upsertBuild(ctx, read, options.now());
+  return { status: "indexed", itemId: itemPrimaryKey(SERVICE_ID, read.externalId) };
+}
+
+/** What an address names, and how it is read; null for an address that is none of ours. */
+function readerOf(url: string, org: string) {
+  const ticket = ticketAddress(url, org);
+  if (ticket !== null) {
+    return { project: ticket.project, read: (reading: Reading) => readTicket(reading, ticket) };
+  }
+  const pull = pullRequestAddress(url, org);
+  if (pull !== null) {
+    return { project: pull.project, read: (reading: Reading) => readPullRequest(reading, pull) };
+  }
+  const build = buildAddress(url, org);
+  if (build === null) return null;
+  return { project: build.project, read: (reading: Reading) => readBuild(reading, build) };
+}
+
 export async function fetchOne(
   ctx: SyncContext,
   url: string,
@@ -138,20 +174,15 @@ export async function fetchOne(
   const signedIn = await readSignIn(ctx);
   if (signedIn === null) return missed("no_credential");
   const { org, token } = signedIn;
-  const ticket = ticketAddress(url, org);
-  const pullRequest = pullRequestAddress(url, org);
-  const wanted = ticket ?? pullRequest;
+  const wanted = readerOf(url, org);
   if (wanted === null) return { status: "unsupported_url" };
   if (!mayRead(options.config(), wanted.project)) return missed("absent");
 
   const { now, fetch } = options;
   const signal = AbortSignal.timeout(FETCH_ONE_TIMEOUT_MS);
   const ask: AdoAsk = (what, req) => adoRequest({ org, token }, req, { what, now, fetch, signal });
-  const reading: Reading = { ctx, org, ask, options };
   try {
-    return pullRequest === null
-      ? await readTicket(reading, wanted)
-      : await readPullRequest(reading, pullRequest);
+    return await wanted.read({ ctx, org, ask, options });
   } catch (err) {
     return missFor(err);
   }

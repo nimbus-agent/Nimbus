@@ -45,8 +45,15 @@ export class FakeBuilds {
     this.#all.delete(id);
   }
 
-  answer(project: string, { query }: AdoCall): Response {
+  answer(project: string, { path, query }: AdoCall): Response {
     if (this.status !== undefined) return Response.json({}, { status: this.status });
+    const single = /\/builds\/(\d+)$/.exec(path)?.[1];
+    if (single !== undefined) {
+      const found = this.#all.get(Number(single));
+      return found?.project === project
+        ? Response.json(found.raw)
+        : Response.json({}, { status: 404 });
+    }
     const mine = [...this.#all.values()].filter((b) => b.project === project).map((b) => b.raw);
     const ids = query["buildIds"]?.split(",").map(Number);
     if (ids !== undefined) {

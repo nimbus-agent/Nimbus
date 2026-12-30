@@ -52,6 +52,16 @@ describe("opening one ticket by its address", () => {
     expect(w.ids()).toEqual([]);
   });
 
+  test("an old name that leads to a project that is not listed: no ticket is asked for", async () => {
+    const w = world([PAY, WEB], ["old web"]);
+    w.azure.put(7, PAY.id);
+    w.azure.intercept = (c) =>
+      c.path === "_apis/projects/Old Web" ? Response.json(PAY) : undefined;
+    const absent = { status: "not_found", reason: "absent" } as const;
+    expect(await opened(w, address(7, "Old%20Web"))).toEqual(absent);
+    expect(w.azure.calls).toHaveLength(1);
+  });
+
   test("a project the owner did not list is absent, without a request", async () => {
     const w = world([PAY, WEB], ["web"]);
     w.azure.put(7, PAY.id);

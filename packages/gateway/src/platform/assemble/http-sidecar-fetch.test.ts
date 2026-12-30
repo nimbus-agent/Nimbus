@@ -239,6 +239,11 @@ describe("targeted fetch closure", () => {
         { "azure_devops.token": "t", "azure_devops.org": "acme", "azure_devops.user_id": "u-1" },
         "https://dev.azure.com/acme/Payments/_git/API/pullrequest/7",
       ],
+      [
+        "azure_devops",
+        { "azure_devops.token": "t", "azure_devops.org": "acme", "azure_devops.user_id": "u-1" },
+        "https://dev.azure.com/acme/Payments/_build/results?buildId=7",
+      ],
     ])("%s: a supported URL is fetched and ledgered", async (service, secrets, url) => {
       const h = boot(await vaultWith(secrets));
       expect(await h.fetchItem(url)).toEqual({ status: "indexed", itemId: `item-${service}` });
@@ -288,6 +293,11 @@ describe("targeted fetch closure", () => {
         "azure_devops",
         { "azure_devops.token": "t", "azure_devops.org": "acme", "azure_devops.user_id": "u-1" },
         "https://dev.azure.com/other/Payments/_git/API/pullrequest/7",
+      ],
+      [
+        "azure_devops",
+        { "azure_devops.token": "t", "azure_devops.org": "acme", "azure_devops.user_id": "u-1" },
+        "https://dev.azure.com/other/Payments/_build/results?buildId=7",
       ],
     ])(
       "%s: an unsupported URL is declined before any ledger row",

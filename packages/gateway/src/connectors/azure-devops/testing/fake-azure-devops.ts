@@ -144,9 +144,8 @@ export class FakeAzureDevops {
     const [project = "", , , resource] = call.path.split("/");
     if (call.path === "_apis/projects") return this.listProjects(call);
     if (call.path.startsWith("_apis/projects/")) {
-      const found = this.projects.find((p) =>
-        [p.id, p.name].includes(call.path.split("/")[2] ?? ""),
-      );
+      const wanted = call.path.split("/")[2]?.toLowerCase() ?? "";
+      const found = this.projects.find((p) => [p.id, p.name.toLowerCase()].includes(wanted));
       return found === undefined ? Response.json({}, { status: 404 }) : Response.json(found);
     }
     switch (resource) {
