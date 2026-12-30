@@ -106,7 +106,7 @@ export function parseStateChanges(
   if (!Array.isArray(items)) return null;
   const changes = (items as unknown[]).map(changeOf).filter((c) => c !== null);
   // AWS lists the newest first, which decides between two changes of the same moment.
-  return { changes: changes.reverse(), cut: typeof next === "string" && next !== "" };
+  return { changes: changes.toReversed(), cut: typeof next === "string" && next !== "" };
 }
 
 /** One time an alarm fired. */
