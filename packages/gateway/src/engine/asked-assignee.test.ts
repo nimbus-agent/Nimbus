@@ -12,6 +12,8 @@ describe("whose tickets a question asks for", () => {
     ["Show me the tickets assigned to Dana on Linear, please", person("Dana")],
     ["In Jira, list tickets assigned to Dana Levi please", person("Dana Levi")],
     ["which Jira tickets are assigned to José Núñez?", person("José Núñez")],
+    ["Which Jira tickets are assigned to Anya?", person("Anya")],
+    ["Which Jira tickets are assigned to Somerset Hall?", person("Somerset Hall")],
     ["Which Jira tickets are assigned to me?", { who: "me" }],
     ["Which Jira tickets are assigned to myself right now?", { who: "me" }],
     ["Which Jira tickets are unassigned?", { who: "nobody" }],

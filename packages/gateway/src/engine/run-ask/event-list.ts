@@ -127,15 +127,13 @@ function lineOf(event: AskedEvent, found: Found, clock: Clock): string {
   const from = event.fromMs === undefined ? undefined : contextTime(event.fromMs, clock.zone);
   const to = event.toMs === undefined ? undefined : contextTime(event.toMs, clock.zone);
   const until = to === undefined ? "" : ` and before ${to}`;
+  const inSpan = counted(found.total, `indexed ${state}`, event.noun);
   const span =
     from === undefined
       ? `The newest ${state}${event.noun} by their time of ${DONE[event.word]}`
-      : `${counted(found.total, `indexed ${state}`, event.noun)} ${event.word} since ${from}${until} (${clock.zone})`;
-  const missing = counted(
-    found.untimed,
-    `${event.word === "merged" || event.word === "resolved" ? `${event.word} ` : ""}${state}`,
-    event.noun,
-  );
+      : `${inSpan} ${event.word} since ${from}${until} (${clock.zone})`;
+  const behind = event.word === "merged" || event.word === "resolved" ? `${event.word} ` : "";
+  const missing = counted(found.untimed, `${behind}${state}`, event.noun);
   const verbs = found.untimed === 1 ? ["holds", "is"] : ["hold", "are"];
   const untimed =
     found.untimed === 0
