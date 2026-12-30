@@ -1,7 +1,8 @@
 /**
- * The Azure DevOps sync (reads only): the tickets and pull requests of the projects the token can see. Every 15
- * minutes it follows each project's change stream and reads the open and the newly closed pull requests; once a day,
- * and on a sync by hand, it also reads the project list and asks which tickets are assigned to the owner.
+ * The Azure DevOps sync (reads only): the tickets, pull requests and builds of the projects the token can see. Every
+ * 15 minutes it follows each project's change stream and reads the open and the newly closed pull requests and the
+ * running and newly finished builds; once a day, and on a sync by hand, it also reads the project list and asks which
+ * tickets are assigned to the owner.
  */
 
 import type { AzureDevopsConfig } from "../config/azure-devops-toml.ts";
@@ -17,6 +18,7 @@ import {
   syncNoopResult,
   UnauthenticatedError,
 } from "../sync/types.ts";
+import { MAX_RUNNING, readBuilds } from "./azure-devops/builds.ts";
 import { FIRST_SYNC_DAYS, readChanges } from "./azure-devops/changes.ts";
 import {
   type AdoCursor,
@@ -54,9 +56,13 @@ export type AzureDevopsSyncDeps = {
   readonly now?: () => number;
 };
 
-function floorOf(ctx: SyncContext, now: number): number {
-  const asked = ctx.historyFloorMs;
-  return asked !== undefined && Number.isFinite(asked) ? asked : now - FIRST_SYNC_DAYS * 86_400_000;
+function askedFloor({ historyFloorMs: asked }: SyncContext): number | null {
+  return asked !== undefined && Number.isFinite(asked) ? asked : null;
+}
+
+function newCursor(ctx: SyncContext, account: string, now: number): AdoCursor {
+  const asked = askedFloor(ctx);
+  return freshCursor(account, asked ?? now - FIRST_SYNC_DAYS * 86_400_000, asked);
 }
 
 /** The error the scheduler acts on, with the place reached; anything unknown is passed on as it is. */
@@ -83,10 +89,15 @@ async function readTickets(run: AdoRun): Promise<boolean> {
 const READERS: Readonly<Record<AdoPart, (run: AdoRun) => Promise<boolean>>> = {
   tickets: readTickets,
   pull_requests: readPullRequests,
+  builds: readBuilds,
 };
 
+/** Read to its end only because the token's rights do not cover it. */
+const wasRefused = ({ prs, builds }: AdoCursor, part: AdoPart): boolean =>
+  (part === "pull_requests" && prs.refused) || (part === "builds" && builds.refused);
+
 /**
- * Whether both parts were read to their end; if not, the next run goes on with what is left. A part that fails is
+ * Whether all parts were read to their end; if not, the next run goes on with what is left. A part that fails is
  * tried again at the usual time, and only a run that read nothing at all has failed.
  */
 async function readRound(run: AdoRun, projects: readonly string[] | null): Promise<boolean> {
@@ -96,18 +107,18 @@ async function readRound(run: AdoRun, projects: readonly string[] | null): Promi
   const parts = goesOn ? state.unfinished : ALL_PARTS;
   // Until a part was read, it is still to do: a pause or a dead token leaves the rest for the next run.
   state.unfinished = parts;
-  const failures: SyncRequestFailedError[] = [];
+  const failures = new Map<AdoPart, SyncRequestFailedError>();
   for (const part of parts) {
     try {
       if (!(await READERS[part](run))) continue;
     } catch (err) {
       if (!(err instanceof SyncRequestFailedError)) throw err;
-      failures.push(err);
+      failures.set(part, err);
     }
     state.unfinished = state.unfinished.filter((left) => left !== part);
   }
-  const [first] = failures;
-  const nothingRead = failures.length === parts.length || state.prs.refused;
+  const [first] = failures.values();
+  const nothingRead = parts.every((part) => failures.has(part) || wasRefused(state, part));
   if (first !== undefined && nothingRead) throw first;
   return state.unfinished.length === 0;
 }
@@ -120,6 +131,9 @@ function truncatedBy(state: AdoCursor): { truncated?: string } {
       : []),
     ...(state.prs.openCapped
       ? [`only ${MAX_OPEN.toLocaleString("en-US")} open pull requests are read`]
+      : []),
+    ...(state.builds.runningCapped
+      ? [`only ${String(MAX_RUNNING)} running builds of a project are read`]
       : []),
   ];
   return more.length === 0 ? {} : { truncated: more.join("; ") };
@@ -140,7 +154,7 @@ export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
 
     const account = accountOf(signedIn);
     const stored = decodeCursor(cursor);
-    const state = stored?.account === account ? stored : freshCursor(account, floorOf(ctx, now()));
+    const state = stored?.account === account ? stored : newCursor(ctx, account, now());
     const setting = config();
     state.refused = setting.kind === "error" ? setting.message : null;
     // The list is a limit: a typing error in it must neither read more than was meant nor remove anything.

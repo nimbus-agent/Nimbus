@@ -24,8 +24,9 @@ describe("tickets and pull requests are read apart", () => {
     expect(w.ids()).toEqual(["pr-1"]);
   });
 
-  test("both fail: the run fails with the tickets' error and keeps its place", async () => {
+  test("all parts fail: the run fails with the tickets' error and keeps its place", async () => {
     const w = world();
+    w.azure.ci.status = 500;
     w.azure.intercept = answer((c) => isTickets(c) || isCode(c), status(500));
     expect((await w.failure()).message).toContain("Azure DevOps ticket");
     expect(w.report()?.prs.failed).toEqual(["Payments", "Web"]);
@@ -50,8 +51,9 @@ describe("tickets and pull requests are read apart", () => {
     expect(w.azure.calls.filter(isCode)).toEqual([]);
   });
 
-  test("tickets that fail while the token may not read code: nothing was read, so the run fails", async () => {
+  test("tickets that fail while the token may read neither code nor builds: nothing was read, so the run fails", async () => {
     const w = world();
+    w.azure.ci.status = 401;
     w.azure.intercept = (c) => (isCode(c) ? signInPage() : answer(isTickets, status(500))(c));
     expect((await w.failure()).message).toContain("Azure DevOps ticket");
   });

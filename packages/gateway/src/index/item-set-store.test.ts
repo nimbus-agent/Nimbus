@@ -383,7 +383,7 @@ describe("replaceItemSetRows — refusals", () => {
     });
   });
 
-  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift), the Linear project set, the Backstage catalog, the flag catalogs (S2b), Trivy's findings, the cluster's Deployments, filesystem code imports, SonarQube's open issues and hotspots, Security Hub's findings, and Azure DevOps tickets, pull requests and votes", () => {
+  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift), the Linear project set, the Backstage catalog, the flag catalogs (S2b), Trivy's findings, the cluster's Deployments, filesystem code imports, SonarQube's open issues and hotspots, Security Hub's findings, and Azure DevOps tickets, pull requests, votes and builds", () => {
     expect(REPLACE_ITEM_SET_TYPES).toEqual({
       google_calendar: ["event"],
       outlook: ["event"],
@@ -399,7 +399,7 @@ describe("replaceItemSetRows — refusals", () => {
       kubernetes: ["k8s_workload"],
       filesystem: ["code_import", "code_symbol"],
       sonarqube: ["code_issue", "security_hotspot"],
-      azure_devops: ["issue", "pr", "reviewer_state"],
+      azure_devops: ["issue", "pr", "reviewer_state", "ci_run"],
       securityhub: ["finding"],
     });
   });

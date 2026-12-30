@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { freshProjectBuilds } from "../../connectors/azure-devops/build-cursor.ts";
 import { type AdoCursor, encodeCursor, freshCursor } from "../../connectors/azure-devops/cursor.ts";
 import { freshProjectPrs, freshPrs } from "../../connectors/azure-devops/pr-cursor.ts";
 import { type HealthEvent, transitionHealth } from "../../connectors/health.ts";
@@ -24,6 +25,7 @@ const PAY = {
   done: true,
   readAt: NOW,
   prs: { ...freshProjectPrs(), readAt: NOW },
+  builds: { ...freshProjectBuilds(), readAt: NOW },
 };
 const WEB = {
   id: "p2",
@@ -31,6 +33,7 @@ const WEB = {
   done: true,
   readAt: NOW,
   prs: { ...freshProjectPrs(), readAt: NOW },
+  builds: { ...freshProjectBuilds(), readAt: NOW },
 };
 
 /** Azure DevOps connected, after a run that left this behind. */
@@ -78,6 +81,7 @@ describe("what Azure DevOps could not read", () => {
         name: `P${String(i)}`,
         done: true,
         prs: freshProjectPrs(),
+        builds: freshProjectBuilds(),
         trouble: "not_allowed" as const,
       })),
     });
@@ -126,7 +130,18 @@ describe("what Azure DevOps could not read", () => {
   });
 
   test("a first round that is still going on names what is not read yet", () => {
-    connected({ projects: [PAY, { id: "p2", name: "Web", done: false, prs: freshProjectPrs() }] });
+    connected({
+      projects: [
+        PAY,
+        {
+          id: "p2",
+          name: "Web",
+          done: false,
+          prs: freshProjectPrs(),
+          builds: freshProjectBuilds(),
+        },
+      ],
+    });
     expect(details()).toEqual([
       "Azure DevOps: Web is not read to its end yet, so tickets are missing here.",
     ]);
@@ -177,7 +192,10 @@ describe("what Azure DevOps could not read of the pull requests", () => {
   });
 
   test("a token without the right to read code is said once, whatever else is open", () => {
-    connected({ projects: [{ ...PAY, prs: freshProjectPrs() }, WEB], ...prs({ refused: true }) });
+    connected({
+      projects: [{ ...PAY, prs: freshProjectPrs(), builds: freshProjectBuilds() }, WEB],
+      ...prs({ refused: true }),
+    });
     expect(said()).toEqual([
       "Azure DevOps: the token lacks Code (Read), so no pull requests are read.",
     ]);
@@ -193,7 +211,7 @@ describe("what Azure DevOps could not read of the pull requests", () => {
       "the last read of the pull requests of Payments failed, so the newest may be missing here.",
     ],
     [
-      { projects: [{ ...PAY, prs: freshProjectPrs() }, WEB] },
+      { projects: [{ ...PAY, prs: freshProjectPrs(), builds: freshProjectBuilds() }, WEB] },
       "the pull requests of Payments are not read to their end yet, so some are missing here.",
     ],
     [

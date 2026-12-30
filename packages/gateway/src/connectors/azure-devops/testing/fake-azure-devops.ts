@@ -5,6 +5,7 @@ import { openMigratedMemoryDb } from "../../../index/migrated-db-template.ts";
 import type { SyncContext } from "../../../sync/types.ts";
 import { createStubVault, syncTestContext } from "../../connector-sync-test-helpers.ts";
 import type { AdoFetch } from "../request.ts";
+import { FakeBuilds } from "./fake-builds.ts";
 
 export const DAY = 86_400_000;
 export const NOW = Date.parse("2026-12-30T12:00:00Z");
@@ -53,6 +54,7 @@ export class FakeAzureDevops {
   readonly changes: FakeTicket[] = [];
   /** The pull requests as the single question answers them, by number. */
   readonly pulls = new Map<number, Record<string, unknown>>();
+  readonly ci = new FakeBuilds(NOW);
   pageSize = 100;
   projectsPerPage = 100;
   /** Set, every question about pull requests is answered with this status. */
@@ -154,6 +156,8 @@ export class FakeAzureDevops {
       case "repositories":
         if (this.codeStatus !== undefined) return Response.json({}, { status: this.codeStatus });
         return this.onePull(project, call);
+      case "builds":
+        return this.ci.answer(project, call);
       case "workitemtypes":
         return Response.json({
           value: ["Bug", "Epic", "Test Case"].map((name) => ({ name, states: STATES })),

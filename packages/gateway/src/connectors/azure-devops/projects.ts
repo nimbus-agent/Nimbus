@@ -3,6 +3,7 @@
 import { roundFailed, unexpectedAnswer } from "../../sync/request-failed.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { extractRecords, stringField } from "../unknown-record.ts";
+import { freshProjectBuilds } from "./build-cursor.ts";
 import { encodeCursor } from "./cursor.ts";
 import type { AdoProject } from "./item-row.ts";
 import { freshProjectPrs } from "./pr-cursor.ts";
@@ -92,14 +93,20 @@ export async function refreshProjects(
   // others would wait.
   const done = state.projects.every((p) => p.done);
   const prsDone = state.projects.every((p) => p.prs.done);
+  const buildsDone = state.projects.every((p) => p.builds.done);
   state.projects = chosen.map(({ id, name }) => ({
-    ...(before.get(id) ?? { id, done, prs: { ...freshProjectPrs(), done: prsDone } }),
+    ...(before.get(id) ?? {
+      id,
+      done,
+      prs: { ...freshProjectPrs(), done: prsDone },
+      builds: { ...freshProjectBuilds(), done: buildsDone },
+    }),
     name,
   }));
   state.wanted = wanted;
   state.projectsAt = run.now();
   // Votes before their pull requests, so that each row is counted once.
-  for (const type of ["issue", "reviewer_state", "pr"]) {
+  for (const type of ["issue", "reviewer_state", "pr", "ci_run"]) {
     run.deleted += ctx.replaceItemSet(type, [], {
       metadataNotIn: {
         key: "ado_project_id",

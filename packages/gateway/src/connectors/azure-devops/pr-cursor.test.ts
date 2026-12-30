@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { freshProjectBuilds } from "./build-cursor.ts";
 import { decodeCursor, encodeCursor, freshCursor } from "./cursor.ts";
 import { decodeProjectPrs, decodePrs, freshProjectPrs, giveUpPlace } from "./pr-cursor.ts";
 
@@ -24,6 +25,7 @@ describe("what is kept between runs about pull requests", () => {
         name: "P",
         done: true,
         prs: { ...prs, place: { ...place, seenOpen: [3], missing: [4] } },
+        builds: freshProjectBuilds(),
       },
     ];
     const back = decodeCursor(encodeCursor(state));

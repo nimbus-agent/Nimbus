@@ -55,6 +55,10 @@ export class AdoRun {
   prReads = 0;
   /** Azure DevOps has answered with pull requests in this run. */
   readsCode = false;
+  /** Pages of finished builds read in this run. */
+  buildPages = 0;
+  /** Azure DevOps has answered with builds in this run. */
+  readsBuilds = false;
   upserted = 0;
   deleted = 0;
   #waitUntil: Date | null = null;

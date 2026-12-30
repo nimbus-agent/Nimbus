@@ -11,7 +11,7 @@ import {
   type PrState,
 } from "../pr-meta.ts";
 import { asRecord, extractRecords, numberField, stringField } from "../unknown-record.ts";
-import { markOf } from "./mark.ts";
+import { markOf, numbersMarked, projectMark } from "./mark.ts";
 import { pullRequestUrl } from "./org.ts";
 import { personOf } from "./person.ts";
 
@@ -85,20 +85,11 @@ function repoOf(raw: Raw): RepoOf | null {
   return Object.values(found).includes("") ? null : found;
 }
 
-const openMark = (projectId: string, id: number): string => `${projectId}/${String(id)}`;
-
 /** The numbers of the project's pull requests that the index holds as open. */
-export function openNumbers(
+export const openNumbers = (
   ctx: Pick<SyncContext, "listIndexedMetadataValues">,
   projectId: string,
-): number[] {
-  const mine = openMark(projectId, 0).slice(0, -1);
-  return ctx
-    .listIndexedMetadataValues(SERVICE_ID, "ado_open")
-    .filter((mark) => mark.startsWith(mine))
-    .map((mark) => Number(mark.slice(mine.length)))
-    .filter((id) => Number.isSafeInteger(id) && id > 0);
-}
+): number[] => numbersMarked(ctx, "ado_open", projectId);
 
 /** What one entry says, from a list or alone; null for what is no pull request. */
 export function listedPr(raw: Raw, { org }: PrPlace): ListedPr | null {
@@ -115,7 +106,7 @@ export function listedPr(raw: Raw, { org }: PrPlace): ListedPr | null {
     {
       ado_project_id: repo.projectId,
       // Only while it is open: the sync finds the open ones by it when its own list of them is lost.
-      ado_open: state === "open" ? openMark(repo.projectId, id) : undefined,
+      ado_open: state === "open" ? projectMark(repo.projectId, id) : undefined,
       draft: raw["isDraft"] === true,
       labels: labelsOf(raw),
       head_sha: commitId(raw, "lastMergeSourceCommit"),

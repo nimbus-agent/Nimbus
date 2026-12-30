@@ -6,7 +6,7 @@ import { parseJsonObject } from "../../util/json-object.ts";
 import { buildCiRunMetadata, normalizeAzureBuild } from "../ci-run-meta.ts";
 import { canonicalEpochMs } from "../pr-meta.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
-import { markOf } from "./mark.ts";
+import { markOf, numbersMarked, projectMark } from "./mark.ts";
 import { azureCodeIn, buildUrl, githubRepoIn } from "./org.ts";
 import { personOf } from "./person.ts";
 
@@ -144,7 +144,7 @@ export function listedBuild(raw: Raw, at: BuildPlace): ListedBuild | null {
       ado_project_id: at.project.id,
       ado_project: at.project.name,
       // Only while it is unfinished: the sync finds the unfinished ones by it.
-      ado_running: isRunning ? `${at.project.id}/${String(id)}` : undefined,
+      ado_running: isRunning ? projectMark(at.project.id, id) : undefined,
     }),
     {
       conclusion,
@@ -168,6 +168,12 @@ export function listedBuild(raw: Raw, at: BuildPlace): ListedBuild | null {
     requestedFor: raw["requestedFor"],
   };
 }
+
+/** The numbers of the project's builds that the index holds as unfinished. */
+export const unfinishedNumbers = (
+  ctx: Pick<SyncContext, "listIndexedMetadataValues">,
+  projectId: string,
+): number[] => numbersMarked(ctx, "ado_running", projectId);
 
 /** True when the entry says nothing that is not stored. */
 export function isSameBuild(listed: ListedBuild, stored: string | null): boolean {

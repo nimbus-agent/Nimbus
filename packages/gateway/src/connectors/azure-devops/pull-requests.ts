@@ -1,12 +1,12 @@
 /** The pull requests of each project: every open one, those closed since the last reading, and the ones that vanished. */
 
 import { itemPrimaryKey } from "../../index/item-key.ts";
-import { mayNotRead, roundFailed, unexpectedAnswer } from "../../sync/request-failed.ts";
-import { SyncRequestFailedError, UnauthenticatedError } from "../../sync/types.ts";
+import { unexpectedAnswer } from "../../sync/request-failed.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
 import { extractRecords } from "../unknown-record.ts";
-import { FAILURES_IN_A_ROW, FIRST_SYNC_DAYS } from "./changes.ts";
-import { encodeCursor, type ProjectState } from "./cursor.ts";
+import { FIRST_SYNC_DAYS } from "./changes.ts";
+import type { ProjectState } from "./cursor.ts";
+import { beginRound, type Part, readEachProject } from "./each-project.ts";
 import { giveUpPlace, type PrPlaceMark, type PrStep } from "./pr-cursor.ts";
 import {
   isUnchanged,
@@ -16,7 +16,7 @@ import {
   pullRequestExternalId,
   upsertPullRequest,
 } from "./pull-request-row.ts";
-import { AdoNotAllowed, isHttpFailure } from "./request.ts";
+import { isHttpFailure } from "./request.ts";
 import { storeReviews } from "./reviews.ts";
 import type { AdoRun } from "./run.ts";
 
@@ -32,9 +32,6 @@ export const MAX_OPEN = 1000;
 
 type Raw = Record<string, unknown>;
 type ProjectRead = { readonly project: ProjectState; readonly place: PrPlaceMark };
-
-/** The token may not read code; everything else about it is good. */
-class CodeRefused extends Error {}
 
 const drop = (numbers: readonly number[], id: number): number[] => numbers.filter((n) => n !== id);
 
@@ -238,94 +235,27 @@ async function readProject(run: AdoRun, project: ProjectState): Promise<boolean>
   return true;
 }
 
-/**
- * Azure DevOps answers a token without the right to read code as it answers a dead one. So before the first pull
- * request was read, a question that such a token may ask decides which of the two it is.
- */
-async function tellRefusal(run: AdoRun, project: ProjectState, err: unknown): Promise<unknown> {
-  if (!(err instanceof UnauthenticatedError) || run.readsCode) return err;
-  try {
-    await run.ask("Azure DevOps project", { path: ["_apis", "projects", project.id] });
-  } catch (cause) {
-    return cause;
-  }
-  return new CodeRefused();
-}
-
-/** What went wrong with this project: `null` when it was read, or when it may not be. */
-async function tryProject(
-  run: AdoRun,
-  project: ProjectState,
-): Promise<SyncRequestFailedError | null | "unfinished"> {
-  const { prs } = project;
-  try {
-    if (!(await readProject(run, project))) return "unfinished";
-    prs.trouble = undefined;
-    return null;
-  } catch (error_) {
-    const err = await tellRefusal(run, project, error_);
-    if (err instanceof AdoNotAllowed) prs.trouble = "not_allowed";
-    else if (err instanceof SyncRequestFailedError) prs.trouble = "failed";
-    else throw err;
-    giveUpPlace(prs);
-    return err instanceof SyncRequestFailedError ? err : null;
-  }
-}
-
-function beginRound({ state, ctx }: AdoRun): void {
-  const { projects, prs } = state;
-  if (ctx.forced !== true && !projects.every((p) => p.prs.done)) return;
-  for (const p of projects) {
-    giveUpPlace(p.prs);
-    p.prs.done = false;
-  }
-  prs.openCount = 0;
-  prs.openFull = false;
-}
-
-/** The tickets stand without them; the next run tries again. */
-function endRefused({ state }: AdoRun): void {
-  state.prs.refused = true;
-  for (const { prs } of state.projects) {
-    giveUpPlace(prs);
-    prs.done = true;
-  }
-}
-
-function failRound(run: AdoRun, failure: SyncRequestFailedError | null): never {
-  const { message } = failure ?? mayNotRead(WHAT, "pull requests");
-  throw roundFailed(message, encodeCursor(run.state));
-}
-
-async function readEachProject(run: AdoRun): Promise<boolean> {
-  const { projects } = run.state;
-  let inARow = 0;
-  let first: SyncRequestFailedError | null = null;
-  for (const project of projects.filter((p) => !p.prs.done)) {
-    const read = await tryProject(run, project);
-    if (read === "unfinished") return false;
-    inARow = read === null ? 0 : inARow + 1;
-    first ??= read;
-    project.prs.done = true;
-    if (inARow === FAILURES_IN_A_ROW) failRound(run, first);
-  }
-  const troubles = projects.map((p) => p.prs.trouble);
-  if (troubles.every((trouble) => trouble === "not_allowed")) throw new CodeRefused();
-  if (troubles.every((trouble) => trouble !== undefined)) failRound(run, first);
-  const { prs } = run.state;
-  prs.openCapped = prs.openFull;
-  if (projects.every((p) => p.prs.readAt !== undefined)) prs.floor = null;
-  return true;
-}
+const PULL_REQUESTS: Part = {
+  what: WHAT,
+  things: "pull requests",
+  of: (project) => project.prs,
+  read: readProject,
+  giveUp: (project) => giveUpPlace(project.prs),
+  answered: (run) => run.readsCode,
+};
 
 /** Goes on with the round: each project once. False when the run's share is used up before all were read. */
 export async function readPullRequests(run: AdoRun): Promise<boolean> {
-  beginRound(run);
-  try {
-    return await readEachProject(run);
-  } catch (err) {
-    if (!(err instanceof CodeRefused)) throw err;
-    endRefused(run);
-    return true;
+  const { prs, projects } = run.state;
+  if (beginRound(run, PULL_REQUESTS)) {
+    prs.openCount = 0;
+    prs.openFull = false;
   }
+  const round = await readEachProject(run, PULL_REQUESTS);
+  if (round === "refused") prs.refused = true;
+  if (round === "finished") {
+    prs.openCapped = prs.openFull;
+    if (projects.every((p) => p.prs.readAt !== undefined)) prs.floor = null;
+  }
+  return round !== "unfinished";
 }
