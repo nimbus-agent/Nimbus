@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798590431809,
+  "lastUpdate": 1798592572429,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8d9dac48f9b8ec50d01021d43d0454a57ba31781",
-          "message": "ci: a connectors publish no longer blocks the gateway (#2192)\n\n## Summary\n\n**A connectors publish no longer blocks the gateway.**\n`audit:connector-version-skew` is retired as a gate: it no longer runs\nin CI (PR and `main`), in the release gate, or in `preflight:fast`.\n\n**Why (owner ruling 2026-11-27):** the connectors moved to\n`nimbus-mcp-servers`, with their own CI/CD, so they can publish\n**without touching the gateway**. The check compared the gateway's\n`@nimbus-dev/connectors` pin with what npm served *at run time* and\nfailed when the pin was a minor behind. Its answer depended on npm, not\non the commit under test. Today that:\n- **killed v11.19.0**: connectors 0.21.0 was published minutes before\nthe tag, the release gate failed, packaging was skipped, and the tag is\nimmutable;\n- turned every unrelated PR red after each publish (#2184 and #2189,\ntwice: for 0.21 and again for 0.22), and turned `main` red with them;\n- blocked release PR #2191 (11.20.0), because merging it before the 0.22\nbump would have killed 11.20.0 the same way.\n\n**What stays gated: a pin change made in a gateway PR.** Every PR that\nmoves the pin is still checked by:\n- `bun install --frozen-lockfile`;\n- `audit:connector-registry-drift` (the generated bundled registry\nagainst the package's exports);\n- the connector-writes `manifest.sync` and row tests (every write tool\nin the package has a gateway row);\n- the full suite;\n- the compiled binary's connector boot (`connector-boot-smoke`;\npackaging runs on every PR).\n\n**What remains:** `bun run report:connector-version-skew`, renamed out\nof the `audit:*` gate family. It reports what is published but not\npinned (for planning a bump), and always exits 0.\n\nChanged:\n- `_test-suite.yml`: the step is removed.\n- `scripts/lib/preflight-gates.ts`: the entry is removed, and so is the\nmatching entry in the pinned connector gate set in its test.\n- `package.json`: the script is renamed.\n- The script and its test: `behind` is information, exit 0.\n- Docs: `CLAUDE.md`, `GEMINI.md`, `docs/CONTRIBUTING.md` step 7, the\n`nimbus-preflight-guard` agent, and `docs/CHANGELOG.md`.\n\n## Tests\n\n- `scripts/structure-audit/check-connector-version-skew.test.ts`: every\nverdict, `behind` included, exits 0.\n- `scripts/lib/preflight-gates.test.ts`: the connector gate set is\n`audit:connector-hosts` and `audit:connector-registry-drift`.\n- `bun run preflight:fast` passes in full on current `main`, while\n`@nimbus-dev/connectors` 0.22.0 is published and the pin is 0.21.0. `bun\nrun report:connector-version-skew` prints \"behind (0.21.0 < 0.22.0)\" and\nexits 0.\n\nNo product change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-27T18:34:33Z",
-          "tree_id": "89d688f93c9e7f17d6da96bf218d652d3bb048f6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8d9dac48f9b8ec50d01021d43d0454a57ba31781"
-        },
-        "date": 1795804899608,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 184.33903899999933,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 184.47579624999435,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 324.21298365000075,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8494298ada79074312b2bb2783ae2e5bff9638ee",
+          "message": "feat(gateway): index alerts from Prometheus and Alertmanager (#2872)\n\n`nimbus connector auth prometheus` connects your own Prometheus server and, if you use it, Alertmanager. Every 2 minutes the gateway asks which alerts fired and keeps them in the local index. This is the first step towards incident records that open from monitoring alerts; Grafana, Datadog and CloudWatch follow.\n\n- **One item each time an alert goes off**, however many servers it fires on. Alerts are told apart by name, service, environment and severity; no other label is stored. Quiet for 10 minutes closes the item, firing again within 30 minutes opens it again. The first run reads the last 24 hours.\n- **Muted alerts are told apart** when Alertmanager's address is known: silences, inhibitions and mute times. Every doubt is \"unknown\", which counts as not muted.\n- **Which service:** the alert's `service` label (or the one named by the new `[monitoring] service_label`) is compared with the service's id and its new `alert_services` list. An alert of an environment the service is not deployed to is left out.\n- **What uses them:** search, the state history (`--at`), links to deployments, `--no-downstream-incident` (severe and unmuted ones only) and `alert_fired` watchers (unmuted ones).\n- **Plain `http://`** is accepted only without a token or password, and only after a yes (`--allow-http`), because somebody on that network could read, invent or hide alerts.\n\nThe connector only reads, has no tools and needs no schema change. The page `connectors/prometheus.mdx` describes setup and limits.\n\n## Who must act\n\nNobody has to change anything to keep working. If you connect Prometheus and have an `alert_fired` watcher that names no service, it also fires for these alerts; a `service` filter keeps it as it was.\n\n## Not in this change\n\nIncident records and the on-call push from these alerts; the other three tools; live reads.\n\n## Testing\n\n- Each part was built with a test that failed first.\n- The connector ran against a real Prometheus 3.17.0 and Alertmanager 0.35.1 on Windows: 40 instances, a 40-second alert, a pending one, a silence, a restart in between, a right and a wrong password.\n- Thanos, Mimir and VictoriaMetrics were not tried.\n- A separate review of the whole branch found 13 points, among them silences made to be slow, a server clock set back, and two sign-ins at once. All are repaired, each with a test where code changed. After that the real servers were asked only once more, for the new sign-in request to Alertmanager.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-30T02:50:38+02:00",
+          "tree_id": "25dc3c56c073729e2a44703263a34a91b2bd54b2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8494298ada79074312b2bb2783ae2e5bff9638ee"
+        },
+        "date": 1798592566702,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 201.8584992499942,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 201.13111174999685,
             "unit": "ms"
           }
         ]
