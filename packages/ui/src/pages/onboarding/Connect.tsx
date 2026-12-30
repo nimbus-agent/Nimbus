@@ -33,7 +33,7 @@ const POLL_MS = 2000;
 /**
  * The connectors the gateway suggests (the chosen pack's, or the neutral default), each signed in
  * its own way: the browser for OAuth connectors, an inline form for Jira/Confluence and
- * monday.com, a terminal command for the rest. Connection state is polled from `connector.listStatus`. Nothing navigates
+ * monday.com and Azure DevOps, a terminal command for the rest. Connection state is polled from `connector.listStatus`. Nothing navigates
  * on its own — the owner may still be signing in a second connector.
  */
 export function Connect(): ReactNode {

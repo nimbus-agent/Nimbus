@@ -13,6 +13,26 @@ const TYPES_MAX_AGE_MS = 24 * 60 * 60_000;
 /** The ticket types of each project already read, by organization and project; kept in memory only. */
 export type TypesMemory = Map<string, { readonly at: number; readonly types: TicketTypes }>;
 
+type TypesWanted = {
+  readonly org: string;
+  readonly projectId: string;
+  readonly now: number;
+  readonly memory: TypesMemory;
+};
+
+/** The ticket types of one project, from memory when they were read within the last day. */
+export async function typesOf(
+  ask: AdoAsk,
+  { org, projectId, now, memory }: TypesWanted,
+): Promise<TicketTypes> {
+  const key = `${org}/${projectId}`;
+  const known = memory.get(key);
+  if (known !== undefined && now - known.at <= TYPES_MAX_AGE_MS) return known.types;
+  const types = await readTicketTypes(ask, projectId);
+  memory.set(key, { at: now, types });
+  return types;
+}
+
 export type AdoRunDeps = {
   readonly ctx: SyncContext;
   readonly creds: AdoCreds;
@@ -59,14 +79,9 @@ export class AdoRun {
   }
 
   async placeOf(project: ProjectState): Promise<TicketPlace> {
-    const { memory } = this.#deps;
-    const key = `${this.org}/${project.id}`;
     const now = this.now();
-    let known = memory.get(key);
-    if (known === undefined || now - known.at > TYPES_MAX_AGE_MS) {
-      known = { at: now, types: await readTicketTypes(this.ask, project.id) };
-      memory.set(key, known);
-    }
-    return { org: this.org, project, types: known.types, now };
+    const { memory } = this.#deps;
+    const types = await typesOf(this.ask, { org: this.org, projectId: project.id, now, memory });
+    return { org: this.org, project, types, now };
   }
 }

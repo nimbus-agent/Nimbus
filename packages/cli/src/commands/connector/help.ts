@@ -35,7 +35,7 @@ Usage:
   nimbus connector writes status [--json]
   nimbus connector remove <service> [--yes]         Irreversible; prompts unless --yes
 
-Services (examples): google_drive, gmail, onedrive, outlook, teams, github, gitlab, linear, monday, jira, notion, confluence, jenkins, circleci, pagerduty, kubernetes
+Services (examples): google_drive, gmail, onedrive, outlook, teams, github, gitlab, linear, monday, azure_devops, jira, notion, confluence, jenkins, circleci, pagerduty, kubernetes
 
 OAuth PKCE — set env vars before nimbus start, or run for setup steps:
   nimbus connector auth google_drive --help    (gmail, google_calendar)

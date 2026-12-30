@@ -229,6 +229,11 @@ describe("targeted fetch closure", () => {
         },
         "https://acme.monday.com/boards/1/pulses/10",
       ],
+      [
+        "azure_devops",
+        { "azure_devops.token": "t", "azure_devops.org": "acme", "azure_devops.user_id": "u-1" },
+        "https://dev.azure.com/acme/Payments/_workitems/edit/7",
+      ],
     ])("%s: a supported URL is fetched and ledgered", async (service, secrets, url) => {
       const h = boot(await vaultWith(secrets));
       expect(await h.fetchItem(url)).toEqual({ status: "indexed", itemId: `item-${service}` });
@@ -268,6 +273,11 @@ describe("targeted fetch closure", () => {
           "monday.base_url": "https://acme.monday.com",
         },
         "https://acme.monday.com/boards/1",
+      ],
+      [
+        "azure_devops",
+        { "azure_devops.token": "t", "azure_devops.org": "acme", "azure_devops.user_id": "u-1" },
+        "https://dev.azure.com/other/Payments/_workitems/edit/7",
       ],
     ])(
       "%s: an unsupported URL is declined before any ledger row",

@@ -22,6 +22,7 @@ import {
 import { applyPrometheusConnectorAuth } from "./auth-appliers-prometheus.ts";
 import { applySnowflakeConnectorAuth } from "./auth-appliers-snowflake.ts";
 import {
+  applyAzureDevopsConnectorAuth,
   applyBitbucketConnectorAuth,
   applyCircleciConnectorAuth,
   applyConfluenceConnectorAuth,
@@ -42,6 +43,7 @@ type ConnectorPatAuthParamApplier = (p: ConnectorAuthParams, f: ConnectorFlags) 
 const CONNECTOR_AUTH_PARAM_APPLIERS = {
   linear: (p, f) => applyLinearConnectorAuth(p, f.token),
   monday: (p, f) => applyMondayConnectorAuth(p, f.token),
+  azure_devops: (p, f) => applyAzureDevopsConnectorAuth(p, f.token, f.org),
   github: (p, f) => applyGithubConnectorAuth(p, f.token, f.apiBase),
   circleci: (p, f) => applyCircleciConnectorAuth(p, f.token),
   pagerduty: (p, f) => applyPagerdutyConnectorAuth(p, f.token, f.username),

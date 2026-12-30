@@ -85,6 +85,29 @@ export function applyMondayConnectorAuth(p: ConnectorAuthParams, token: string |
   );
 }
 
+export function applyAzureDevopsConnectorAuth(
+  p: ConnectorAuthParams,
+  token: string | undefined,
+  orgFlag: string | undefined,
+): void {
+  const org = orgFlag ?? firstEnvTrimmed(["NIMBUS_AZURE_DEVOPS_ORG"]);
+  if (org === "") {
+    throw new Error(
+      "Azure DevOps needs the organization: nimbus connector auth azure_devops --org <name> --token <token>  (or set NIMBUS_AZURE_DEVOPS_ORG)",
+    );
+  }
+  const name = /^[A-Za-z0-9-]+$/.test(org) ? org : "<organization>";
+  p.org = org;
+  p.personalAccessToken = requirePatFromFlagsOrEnv(
+    token,
+    ["NIMBUS_AZURE_DEVOPS_TOKEN"],
+    [
+      "Azure DevOps needs a personal access token: nimbus connector auth azure_devops --org <name> --token <token>  (or set NIMBUS_AZURE_DEVOPS_TOKEN)",
+      `  Make one for this organization, with the right Work Items (Read): https://dev.azure.com/${name}/_usersSettings/tokens`,
+    ].join("\n"),
+  );
+}
+
 export function applyGithubConnectorAuth(
   p: ConnectorAuthParams,
   token: string | undefined,

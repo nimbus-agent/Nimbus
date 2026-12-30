@@ -58,6 +58,15 @@ export class AdoNotAllowed extends Error {
   }
 }
 
+/** Whether a request failed with this status: a failure's text is built from the two and nothing else. */
+export function isHttpFailure(err: unknown, what: string, status: number): boolean {
+  return err instanceof Error && err.message === httpFailed(what, status).message;
+}
+
+export function isUnreachable(err: unknown, what: string): boolean {
+  return err instanceof Error && err.message === unreachable(what).message;
+}
+
 function seconds(raw: string | null): number {
   const n = raw === null ? 0 : Number(raw);
   return Number.isFinite(n) && n > 0 ? n * 1000 : 0;

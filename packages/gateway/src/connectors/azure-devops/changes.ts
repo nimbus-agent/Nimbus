@@ -1,18 +1,13 @@
 /** The change stream of each project: every ticket made, changed or deleted since the place kept in the cursor. */
 
 import { itemPrimaryKey } from "../../index/item-store.ts";
-import {
-  httpFailed,
-  mayNotRead,
-  roundFailed,
-  unexpectedAnswer,
-} from "../../sync/request-failed.ts";
+import { mayNotRead, roundFailed, unexpectedAnswer } from "../../sync/request-failed.ts";
 import { SyncRequestFailedError } from "../../sync/types.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
 import { asRecord, extractRecords, numberField, stringField } from "../unknown-record.ts";
 import { encodeCursor, type ProjectState } from "./cursor.ts";
 import { type AdoProject, type TicketPlace, upsertTicket } from "./item-row.ts";
-import { AdoNotAllowed } from "./request.ts";
+import { AdoNotAllowed, isHttpFailure } from "./request.ts";
 import type { AdoRun } from "./run.ts";
 
 const SERVICE_ID = "azure_devops";
@@ -113,7 +108,7 @@ async function readProject(run: AdoRun, project: ProjectState): Promise<boolean>
 
 /** Azure DevOps refuses a place it no longer knows with a 400; the stream then begins anew. */
 function placeRefused(err: SyncRequestFailedError, project: ProjectState): boolean {
-  return project.token !== undefined && err.message === httpFailed(WHAT, 400).message;
+  return project.token !== undefined && isHttpFailure(err, WHAT, 400);
 }
 
 /** Notes why this project gave nothing. An error that is not about this one project goes on. */

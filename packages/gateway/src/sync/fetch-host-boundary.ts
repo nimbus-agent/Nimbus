@@ -8,7 +8,8 @@ import type { NimbusVault } from "../vault/nimbus-vault.ts";
  * adding a service here without landing its `fetchOne` implementation at the dispatch table is a
  * compile error, not a silent runtime gap.
  */
-export type FetchableService = "github" | "gitlab" | "bitbucket" | "jenkins" | "jira" | "monday";
+export type FetchableService =
+  "github" | "gitlab" | "bitbucket" | "jenkins" | "jira" | "monday" | "azure_devops";
 
 /**
  * Static SaaS hosts. EXACT hosts only — there is no wildcard, no suffix match and no
@@ -33,6 +34,7 @@ export const SAAS_HOSTS: Readonly<Record<string, FetchableService>> = Object.fre
   "github.com": "github",
   "gitlab.com": "gitlab",
   "bitbucket.org": "bitbucket",
+  "dev.azure.com": "azure_devops",
 });
 
 /**
@@ -49,6 +51,7 @@ const FETCHABLE_SERVICES = Object.keys({
   jenkins: 0,
   jira: 0,
   monday: 0,
+  azure_devops: 0,
 } satisfies Record<FetchableService, number>) as readonly FetchableService[];
 
 /**
@@ -80,6 +83,8 @@ async function credentialSecret(
       return readConnectorSecret(vault, "jira", "api_token");
     case "monday":
       return readConnectorSecret(vault, "monday", "api_token");
+    case "azure_devops":
+      return readConnectorSecret(vault, "azure_devops", "token");
   }
 }
 
@@ -108,6 +113,13 @@ async function extraRequiredSecretsPresent(
     case "monday": {
       const userId = await readConnectorSecret(vault, "monday", "user_id");
       return userId !== null && userId.trim() !== "";
+    }
+    case "azure_devops": {
+      const [org, userId] = await Promise.all([
+        readConnectorSecret(vault, "azure_devops", "org"),
+        readConnectorSecret(vault, "azure_devops", "user_id"),
+      ]);
+      return (org ?? "").trim() !== "" && (userId ?? "").trim() !== "";
     }
     case "github":
     case "gitlab":
@@ -142,6 +154,8 @@ async function selfHostedOriginSecret(
       return readConnectorSecret(vault, "monday", "base_url");
     case "github":
     case "bitbucket":
+    // Its host is the same for every organization; which one an address names is checked by `urlIsSupported`.
+    case "azure_devops":
       return null;
   }
 }
@@ -208,7 +222,12 @@ async function resolveServiceConfig(
   service: FetchableService,
 ): Promise<
   | { readonly configured: false }
-  | { readonly configured: true; readonly selfHostedHost: string | null }
+  | {
+      readonly configured: true;
+      readonly selfHostedHost: string | null;
+      /** A second address of the same account, beside the static one. */
+      readonly alsoHost?: string;
+    }
 > {
   const credential = await credentialSecret(vault, service);
   if (credential === null || credential.trim() === "") {
@@ -221,6 +240,13 @@ async function resolveServiceConfig(
   if (service === "github") {
     const github = await githubSelfHostedHost(vault);
     return github.ok ? { configured: true, selfHostedHost: github.host } : { configured: false };
+  }
+
+  if (service === "azure_devops") {
+    // The older address of the same organization; links in tickets and mails still use it.
+    const org = await readConnectorSecret(vault, "azure_devops", "org");
+    const alsoHost = `${(org ?? "").trim().toLowerCase()}.visualstudio.com`;
+    return { configured: true, selfHostedHost: null, alsoHost };
   }
 
   const origin = await selfHostedOriginSecret(vault, service);
@@ -337,6 +363,7 @@ export async function deriveFetchHostMap(
       continue;
     }
     claimHostsForService(map, ambiguousHosts, service, config.selfHostedHost);
+    if (config.alsoHost !== undefined) claimHost(map, ambiguousHosts, config.alsoHost, service);
   }
   return map;
 }

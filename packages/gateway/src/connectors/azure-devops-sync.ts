@@ -19,6 +19,7 @@ import {
 } from "../sync/types.ts";
 import { FIRST_SYNC_DAYS, readChanges } from "./azure-devops/changes.ts";
 import { type AdoCursor, decodeCursor, encodeCursor, freshCursor } from "./azure-devops/cursor.ts";
+import { fetchTicket } from "./azure-devops/fetch-one.ts";
 import { askMine, MINE_PER_PROJECT, replaceMyWork } from "./azure-devops/mine.ts";
 import { refreshProjects } from "./azure-devops/projects.ts";
 import { type AdoCreds, type AdoFetch, AdoNotAllowed } from "./azure-devops/request.ts";
@@ -26,7 +27,13 @@ import { AdoRun, type TypesMemory } from "./azure-devops/run.ts";
 import { defaultSyncIntervalMsForService } from "./connector-catalog.ts";
 
 export { type AzureDevopsReport, azureDevopsReport } from "./azure-devops/cursor.ts";
-export type { AdoFetch } from "./azure-devops/request.ts";
+export {
+  azureDevopsConfiguredOrg,
+  azureDevopsFetchOneUrlIsSupported,
+} from "./azure-devops/fetch-one.ts";
+export { parseOrg } from "./azure-devops/org.ts";
+export { type AdoFetch, AdoNotAllowed, isHttpFailure } from "./azure-devops/request.ts";
+export { lookUpTokenOwner, SIGN_IN_WHAT } from "./azure-devops/sign-in.ts";
 
 const SERVICE_ID = "azure_devops";
 
@@ -120,11 +127,20 @@ export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
   };
 
   const { sync: run, abortForRemoval } = stoppableSync(sync);
+  // Counted, not a flag: the same object may be registered again after a new sign-in.
+  let removals = 0;
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: defaultSyncIntervalMsForService(SERVICE_ID),
     initialSyncDepthDays: FIRST_SYNC_DAYS,
     sync: run,
-    abortForRemoval,
+    fetchOne: (ctx, url) => {
+      const at = removals;
+      return fetchTicket(ctx, url, { config, memory, now, fetch, removed: () => removals !== at });
+    },
+    abortForRemoval: async () => {
+      removals += 1;
+      await abortForRemoval();
+    },
   };
 }

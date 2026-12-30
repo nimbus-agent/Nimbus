@@ -130,6 +130,16 @@ test("a source right before the kind limits a question that names a time", () =>
   }
 });
 
+describe("Azure DevOps", () => {
+  test.each([
+    "Which Azure DevOps tickets were updated this week?",
+    "Which open azure devops tickets are Dana's?",
+    "only Azure DevOps",
+  ])("%s names Azure DevOps, not Azure", (question) => {
+    expect(questionSources(question)?.services).toEqual(["azure_devops"]);
+  });
+});
+
 describe("monday.com", () => {
   test.each([
     "What is due on Monday?",

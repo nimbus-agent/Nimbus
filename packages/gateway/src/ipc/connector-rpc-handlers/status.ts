@@ -1,3 +1,4 @@
+import { azureDevopsConfiguredOrg, azureDevopsReport } from "../../connectors/azure-devops-sync.ts";
 import {
   BITBUCKET_APP_PASSWORD_DEPRECATION,
   readBitbucketVaultCredential,
@@ -89,6 +90,27 @@ function withMondayDetail(ctx: ConnectorRpcHandlerContext, hit: ConnectorRpcHit)
   return { kind: "hit", value: { ...(hit.value as object), ...detail } };
 }
 
+/** `connector.status` for Azure DevOps: the organization, and the projects whose tickets could not be read. */
+async function withAzureDevopsDetail(
+  ctx: ConnectorRpcHandlerContext,
+  hit: ConnectorRpcHit,
+): Promise<ConnectorRpcHit> {
+  const organization = await azureDevopsConfiguredOrg(ctx.vault);
+  const report = azureDevopsReport(
+    loadSchedulerState(ctx.localIndex.getDatabase(), "azure_devops")?.cursor ?? null,
+  );
+  const detail =
+    report === null
+      ? {}
+      : {
+          projects: report.projects,
+          projectsNotAllowed: report.notAllowed,
+          projectsNotFound: report.missing,
+          projectsFailed: report.failed,
+        };
+  return { kind: "hit", value: { ...(hit.value as object), organization, ...detail } };
+}
+
 /**
  * `connector.status` for a GitHub service adds `instance`: the GitHub Enterprise Server HOST the
  * connector is connected to (never the URL, never a credential), only when a valid
@@ -102,6 +124,7 @@ export async function withConfiguredInstance(
   const githubFamily = withCompanions("github");
   if (row?.serviceId === "bitbucket") return withBitbucketCredential(ctx, hit);
   if (row?.serviceId === "monday") return withMondayDetail(ctx, hit);
+  if (row?.serviceId === "azure_devops") return withAzureDevopsDetail(ctx, hit);
   if (typeof row?.serviceId !== "string" || !githubFamily.includes(row.serviceId)) return hit;
   const base = resolveGithubBase(await readConnectorSecret(ctx.vault, "github", "api_base"));
   if (!base.ok || base.host === null) return hit;

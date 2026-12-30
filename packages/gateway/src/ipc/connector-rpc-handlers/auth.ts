@@ -218,19 +218,20 @@ export function connectorAuthUnavailableMessage(id: ConnectorServiceId): string 
 /** How a client should offer a connector's sign-in during onboarding (role packs P5, presentation). */
 export type ConnectorSignInKind = CatalogSignInKind;
 
+/** One personal token (Azure DevOps: and the organization), which the desktop takes in fields of its own. */
+const TOKEN_SIGN_IN: ReadonlySet<string> = new Set(["monday", "azure_devops"]);
 const ATLASSIAN_SIGN_IN: ReadonlySet<string> = new Set(["jira", "confluence"]);
 
 /**
  * Derived from the SAME table `handleConnectorAuth` dispatches on, so it cannot drift from the
  * handler: `browser` is exactly the ids that reach the OAuth PKCE arm (no PAT handler and
  * `connectorAuthUnavailableMessage` null); `atlassian` the two `parseAtlassianSiteCredentials` arms;
- * `token` monday.com; `local` the sources this handler refuses, with nothing to sign in to;
+ * `token` monday.com and Azure DevOps; `local` the sources this handler refuses, with nothing to sign in to;
  * everything else, an unknown id included, is set up from a terminal.
  */
 export function connectorSignInKind(id: string): ConnectorSignInKind {
   if (ATLASSIAN_SIGN_IN.has(id)) return "atlassian";
-  // One personal token, which the desktop takes in a field of its own.
-  if (id === "monday") return "token";
+  if (TOKEN_SIGN_IN.has(id)) return "token";
   if (isGatewaySyncableServiceId(id)) return "local";
   const sid = normalizeConnectorServiceId(id);
   if (sid === null || sid !== id) return "terminal";
