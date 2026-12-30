@@ -524,8 +524,8 @@ nimbus team namespace grant <ns> <peerId> <role> [--standing]         # grant a 
 nimbus team namespace revoke <ns> <peerId>
 nimbus team query <ns> <peerId> "<purpose>"           # federated query against a peer's namespace
 nimbus team who-knows <peerId> "<query>"              # content-free expertise routing
-nimbus team consent <requestId> approve|deny          # answer an inbound federated-query consent request
-nimbus team listen                                    # stream + answer inbound consent requests
+nimbus team listen                                    # show and answer everything colleagues (and the chat bot) ask you
+nimbus team consent <requestId> approve|deny          # answer one request to read a namespace, or to erase, by its id
 
 # Team Vault + delegated/quorum HITL (Slice 2)
 nimbus team vault put <entry> <service> --secret key=value   # store a team-shared secret
@@ -535,8 +535,8 @@ nimbus team vault list
 nimbus team invoke <peerId> <entry> <toolId> --purpose "<why>" [--args <json>]   # team-credentialed invoke
 nimbus team delegate <peerId> --scope kind:value --expires <seconds>             # delegate HITL approval
 nimbus team delegations                               # list active delegations
-nimbus team approve <requestId> [--as <peerId>]       # answer a (possibly delegated) HITL request
-nimbus team deny <requestId> [--as <peerId>]
+nimbus team approve|deny <requestId>                  # answer one vote or delegated decision, in your own name; exit 1 = nothing waits
+nimbus preflight approve|deny <requestId>             # answer one preflight request of a colleague
 nimbus team audit <namespace> [--purpose "<why>"] [--since <unixMs>]   # merged cross-gateway audit timeline
 nimbus team purge --user <externalId> [--yes]         # GDPR-purge a user across the team index (Slice 4)
 ```

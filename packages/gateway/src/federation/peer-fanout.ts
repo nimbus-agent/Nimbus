@@ -3,6 +3,7 @@ import type { KnownNamespaceStore } from "../index/known-namespace-store.ts";
 import type { LanPeerRow, LocalIndex } from "../index/local-index.ts";
 import { sendFederatedOverWire } from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
+import { oneLine } from "../util/one-line.ts";
 import { lanLinkFor } from "./lan-link.ts";
 import { PREFLIGHT_ANSWER_MS, PROGRAM_ANSWER_MS } from "./question-window.ts";
 import type { ExpertiseRank, FederatedItem } from "./types.ts";
@@ -187,12 +188,7 @@ export async function fanOutExpertise(
   return { perPeer, gaps };
 }
 
-/** A peer's text, made safe for one `## Gaps` bullet: one line, at most `max` characters. */
-function oneLine(s: string, max: number): string {
-  const flat = s.replaceAll(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
-}
-
+/** A peer's text goes into one `## Gaps` bullet as one line of at most this many characters. */
 const PROBE_ERROR_MAX = 80;
 const PROBE_THROWN_MAX = 300;
 

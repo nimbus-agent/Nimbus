@@ -125,7 +125,7 @@ async function dispatchPhase4CoreGroup(
   if (costWriteOutcome !== phase4RpcSkipped) return costWriteOutcome;
   const accessOutcome = await tryDispatchAccessRpc(ctx, method, params, clientId);
   if (accessOutcome !== phase4RpcSkipped) return accessOutcome;
-  return tryDispatchFederationRpc(ctx, method, params);
+  return tryDispatchFederationRpc(ctx, method, params, clientId);
 }
 
 /**
@@ -141,7 +141,7 @@ async function dispatchPhase4TeamMetricsGroup(
 ): Promise<unknown> {
   const teamVaultOutcome = await tryDispatchTeamVaultRpc(ctx, method, params, clientId);
   if (teamVaultOutcome !== phase4RpcSkipped) return teamVaultOutcome;
-  const hitlOutcome = await tryDispatchHitlRpc(ctx, method, params);
+  const hitlOutcome = await tryDispatchHitlRpc(ctx, method, params, clientId);
   if (hitlOutcome !== phase4RpcSkipped) return hitlOutcome;
   const identityOutcome = await tryDispatchIdentityRpc(ctx, method, params);
   if (identityOutcome !== phase4RpcSkipped) return identityOutcome;

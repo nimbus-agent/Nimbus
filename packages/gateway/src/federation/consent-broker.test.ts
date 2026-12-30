@@ -9,7 +9,8 @@ test("request broadcasts and resolves on respond(approved=true)", async () => {
   broker.setBroadcast((method, params) => sent.push({ method, params }));
   const p = broker.requestVerdict(QUERY, 1000);
   const requestId = broker.pendingIds()[0] as string;
-  expect(sent).toEqual([{ method: "federation.consentRequest", params: { requestId, ...QUERY } }]);
+  const params = { ...QUERY, requestId, expiresAtMs: expect.any(Number) };
+  expect(sent).toEqual([{ method: "federation.consentRequest", params }]);
   broker.respond(requestId, true);
   expect(await p).toBe("approved");
 });

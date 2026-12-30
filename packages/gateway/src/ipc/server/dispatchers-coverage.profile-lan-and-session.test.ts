@@ -73,8 +73,8 @@ describe("tryDispatchLanRpc — additional switch arms + optional branches", () 
     const localIndex = new LocalIndex(trackedDb());
     const ctx = makeCtx({ localIndex });
     // First grant, then revoke
-    await tryDispatchLanRpc(ctx, "lan.grantWrite", { peerId: "p1" });
-    const out = (await tryDispatchLanRpc(ctx, "lan.revokeWrite", { peerId: "p1" })) as Record<
+    await tryDispatchLanRpc(ctx, "lan.grantWrite", { peerId: "p1" }, "c");
+    const out = (await tryDispatchLanRpc(ctx, "lan.revokeWrite", { peerId: "p1" }, "c")) as Record<
       string,
       unknown
     >;
@@ -84,7 +84,7 @@ describe("tryDispatchLanRpc — additional switch arms + optional branches", () 
   test("lan.removePeer with peerId succeeds", async () => {
     const localIndex = new LocalIndex(trackedDb());
     const ctx = makeCtx({ localIndex });
-    const out = (await tryDispatchLanRpc(ctx, "lan.removePeer", { peerId: "p2" })) as Record<
+    const out = (await tryDispatchLanRpc(ctx, "lan.removePeer", { peerId: "p2" }, "c")) as Record<
       string,
       unknown
     >;
@@ -102,7 +102,7 @@ describe("tryDispatchLanRpc — additional switch arms + optional branches", () 
       consumeAt: () => false,
     } as unknown as PairingWindow;
     const ctx = makeCtx({ lanPairingWindow: pairingWindowMock });
-    const out = (await tryDispatchLanRpc(ctx, "lan.getStatus", {})) as Record<string, unknown>;
+    const out = (await tryDispatchLanRpc(ctx, "lan.getStatus", {}, "c")) as Record<string, unknown>;
     expect(out["pairingOpen"]).toBe(true);
   });
 
@@ -112,7 +112,7 @@ describe("tryDispatchLanRpc — additional switch arms + optional branches", () 
       listenAddr: () => ({ host: "127.0.0.1", port: 7474 }),
     } as unknown as NonNullable<ServerCtx["options"]["lanServer"]>;
     const ctx = makeCtx({ lanServer: fakeLanServer });
-    const out = (await tryDispatchLanRpc(ctx, "lan.getStatus", {})) as Record<string, unknown>;
+    const out = (await tryDispatchLanRpc(ctx, "lan.getStatus", {}, "c")) as Record<string, unknown>;
     expect(out["enabled"]).toBe(true);
     expect(out["listenAddr"]).toMatchObject({ host: "127.0.0.1", port: 7474 });
   });
@@ -127,8 +127,8 @@ describe("tryDispatchLanRpc — additional switch arms + optional branches", () 
       consume: () => false,
       consumeAt: () => false,
     } as unknown as PairingWindow;
-    const ctx = makeCtx({ lanPairingWindow: fakeWindow });
-    const out = (await tryDispatchLanRpc(ctx, "lan.openPairingWindow", {})) as Record<
+    const ctx = makeCtx({ lanPairingWindow: fakeWindow }, "cli");
+    const out = (await tryDispatchLanRpc(ctx, "lan.openPairingWindow", {}, "c")) as Record<
       string,
       unknown
     >;

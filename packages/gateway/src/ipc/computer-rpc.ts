@@ -19,7 +19,9 @@ import {
   type RpcMethodHandlerMap,
   type RpcMissOrHit,
 } from "./_lib/dispatch-by-method.ts";
+import { COMPUTER_RPC_BY_KIND } from "./_lib/owner-kinds.ts";
 import { requireNonEmptyStringParam, stringArrayAllOrNothing } from "./rpc-params.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 
 /** A `ComputerRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
 export class ComputerRpcError extends Error {
@@ -41,6 +43,12 @@ export interface ComputerRpcCtx {
   /** The owner-approval brokers this surface answers into (I35). */
   readonly envelopeConsent: CuEnvelopeConsentBroker;
   readonly actionConsent: CuActionConsentBroker;
+}
+
+/** The connection a call came from, as the server knows it: its id, and the kind it declared. */
+export interface ComputerCaller {
+  readonly clientId: string;
+  readonly kind: ClientKind;
 }
 
 /** One call's context: the calling connection and the gate deps bound to it. */
@@ -247,8 +255,15 @@ export function dispatchComputerRpc(
   method: string,
   params: unknown,
   ctx: ComputerRpcCtx,
-  clientId: string,
+  caller: ComputerCaller,
 ): Promise<RpcMissOrHit> {
+  const { clientId, kind } = caller;
+  if (Object.hasOwn(HANDLERS, method) && !COMPUTER_RPC_BY_KIND[kind]) {
+    throw new ComputerRpcError(
+      -32000,
+      `ERR_COMPUTER_CLI_ONLY: ${method} is only for the owner's CLI, on a connection that declared its kind`,
+    );
+  }
   const call: ComputerCallCtx = {
     clientId,
     // Built only for a method this surface serves; an unrelated method builds nothing.

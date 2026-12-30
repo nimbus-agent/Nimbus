@@ -17,6 +17,7 @@ import { FreeBusyLimiter } from "../../federation/free-busy-limiter.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
 import { scheduleConsent } from "../../federation/schedule-consent-broker.ts";
+import { TEAM_REQUEST_BROKERS } from "../../federation/team-requests.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import { generateBoxKeypair } from "../../ipc/lan-crypto.ts";
@@ -45,14 +46,9 @@ const remember = (_method: string, params: unknown): void => {
 beforeEach(async () => {
   w = await openFederationWire();
   asked = [];
-  preflightConsent.setBroadcast(remember);
-  scheduleConsent.setBroadcast(remember);
-  federationConsent.setBroadcast(remember);
-  delegatedApprovalBroker.setBroadcast((requestId) => asked.push(requestId));
-  quorumCoordinator.setBroadcast((requestId) => asked.push(requestId));
+  for (const broker of TEAM_REQUEST_BROKERS) broker.setBroadcast(remember);
 });
 afterEach(async () => {
-  scheduleConsent.setBroadcast(() => {});
   await w.close();
 });
 
@@ -116,7 +112,7 @@ const QUESTIONS: readonly Ask[] = [
     "a delegated decision",
     "federation.requestApproval",
     () => ({ actionType: "slack.message.post" }),
-    (id) => delegatedApprovalBroker.respond(id, "self", true),
+    (id) => delegatedApprovalBroker.respond(id, true),
     "hitl.delegate.answered",
   ],
   [

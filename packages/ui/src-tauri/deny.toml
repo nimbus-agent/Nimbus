@@ -53,24 +53,14 @@ ignore = [
   #     (the Linux gtk3 stack under tray-icon). Proc-macro, build-time only.
   #     Revisit when Tauri moves its tray stack off gtk-rs 0.18.
   "RUSTSEC-2024-0370",
-  # --- zvariant 5.15.1, zbus_names 4.3.5, zvariant_derive 5.15.1: unmaintained
+  # --- zvariant 5.15.2, zbus_names 4.3.5, zvariant_derive 5.15.1: unmaintained
   #     (folded into zbus upstream; no safe upgrade yet). Transitive via zbus
-  #     5.19.0 under tauri-plugin-single-instance 2.5.5, which reaches the
+  #     5.19.2 under tauri-plugin-single-instance 2.5.5, which reaches the
   #     running app over D-Bus on Linux (Phase 9 slice 2). Revisit when the
   #     plugin moves to a zbus without these crates.
   "RUSTSEC-2026-0370",
   "RUSTSEC-2026-0371",
   "RUSTSEC-2026-0372",
-  # --- zbus 5.19.0: a VULNERABILITY (medium), the only one ignored here. A
-  #     message with an unknown header field makes zbus stop reading, fixed in
-  #     6.9.0; no zbus 5 release has the fix. Linux only, and only through
-  #     tauri-plugin-single-instance 2.5.5, which asks for zbus 5. That plugin
-  #     uses the SESSION bus: only a program already running in the owner's own
-  #     session can send it, and it can then no longer hand a second start to
-  #     the running app. Delete this row, and the `--ignore` in security.yml,
-  #     when Cargo.lock holds no zbus below 6.9.0. The plugin must take zbus 6
-  #     first (tauri-apps/plugins-workspace#3759).
-  "RUSTSEC-2026-0724",
 ]
 
 [licenses]

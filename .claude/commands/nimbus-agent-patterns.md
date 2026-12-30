@@ -71,7 +71,7 @@ Three read-only agents that surface cross-colleague context by fanning the shipp
 
 **`janitor`** (`packages/gateway/src/agents/janitor.ts`) — IPC `agents.janitor`, CLI `nimbus janitor <resource-ref> [--idle-days N] [--cleanup <action.type>] [--allow-gaps] [--json]`. Flags idle cloud resources from the already-indexed graph and proposes a cleanup action; the action itself is HITL-gated at the executor (`I24` / `D18`), so the brief itself stays read-only.
 
-**`preflight`** (`packages/gateway/src/agents/preflight.ts`) — IPC `agents.preflight`, CLI `nimbus preflight <ref> --namespace <ns> [--strict] [--json]` (plus `nimbus preflight approve <request-id>` to respond to a federated request). Blast-radius preflight over a peer namespace before a change lands; read-only.
+**`preflight`** (`packages/gateway/src/agents/preflight.ts`) — IPC `agents.preflight`, CLI `nimbus preflight <ref> --namespace <ns> [--strict] [--json]` (plus `nimbus preflight approve|deny <request-id>` to answer a colleague's request, which `nimbus team listen` shows). Blast-radius preflight over a peer namespace before a change lands; read-only.
 
 ### Pre-mortem agent (Spine S1 — Local Brain)
 

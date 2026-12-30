@@ -53,7 +53,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:8787/metrics
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `nimbus_policy_signature_valid` | gauge | — | `1` if the active org policy signature verifies |
-| `nimbus_hitl_pending` | gauge | — | delegated and ChatOps approval requests waiting; not prompts in your CLI or app |
+| `nimbus_hitl_pending` | gauge | — | questions from colleagues and from the chat bot that wait for you; not prompts about your own actions |
 | `nimbus_audit_chain_length` | gauge | — | entries in the local audit chain |
 | `nimbus_connector_enabled` | gauge | `connector` | `1` if enabled and not blocked by policy |
 | `nimbus_peer_reachable` | gauge | `peer` | meant to be `1` if a federated peer is reachable; always `0` today ([#2734](https://github.com/nimbus-agent/Nimbus/issues/2734)) |
@@ -64,10 +64,10 @@ The bearer is the same vault-held token that guards the HTTP write surface
 unset the token resolves to `""` and every request gets `401` — the surface fails closed, it does not
 fall open.
 
-:::caution[Partial metric]
-`nimbus_hitl_pending` sums pending approvals and pending quorum requests, but the quorum term is
-currently hard-coded to `0` — the quorum coordinator exposes no pending-count accessor yet. The
-approvals term counts only delegated and ChatOps requests, not a prompt in your own CLI or app.
+:::note[What `nimbus_hitl_pending` counts]
+Everything that `nimbus team listen` would show you: requests to read a namespace, preflight checks,
+free/busy questions, votes, delegated decisions and the chat bot's questions. A prompt about something you
+started yourself, in the CLI or the desktop app, is not in it.
 :::
 
 ## Alerts worth setting

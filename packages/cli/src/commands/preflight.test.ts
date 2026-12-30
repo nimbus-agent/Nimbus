@@ -29,10 +29,18 @@ test("preflight run requires a ref and --namespace", () => {
   expect(() => parsePreflightArgs(["HEAD", "--namespace", "--json"])).toThrow();
 });
 
-test("preflight approve <id>", () => {
-  expect(parsePreflightArgs(["approve", "abc-123"])).toEqual({
-    mode: "approve",
+test.each([
+  ["approve", true],
+  ["deny", false],
+])("preflight %s <id>", (verb, approved) => {
+  expect(parsePreflightArgs([verb, "abc-123"])).toEqual({
+    mode: "respond",
+    approved,
     requestId: "abc-123",
   });
-  expect(() => parsePreflightArgs(["approve"])).toThrow();
+  for (const rest of [[], [""], ["--json"]]) {
+    expect(() => parsePreflightArgs([verb, ...rest])).toThrow(
+      `Usage: nimbus preflight ${verb} <request-id>`,
+    );
+  }
 });

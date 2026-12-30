@@ -31,7 +31,7 @@ export type TeamCommand =
       expires: number;
     }
   | { kind: "delegations" }
-  | { kind: "respond"; requestId: string; approved: boolean; as: string }
+  | { kind: "respond"; requestId: string; approved: boolean }
   | { kind: "audit"; namespace: string; purpose: string; sinceMs: number }
   | { kind: "purge"; externalId: string; yes: boolean };
 
@@ -43,14 +43,13 @@ export interface TeamRpcClient {
 /**
  * The full client surface the connect → dispatch → disconnect orchestration needs: {@link
  * TeamRpcClient} plus the connection lifecycle and notification registration. {@link IPCClient}
- * satisfies it; injectable so {@link dispatchTeamCommand} / {@link runTeamWithIo} / the consent
- * listener are unit-testable with a fake.
+ * satisfies it; injectable so {@link dispatchTeamCommand} / {@link runTeamWithIo} / the listener are
+ * unit-testable with a fake.
  */
 export interface TeamClient extends TeamRpcClient {
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   onNotification(method: string, handler: (params: unknown) => void): void;
+  /** Called once when the gateway is gone. */
+  onClose(handler: (err: Error) => void): void;
 }
-
-/** The `confirm`-shaped prompt the consent listener uses, injected so the decision logic is unit-testable. */
-export type ConfirmPrompt = (opts: { message: string }) => Promise<boolean | symbol>;

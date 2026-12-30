@@ -16,8 +16,6 @@ import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.
 import { buildDelegatedRequestRemote } from "../../engine/delegated-request-remote.ts";
 import { DelegationStore } from "../../engine/delegation-store.ts";
 import type { ExecutorDelegationDep } from "../../engine/executor.ts";
-import { quorumCoordinator } from "../../engine/quorum/quorum-singleton.ts";
-import { federationConsent } from "../../federation/consent-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../federation/federation-identity.ts";
 import { buildFederationRuntime } from "../../federation/federation-runtime.ts";
 import { buildFederationLanServer } from "../../federation/federation-server.ts";
@@ -28,6 +26,7 @@ import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
 import { appendPreflightAudit, defaultRunCommand } from "../../federation/preflight-gate.ts";
 import { PROGRAM_ANSWER_MS } from "../../federation/question-window.ts";
 import { scheduleConsent } from "../../federation/schedule-consent-broker.ts";
+import { TEAM_REQUEST_BROKERS } from "../../federation/team-requests.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { createIpcServer } from "../../ipc/index.ts";
@@ -57,11 +56,8 @@ import { explainTakenPort } from "../port-in-use.ts";
 import { oldWireNotices } from "./lan-old-wire-notice.ts";
 import { type AdvertiseLog, advertiseUnlessPanicked } from "./mdns-advertise.ts";
 import { isBootedOperatorValid } from "./operator-validity.ts";
+import { type KindNotifier, ownerPromptSend } from "./owner-prompt-send.ts";
 import { forwardShareApproval } from "./share-consent-wiring.ts";
-
-export function asBroadcastParams(params: unknown): Record<string, unknown> {
-  return typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
-}
 
 /** Actionable local-operator sync error (Wave 7b). The localOperator path may surface a distinct,
  *  actionable message (no cross-principal leak on the operator's own machine) — the peer path stays
@@ -240,11 +236,11 @@ export async function bootFederationIntoIpcOpts(
     // the server the requested key belongs to.
     isConnectorAllowed,
   };
-  ipcOpts.teamVault = teamVault;
-  // Delegated HITL (Slice 2, I20). As a DELEGATE, this gateway answers an owner's routed approval by
-  // prompting its own local clients via the delegated-approval broker (CLI/UI `team approve` →
-  // federation.approvalRespond resolves it). As an OWNER, the executor gate routes a HITL action to
-  // an active delegate over the wire (delegationDep, threaded into run-ask).
+  // Delegated HITL (Slice 2, I20). As a DELEGATE, this gateway asks the person here through the
+  // delegated-approval broker (`nimbus team listen`), and their answer goes back as the result of
+  // federation.requestApproval. As an OWNER, the executor gate routes a HITL action to an active
+  // delegate over the wire (delegationDep, threaded into run-ask); the delegate's gateway checks its
+  // own sign-in, which cannot be seen from here.
   const delegationStore = new DelegationStore(db);
   const consentTimeoutMs = federationRuntime.consentTimeoutSeconds * 1000;
   const delegationDep: ExecutorDelegationDep = {
@@ -285,16 +281,9 @@ export async function bootFederationIntoIpcOpts(
     },
     // `nimbus panic` step 1: the shared latch refuses any restart of this listener once tripped.
     panicLatch: ipcOpts.panicLatch,
-    // I18 — the operator-validity guard for answers served OVER THE WIRE.
-    //
-    // Every federated gate already reads it (`gate-commons.ts`, `invoke-gate.ts`,
-    // `preflight-gate.ts` all test `ctx.identity?.enabled === true && !ctx.identity.isOperatorValid()`),
-    // and `ipc/server/dispatchers.ts` has always supplied it — but only on the LOCAL IPC path, i.e.
-    // the owner querying their own machine, the one case where it is not needed. This 14-key object
-    // literal did not include it, so `ctx.identity` was `undefined` for every peer-facing answer,
-    // `undefined?.enabled === true` was false, and the branch never executed: a gateway whose
-    // operator SSO session had been deprovisioned or expired past grace kept answering
-    // `federation.query` / `auditExport` / `invoke` / `preflight` instead of failing closed.
+    // I18 — the operator-validity guard for what this gateway answers a colleague. Every federated gate
+    // reads it, and this is its only producer: without it (as until 2026-08-16) a gateway whose operator
+    // was deprovisioned, or whose sign-in expired past grace, keeps answering.
     //
     // Late-bound, not captured: identity boots AFTER federation (see BootFederationOpts), so the
     // holder is read per call and fails closed until it is populated — the same shape
@@ -312,15 +301,12 @@ export async function bootFederationIntoIpcOpts(
     discovery: federationRuntime.discovery,
     pairing: federationRuntime.pairing,
     teamVault,
-    delegateApproval: async ({ actionType }, end) => {
-      const r = await delegatedApprovalBroker.request(
-        { prompt: `Approve delegated action: ${actionType}?` },
+    delegateApproval: ({ actionType, ownerPeerId }, end) =>
+      delegatedApprovalBroker.requestVerdict(
+        { source: "delegated", peerId: ownerPeerId, actionType },
         end.ms,
         end.gone,
-      );
-      if (r.kind === "timeout") return "no_answer";
-      return r.approved ? "approved" : "denied";
-    },
+      ),
     // I24 (Slice 6b): serve inbound preflights over the wire behind THIS owner's local HITL approval;
     // the command is resolved from local nimbus.toml only, never from the caller.
     preflight: {
@@ -405,37 +391,15 @@ export async function bootFederationIntoIpcOpts(
   return delegationDep;
 }
 
-export type IpcBroadcaster = Pick<ReturnType<typeof createIpcServer>, "broadcast">;
-
 /**
- * Federation's prompts reach the local owner and approvers through the live IPC broadcast; only
- * when federation booted (`bootFederationIntoIpcOpts` returned its delegation dep).
+ * What colleagues ask reaches the terminal and the desktop app of the person here, and no other program
+ * (I63): only those two can answer. Nothing is bound when federation did not boot
+ * (`bootFederationIntoIpcOpts` returned no delegation dep).
  */
-export function bindFederationBroadcasts(
-  ipc: IpcBroadcaster,
+export function bindFederationPrompts(
+  ipc: KindNotifier,
   federationBooted: ExecutorDelegationDep | undefined,
 ): void {
   if (federationBooted === undefined) return;
-  federationConsent.setBroadcast((method, params) =>
-    ipc.broadcast(method, asBroadcastParams(params)),
-  );
-  // I24 (Slice 6b): the inbound-preflight approval prompt reaches the local owner via the same
-  // broadcast channel; they answer with `nimbus preflight approve <id>` → federation.preflightRespond.
-  preflightConsent.setBroadcast((method, params) =>
-    ipc.broadcast(method, asBroadcastParams(params)),
-  );
-  // I17 (b): the inbound free/busy approval prompt reaches the owner's terminal the same way; they
-  // answer in `nimbus team listen` (or `nimbus team schedule-consent`), which calls scheduling.respond.
-  scheduleConsent.setBroadcast((method, params) =>
-    ipc.broadcast(method, asBroadcastParams(params)),
-  );
-  // Quorum (I21) + delegated-approval (I20) requests reach subscribers (local owner UI / approver
-  // poll) via the same broadcast channel as consent; remote responders answer over the wire
-  // through federation.quorumRespond / federation.approvalRespond.
-  quorumCoordinator.setBroadcast((requestId) =>
-    ipc.broadcast("federation.quorumRequest", { requestId }),
-  );
-  delegatedApprovalBroker.setBroadcast((requestId, prompt) =>
-    ipc.broadcast("federation.approvalRequest", { requestId, prompt }),
-  );
+  for (const broker of TEAM_REQUEST_BROKERS) broker.setBroadcast(ownerPromptSend(ipc));
 }

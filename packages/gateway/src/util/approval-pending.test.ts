@@ -6,12 +6,16 @@ import {
   CuActionConsentBroker,
   CuEnvelopeConsentBroker,
 } from "../computer-use/cu-consent-broker.ts";
-import { delegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
+import { DelegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
 import { QuorumCoordinator } from "../engine/quorum/quorum-coordinator.ts";
 import { ExecConsentBroker } from "../exec/exec-consent-broker.ts";
 import { FederationConsentBroker } from "../federation/consent-broker.ts";
 import { PreflightConsentBroker } from "../federation/preflight-consent-broker.ts";
 import { ScheduleConsentBroker } from "../federation/schedule-consent-broker.ts";
+import {
+  RAISE_TEAM_REQUEST,
+  resetTeamRequests,
+} from "../federation/testing/team-requests.test-helpers.ts";
 import { ConsentCoordinatorImpl } from "../ipc/consent.ts";
 import { setGatewayEventBroadcast } from "../ipc/gateway-events.ts";
 import { ShareConsentBroker } from "../share/share-consent-broker.ts";
@@ -56,6 +60,14 @@ const SENTINEL_INPUT = {
   hosts: [SENTINEL],
 };
 
+const SENTINEL_VOTE = {
+  peerId: SENTINEL,
+  entry: SENTINEL,
+  toolId: SENTINEL,
+  purpose: SENTINEL,
+  inputs: SENTINEL,
+};
+
 type Toast = { title: string; body: string };
 
 function capture(): Toast[] {
@@ -81,6 +93,7 @@ afterEach(() => {
 
 /** Every concrete broker the test can drive, keyed by class name. */
 const BROKER_CLASSES: Record<string, () => ConsentBroker<object>> = {
+  DelegatedApprovalBroker: () => new DelegatedApprovalBroker() as ConsentBroker<object>,
   ExecConsentBroker: () => new ExecConsentBroker() as ConsentBroker<object>,
   FederationConsentBroker: () => new FederationConsentBroker() as ConsentBroker<object>,
   PreflightConsentBroker: () => new PreflightConsentBroker() as ConsentBroker<object>,
@@ -146,6 +159,31 @@ describe("approvalKindLabel", () => {
         GENERIC_APPROVAL_KIND_LABEL,
       );
     }
+  });
+});
+
+describe("where the toast sends the owner", () => {
+  afterEach(resetTeamRequests);
+
+  test.each(Object.entries(RAISE_TEAM_REQUEST))(
+    "%s: to the command that shows it",
+    (method, raise) => {
+      const toasts = capture();
+      void raise(60_000);
+      expect(toasts.map((t) => t.body)).toEqual([
+        `Pending: ${BROKER_METHOD_LABELS[method]}. Run nimbus team listen in a terminal to answer it.`,
+      ]);
+    },
+  );
+
+  test("everything else: to Nimbus", () => {
+    const toasts = capture();
+    notifyApprovalPending({ source: "executor", actionType: "slack.message.post" });
+    notifyApprovalPending({ source: "broker", method: "exec.approvalRequest" });
+    expect(toasts.map((t) => t.body)).toEqual([
+      "Pending: slack.message.post. Open Nimbus to review it.",
+      "Pending: code execution. Open Nimbus to review it.",
+    ]);
   });
 });
 
@@ -332,45 +370,21 @@ describe("seam: ConsentBroker base (every subclass)", () => {
   });
 });
 
-describe("seam: quorum aggregator + delegated-approval broker (not ConsentBroker subclasses)", () => {
+describe("seam: quorum aggregator (not a ConsentBroker subclass)", () => {
   test("QuorumCoordinator.collect: one hop per vote request, none on respond, no request text", async () => {
     const toasts = capture();
-    const ids: string[] = [];
-    const q = new QuorumCoordinator((id) => {
-      ids.push(id);
-    });
-    const p = q.collect({ approvers: 1, windowMs: 60_000 });
+    const q = new QuorumCoordinator();
+    const p = q.collect({ ...SENTINEL_VOTE, approversNeeded: 1 }, { ms: 60_000 });
+    const id = q.pendingIds()[0] ?? "<no id>";
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.body).toContain(BROKER_METHOD_LABELS["federation.quorumRequest"] ?? "?");
     expect(toasts[0]?.body).not.toContain(GENERIC_APPROVAL_KIND_LABEL);
     // The request id is never in the toast either.
-    expect(toasts[0]?.body).not.toContain(ids[0] ?? "<no id>");
-    expect(q.respond(ids[0] ?? "", "peer-a", true)).toBe(true);
+    expect(toasts[0]?.body).not.toContain(id);
+    expect(q.respond(id, "peer-a", true)).toBe(true);
     expect((await p).outcome).toBe("approved");
     expect(toasts).toHaveLength(1);
     assertClean(toasts);
-  });
-
-  test("delegatedApprovalBroker.request: one hop, never the prompt", async () => {
-    const toasts = capture();
-    let id = "";
-    delegatedApprovalBroker.setBroadcast((requestId) => {
-      id = requestId;
-    });
-    try {
-      const p = delegatedApprovalBroker.request(
-        { prompt: `Approve delegated action: ${SENTINEL}?` },
-        60_000,
-      );
-      expect(toasts).toHaveLength(1);
-      expect(toasts[0]?.body).toContain(BROKER_METHOD_LABELS["federation.approvalRequest"] ?? "?");
-      expect(delegatedApprovalBroker.respond(id, "peer-a", false)).toBe(true);
-      expect(await p).toEqual({ kind: "answered", peerId: "peer-a", approved: false });
-      expect(toasts).toHaveLength(1);
-      assertClean(toasts);
-    } finally {
-      delegatedApprovalBroker.setBroadcast(() => {});
-    }
   });
 
   test("every hand-raised broker hop in the tree names a LABELLED method (total over call sites)", () => {
@@ -392,11 +406,8 @@ describe("seam: quorum aggregator + delegated-approval broker (not ConsentBroker
       }
     };
     walk(root);
-    // Negative control: the scan sees the two literal call sites that exist today.
-    expect(methods.map((m) => m.method).sort()).toEqual([
-      "federation.approvalRequest",
-      "federation.quorumRequest",
-    ]);
+    // Negative control: the scan sees the one literal call site that exists today.
+    expect(methods.map((m) => m.method)).toEqual(["federation.quorumRequest"]);
     for (const m of methods) {
       expect({ ...m, labelled: m.method in BROKER_METHOD_LABELS }).toEqual({
         ...m,

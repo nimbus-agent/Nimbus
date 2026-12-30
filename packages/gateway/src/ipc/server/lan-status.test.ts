@@ -18,7 +18,12 @@ test("lan.getStatus lists each peer's protocol and counts the v1 peers (FS2)", a
   const b = generateBoxKeypair().publicKey;
   index.addLanPeer({ peerId: "peer:aaaa", peerPubkey: a, direction: "inbound", protoVersion: 2 });
   index.addLanPeer({ peerId: "peer:bbbb", peerPubkey: b, direction: "outbound" });
-  const out = (await tryDispatchLanRpc(ctxWith({ localIndex: index }), "lan.getStatus", {})) as {
+  const out = (await tryDispatchLanRpc(
+    ctxWith({ localIndex: index }),
+    "lan.getStatus",
+    {},
+    "c",
+  )) as {
     peers: Array<{ peerId: string; direction: string; protoVersion: number }>;
     peersByProtocol: { v1: number; v2: number };
   };
@@ -33,7 +38,7 @@ test("lan.getStatus lists each peer's protocol and counts the v1 peers (FS2)", a
 });
 
 test("lan.getStatus without an index reports no peers and no floor (FS3)", async () => {
-  const out = (await tryDispatchLanRpc(ctxWith({}), "lan.getStatus", {})) as Record<
+  const out = (await tryDispatchLanRpc(ctxWith({}), "lan.getStatus", {}, "c")) as Record<
     string,
     unknown
   >;

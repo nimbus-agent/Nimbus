@@ -177,7 +177,8 @@ export async function tryDispatchComputerRpc(
   if (rpc === undefined) return phase4RpcSkipped;
   try {
     // The calling connection: its prompts go to it alone, and only its answer counts (I35, OR-MCU-2).
-    const out = await dispatchComputerRpc(method, params, rpc, clientId);
+    const caller = { clientId, kind: ctx.getClientKind(clientId) };
+    const out = await dispatchComputerRpc(method, params, rpc, caller);
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof ComputerRpcError) throw new RpcMethodError(e.rpcCode, e.message);

@@ -6,6 +6,7 @@ import type { StatusReaders } from "../../admin-status-rpc.ts";
 import { ConsentCoordinatorImpl } from "../../consent.ts";
 import { createStreamRegistry } from "../../engine-ask-stream.ts";
 import type { PolicyRpcCtx } from "../../policy-rpc.ts";
+import type { ClientKind } from "../client-kind.ts";
 import type { ServerCtx } from "../context.ts";
 
 export function makePolicyRpcCtx(overrides: Partial<PolicyRpcCtx> = {}): PolicyRpcCtx {
@@ -51,7 +52,10 @@ export function makeDb(): Database {
   return db;
 }
 
-export function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): {
+export function makeCtx(
+  overrides: Partial<ServerCtx["options"]> = {},
+  callerKind: ClientKind = "unknown",
+): {
   ctx: ServerCtx;
   notifications: Array<{ method: string; params: Record<string, unknown> }>;
 } {
@@ -70,7 +74,7 @@ export function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): {
     broadcastNotification: (method, params) => void notifications.push({ method, params }),
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
-    getClientKind: () => "unknown",
+    getClientKind: () => callerKind,
   };
   return { ctx, notifications };
 }

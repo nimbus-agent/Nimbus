@@ -297,7 +297,8 @@ describe("computer.* — reached through the chain, answered on either broker", 
     );
     expect(captured.methods).toEqual(["computer.actionRequest"]);
 
-    const { ctx } = harness({ computerRpcCtx: computerCtx(envelope, action) });
+    const computerRpcCtx = computerCtx(envelope, action);
+    const { ctx } = harness({ computerRpcCtx }, "disconnected", "cli");
     expect(
       await tryDispatchPhase4Rpc(
         ctx,
@@ -310,9 +311,8 @@ describe("computer.* — reached through the chain, answered on either broker", 
   });
 
   test("a ComputerRpcError keeps its code; a non-domain error is not remapped", async () => {
-    const { ctx } = harness({
-      computerRpcCtx: computerCtx(new CuEnvelopeConsentBroker(), new CuActionConsentBroker()),
-    });
+    const computerRpcCtx = computerCtx(new CuEnvelopeConsentBroker(), new CuActionConsentBroker());
+    const { ctx } = harness({ computerRpcCtx }, "disconnected", "cli");
     const err = await rpcErrorOf(tryDispatchPhase4Rpc(ctx, "computer.approvalRespond", {}, "c1"));
     expect(err.rpcCode).toBe(-32602);
     expect(err.message).toBe("ERR_INVALID_PARAMS: requestId (non-empty string) required");
@@ -323,9 +323,8 @@ describe("computer.* — reached through the chain, answered on either broker", 
         throw boom;
       }
     }
-    const { ctx: throwing } = harness({
-      computerRpcCtx: computerCtx(new ThrowingEnvelope(), new CuActionConsentBroker()),
-    });
+    const exploding = computerCtx(new ThrowingEnvelope(), new CuActionConsentBroker());
+    const { ctx: throwing } = harness({ computerRpcCtx: exploding }, "disconnected", "cli");
     expect(
       await rejectionOf(
         tryDispatchComputerRpc(throwing, "computer.approvalRespond", { requestId: "r" }, "c1"),

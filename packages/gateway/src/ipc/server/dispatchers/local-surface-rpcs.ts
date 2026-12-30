@@ -4,6 +4,7 @@ import { processListeners } from "../../../locality/listener-registry.ts";
 import { activePackSuggestedConnectors } from "../../../packs/pack-install.ts";
 import { scrubbedPino } from "../../../platform/gateway-log-file.ts";
 import { GATEWAY_VERSION } from "../../../version.ts";
+import { requireOwnerCaller } from "../../_lib/owner-answer.ts";
 import { CatalogRpcError, dispatchCatalogRpc } from "../../catalog-rpc.ts";
 import { dispatchChatopsRpc } from "../../chatops-rpc.ts";
 import { DataRpcError, dispatchDataRpc } from "../../data-rpc.ts";
@@ -340,10 +341,18 @@ function extractPeerId(rec: Record<string, unknown> | undefined): string {
   return peerId;
 }
 
-function handleLanLocalRpc(ctx: ServerCtx, method: string, params: unknown): unknown {
+function handleLanLocalRpc(
+  ctx: ServerCtx,
+  method: string,
+  params: unknown,
+  clientId: string,
+): unknown {
   const rec = asRecord(params);
   switch (method) {
     case "lan.openPairingWindow": {
+      // I63: whoever holds the code pairs a gateway of their own with this one.
+      const kind = ctx.getClientKind(clientId);
+      requireOwnerCaller(kind, method, "ERR_LAN_FORBIDDEN_CLIENT", RpcMethodError);
       const pw = requireLanPairingWindow(ctx);
       const { lanServer } = ctx.options;
       if (lanServer !== undefined && lanServer.listenAddr() === undefined) {
@@ -414,11 +423,12 @@ export function tryDispatchLanRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (!method.startsWith("lan.")) return Promise.resolve(phase4RpcSkipped);
   // `handleLanLocalRpc` is synchronous; `Promise.try` keeps the dispatcher-table contract, so its
   // `RpcMethodError` still arrives as a rejection.
-  return Promise.try(() => handleLanLocalRpc(ctx, method, params));
+  return Promise.try(() => handleLanLocalRpc(ctx, method, params, clientId));
 }
 
 export async function tryDispatchPolicyRpc(

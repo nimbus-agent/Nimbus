@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 import {
   dispatchTeamCommand,
   renderAuditTable,
@@ -269,6 +270,36 @@ describe("runTeamWithIo", () => {
     });
     expect(fake.connects).toBe(1);
     expect(fake.calls[0]).toEqual({ method: "federation.discover", params: {} });
+    expect(fake.disconnects).toBe(1);
+  });
+
+  it("listen asks on that connection until the gateway is gone, then disconnects", async () => {
+    const fake = fakeTeamClient({ requests: [] });
+    const streams = createStreamCapture();
+    streams.install();
+    try {
+      const listening = runTeamWithIo(["listen"], {
+        readGatewayState: async () => ({ pid: 1, socketPath: "/sock" }),
+        makeClient: () => fake.client,
+        exit: fakeExit,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(fake.disconnects).toBe(0);
+      fake.state.lose();
+      await listening;
+    } finally {
+      streams.restore();
+    }
+    expect(fake.notifications.map((n) => n.method).sort()).toEqual([
+      "federation.approvalRequest",
+      "federation.consentRequest",
+      "federation.preflightRequest",
+      "federation.quorumRequest",
+      "federation.scheduleRequest",
+    ]);
+    expect(streams.stdoutChunks.join("")).toContain("Listening for requests from your colleagues");
+    expect(streams.stderrChunks.join("")).toContain("The connection to the gateway is lost");
+    expect(process.exitCode).toBe(1);
     expect(fake.disconnects).toBe(1);
   });
 
