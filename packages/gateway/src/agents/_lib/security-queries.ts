@@ -13,6 +13,8 @@ import {
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { type GithubAlertCoverage, githubAlertCoverage } from "./github-alert-coverage.ts";
+import { githubAlertGaps } from "./github-alert-words.ts";
 import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
   coverageGaps,
@@ -140,8 +142,12 @@ function plural(n: number, unit: string): string {
 
 /** `high · reported by Snyk + Trivy · open 64 days · known exploit · fix in 4.17.21` (hardened parts). */
 export function reasonLine(r: RankedGroup): string {
+  // GitHub gives a leaked secret no rating of its own.
+  const ownRating = r.group.members.some(
+    (m) => m.source === "github_security" && m.kind === "secret",
+  );
   const parts: string[] = [
-    r.group.severity,
+    ownRating ? `${r.group.severity} (Nimbus's rating)` : r.group.severity,
     `reported by ${r.group.sources.map(sourceLabel).join(" + ")}`,
     `open ${plural(r.daysOpen, "day")}`,
   ];
@@ -283,6 +289,16 @@ function byServiceCounts(
     }));
 }
 
+function shownGithubCoverage(
+  db: Database,
+  { scope, repos }: Extract<Resolved, { ok: true }>,
+  now: number,
+): GithubAlertCoverage | null {
+  const found = githubAlertCoverage(db, scope.kind === "all" ? "all" : repos, now);
+  if (found === null) return null;
+  return { ...found, repos: found.repos.map((r) => ({ ...r, repoUrn: plain(r.repoUrn) })) };
+}
+
 export function buildSecurityBrief(
   db: Database,
   input: SecurityInput,
@@ -341,8 +357,9 @@ export function buildSecurityBrief(
   };
 
   const coverage = sourceCoverage(db);
-  const gaps: GapNote[] = coverageGaps(db, coverage);
   const scope = resolved.scope;
+  const github = shownGithubCoverage(db, resolved, deps.now);
+  const gaps: GapNote[] = [...coverageGaps(db, coverage), ...githubAlertGaps(github)];
   if (scope.kind === "all") gaps.push(...invalidRepoGaps(deps.views, plain, true));
   else if (scope.kind === "service") {
     gaps.push(
@@ -395,9 +412,13 @@ export function buildSecurityBrief(
     unattributed: { count: unattributedOpen.length, top: unattributedTop.map(line) },
     coverage: {
       sources: coverage,
-      reposWithoutFindings: reposWithoutFindings(db, resolved.repos, deps.projectRepos).map((r) =>
-        plain(r),
-      ),
+      reposWithoutFindings: reposWithoutFindings(
+        db,
+        resolved.repos,
+        deps.projectRepos,
+        deps.now,
+      ).map((r) => plain(r)),
+      github,
     },
   };
 }

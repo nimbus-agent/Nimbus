@@ -131,7 +131,7 @@ function buildSharedCredentialServices(): Readonly<Record<string, readonly Conne
   const out: Record<string, readonly ConnectorServiceId[]> = {
     [sharedOAuthKey("google")]: [...LIVE_GOOGLE_SERVICES] as ConnectorServiceId[],
     [sharedOAuthKey("microsoft")]: [...MICROSOFT_SERVICES] as ConnectorServiceId[],
-    "github.pat": ["github", "github_actions", "github_billing", "supply_chain"],
+    "github.pat": ["github", "github_actions", "github_billing", "github_security", "supply_chain"],
   };
   for (const map of [GOOGLE_SERVICE_VAULT_KEYS, MICROSOFT_SERVICE_VAULT_KEYS]) {
     for (const [service, key] of Object.entries(map)) {

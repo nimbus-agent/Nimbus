@@ -9,6 +9,7 @@ import { type FindingSeverity, forgeRepoUrns } from "../../security/findings/nor
 import { sourceLabel } from "../../security/findings/rank.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { githubAlertsRead } from "./github-alert-coverage.ts";
 import { connectorState } from "./posture-sources.ts";
 import { hardenedPlain } from "./render.ts";
 import { projectedSources } from "./security-coverage.ts";
@@ -199,6 +200,7 @@ export function deployCheckOf(
   db: Database,
   services: AffectedServices,
   window: { readonly from: number; readonly to: number },
+  nowMs?: number,
 ): SecurityIncidentBrief["deployCheck"] {
   const query = db.query(
     `SELECT COUNT(*) AS n FROM deployment_items
@@ -208,17 +210,17 @@ export function deployCheckOf(
     (sum, id) => sum + (query.get(id, window.from, window.to) as { n: number }).n,
     0,
   );
-  const scanners = projectedSources().map((s) => ({
-    label: sourceLabel(s),
-    state: connectorState(db, s).state,
-  }));
-  return {
-    deployments,
-    read: scanners.filter((s) => s.state === "ok").map((s) => s.label),
-    unread: scanners
-      .filter((s) => s.state !== "ok" && s.state !== "not_connected")
-      .map((s) => s.label),
-  };
+  const read: string[] = [];
+  const unread: string[] = [];
+  for (const source of projectedSources()) {
+    const { state } = connectorState(db, source);
+    if (state === "not_connected") continue;
+    // Of GitHub's own alerts it is known which repositories were read: a healthy sync alone does not say it.
+    const own = source === "github_security" ? githubAlertsRead(db, services.repos, nowMs) : true;
+    if (own === null) continue;
+    (state === "ok" && own ? read : unread).push(sourceLabel(source));
+  }
+  return { deployments, read, unread };
 }
 
 /** Deployments of the services in the window, the newest first, of those with an open critical or high finding now. */

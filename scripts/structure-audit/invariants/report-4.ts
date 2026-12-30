@@ -9,6 +9,7 @@ import { checkCostLineConfinement } from "./cost-line.ts";
 import { checkDepsReadConfinement } from "./deps-read.ts";
 import { checkEpisodicMemoryConfinement } from "./episodic-memory.ts";
 import { checkFreeBusyConfinement } from "./free-busy.ts";
+import { checkGithubSecretAlerts } from "./github-secret-alerts.ts";
 import { checkHoneytokenSites } from "./honeytoken-sites.ts";
 import { checkIacAwsCredentialConfinement } from "./iac-aws-credential.ts";
 import { checkIacCostAppenderConfinement } from "./iac-cost-egress.ts";
@@ -251,6 +252,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D59 Okta's events stored, read or indexed outside their one table and its doors (rule ${e.rule}); I73 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkGithubSecretAlerts(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D60 the secret GitHub found is asked for outside its one request file, not hidden, or read (rule ${e.rule}); I74 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

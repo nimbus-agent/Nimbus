@@ -24,7 +24,7 @@ const BROWSER_SIGN_IN_HELP: ReadonlyMap<string, string> = new Map([
 
 /** In the order of `nimbus connector help`. Each entry starts with the name to type. */
 export const FLAG_SIGN_IN_HELP: Readonly<Record<FlagSignInService, string>> = {
-  github: `GitHub: use --token or env NIMBUS_GITHUB_PAT (stored as vault key github.pat). Also registers GitHub Actions sync (service id github_actions) with the same PAT.
+  github: `GitHub: use --token or env NIMBUS_GITHUB_PAT (stored as vault key github.pat). Also registers GitHub Actions sync (service id github_actions) and GitHub's security alerts (service id github_security) with the same PAT.
   GitHub Enterprise Server: add --api-base https://ghe.example.com (stored as github.api_base; https only, one instance at a time, GHE.com is not supported). Re-running without --api-base returns to github.com.`,
   gitlab: `GitLab: use --token or env NIMBUS_GITLAB_PAT (gitlab.pat). Self-hosted: --api-base https://git.example.com/api/v4 (gitlab.api_base).`,
   bitbucket: `Bitbucket: --username <Atlassian email> --token <Atlassian API token> or env NIMBUS_BITBUCKET_EMAIL, NIMBUS_BITBUCKET_API_TOKEN. App passwords stopped working on 2026-07-28.`,

@@ -5,7 +5,8 @@ import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 export type FindingSeverity = "critical" | "high" | "medium" | "low" | "info";
 export type FindingStatus = "open" | "resolved" | "suppressed";
 export type FindingKind = "vuln" | "code" | "secret" | "misconfig" | "license";
-export type FindingSource = "snyk" | "semgrep" | "sonarqube" | "wiz" | "trivy" | "gitguardian";
+export type FindingSource =
+  "snyk" | "semgrep" | "sonarqube" | "wiz" | "trivy" | "gitguardian" | "github_security";
 
 const GENERIC_SEVERITY: Readonly<Record<string, FindingSeverity>> = {
   critical: "critical",
@@ -61,6 +62,8 @@ export function normalizeStatus(
       return resolvedOrSuppressed(status, "ignored");
     case "trivy":
       return "open";
+    case "github_security":
+      return githubStatus(status, lower(raw.resolution));
   }
 }
 
@@ -86,6 +89,17 @@ function sonarStatus(status: string, resolution: string): FindingStatus {
   return "open";
 }
 
+/**
+ * GitHub's alerts. `fixed` is a repaired one; `dismissed` and `auto_dismissed` were put aside. A leaked secret is
+ * `resolved` for either reason, and only its resolution tells the two apart: revoked, or closed without one.
+ */
+function githubStatus(status: string, resolution: string): FindingStatus {
+  if (status === "fixed") return "resolved";
+  if (status === "dismissed" || status === "auto_dismissed") return "suppressed";
+  if (status !== "resolved") return "open";
+  return resolution === "" || resolution === "revoked" ? "resolved" : "suppressed";
+}
+
 // Wiz and GitGuardian: `resolved` resolves, one source-specific status suppresses, anything else is open.
 function resolvedOrSuppressed(status: string, suppressing: string): FindingStatus {
   if (status === "resolved") return "resolved";
@@ -106,6 +120,8 @@ const ECOSYSTEM_ALIASES: Readonly<Record<string, string>> = {
   golangdep: "go",
   poetry: "pypi",
   pipenv: "pypi",
+  rust: "cargo",
+  erlang: "hex",
   gradle: "maven",
   sbt: "maven",
 };

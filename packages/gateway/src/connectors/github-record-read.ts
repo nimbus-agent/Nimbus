@@ -2,6 +2,7 @@
 // the open-row recheck and the bot-PR pass, so all three treat a 401, a 403 and a timeout the same way.
 
 import { type SyncContext, UnauthenticatedError } from "../sync/types.ts";
+import { readBodyCapped } from "../util/read-body-capped.ts";
 import { SNAPSHOT_FETCH_TIMEOUT_MS } from "./_lib/work-snapshot-run.ts";
 import {
   buildGithubEventHeaders,
@@ -25,6 +26,9 @@ export type GithubRecordAnswer = {
   readonly status: number;
 };
 
+/** Far above any real answer; a larger one is not read to its end. */
+const MAX_BODY_BYTES = 16 * 1024 * 1024;
+
 /**
  * GET on the configured host; a 401, a rate limit and a timeout throw. `rec` is undefined for a non-ok
  * or bad body. A 403 is a rate limit only as `throwIfGithub403IsRateLimit` says; otherwise a non-ok.
@@ -40,12 +44,12 @@ export async function readGithubRecord(
     if (res.status === 401) throw new UnauthenticatedError(`GitHub ${label}: unauthorized (401)`);
     if (res.status !== 403) throwGithubRateLimitErrorIfApplicable(ctx, res, label);
   };
-  const { res, text } = await fetchText(request, judge);
+  const { res, text } = await readGithubText(request, judge);
   if (res.status === 403) {
-    throwIfGithub403IsRateLimit(ctx, res, text, label);
+    throwIfGithub403IsRateLimit(ctx, res, text ?? "", label);
     return { rec: undefined, status: res.status };
   }
-  if (!res.ok) return { rec: undefined, status: res.status };
+  if (!res.ok || text === null) return { rec: undefined, status: res.status };
   try {
     return { rec: asRecord(JSON.parse(text) as unknown), status: res.status };
   } catch {
@@ -56,12 +60,13 @@ export async function readGithubRecord(
 /**
  * The request and its body read under one deadline, with the snapshot searches' ref'd timer
  * (`AbortSignal.timeout`'s timer does not keep the loop alive) and their race, so a fetch that
- * ignores the signal is bounded too. The timeout throws, and so may `judge`, before the body.
+ * ignores the signal is bounded too. The timeout throws, and so may `judge`, before the body. `text` is
+ * null for a body over the size limit.
  */
-async function fetchText(
+export async function readGithubText(
   request: GithubRecordRequest,
   judge: (res: Response) => void,
-): Promise<{ res: Response; text: string }> {
+): Promise<{ res: Response; text: string | null }> {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
@@ -74,14 +79,15 @@ async function fetchText(
       { once: true },
     );
   });
-  const read = async (): Promise<{ res: Response; text: string }> => {
+  const read = async (): Promise<{ res: Response; text: string | null }> => {
     const init = {
       headers: buildGithubEventHeaders(request.pat, null),
       signal: controller.signal,
     };
     const res = await fetchSameOriginOnly(request.url, init, request.fetchImpl);
     judge(res);
-    return { res, text: await res.text() };
+    const body = await readBodyCapped(res, MAX_BODY_BYTES, controller.signal);
+    return { res, text: body === null ? null : new TextDecoder().decode(body) };
   };
   try {
     return await Promise.race([read(), timedOut]);

@@ -88,6 +88,7 @@ describe("REBODY_IMPROVABLE_TYPES", () => {
       "connectors/_lib/item-builder.ts",
       "connectors/extension-sync/sync-response.ts",
       "connectors/flagsmith-catalog.ts",
+      "connectors/github-security/alert-mapping.ts",
       "connectors/github-sync/row-patch.ts",
       "connectors/imap-email-mapping.ts",
       "connectors/launchdarkly-segments.ts",

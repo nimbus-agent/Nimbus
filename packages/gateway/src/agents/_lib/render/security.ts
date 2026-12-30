@@ -5,6 +5,7 @@
 
 import type { FindingSeverity } from "../../../security/findings/normalize.ts";
 import { sourceLabel } from "../../../security/findings/rank.ts";
+import { githubCoverageLines } from "../github-alert-words.ts";
 import { securityDisclosures } from "../security-disclosures.ts";
 import type { SecurityBrief, SecurityFindingLine, SecurityScope } from "../security-types.ts";
 import type { RenderOpts } from "./_shared.ts";
@@ -156,7 +157,8 @@ function coverageBlock(b: SecurityBrief): string {
       : [`- Only ${b.query.minSeverity} and above are shown.`]),
     ...(b.query.includeSuppressed ? ["- Suppressed findings are included."] : []),
   ];
-  return [SECURITY_COVERAGE_HEADING, "", ...sources, ...repos, ...filters].join("\n");
+  const github = githubCoverageLines(b.coverage.github, b.query.scope.kind === "all");
+  return [SECURITY_COVERAGE_HEADING, "", ...sources, ...github, ...repos, ...filters].join("\n");
 }
 
 /** The five reserved sections built from the brief's data; `## Gaps` follows through `renderGaps`. */

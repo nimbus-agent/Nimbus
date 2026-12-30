@@ -7,6 +7,8 @@ import type {
   FindingStatus,
 } from "../../security/findings/normalize.ts";
 
+import type { GithubAlertCoverage } from "./github-alert-coverage.ts";
+
 /** What `agents.security` accepts; at most one of `target`, `service`, `repo`, `team`. */
 export type SecurityInput = {
   target?: string;
@@ -80,5 +82,7 @@ export type SecurityBrief = {
   coverage: {
     sources: readonly { source: FindingSource; connected: boolean; lastSyncMs: number | null }[];
     reposWithoutFindings: readonly string[];
+    /** What GitHub's own alerts were read of; null when it is not connected or the target has no GitHub repository. */
+    github: GithubAlertCoverage | null;
   };
 };

@@ -8,6 +8,7 @@ export const SIGN_IN_DETAILS: Partial<Record<ConnectorServiceId, string>> = {
   github: "uses a PAT",
   github_actions: "uses the same PAT as github",
   github_billing: "uses the same PAT as github",
+  github_security: "uses the same PAT as github",
   supply_chain: "uses the same PAT as github",
   openai_billing:
     "uses an OpenAI organization admin key (Vault only; read for the costs endpoint alone)",

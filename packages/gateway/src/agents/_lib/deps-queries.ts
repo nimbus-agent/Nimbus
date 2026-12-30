@@ -16,6 +16,7 @@ import { type FindingGroup, listFindingGroups } from "../../security/findings/fi
 import { buildServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
+import { positiveIntegerOrNull } from "../../util/json-values.ts";
 import {
   DEPS_INCIDENTS_PER_SERVICE,
   DEPS_MATCH_TITLE_MAX,
@@ -98,9 +99,6 @@ const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s)
 const capVersion = (s: string): string =>
   s.length > DEPS_TEXT_CAPS.version ? `${s.slice(0, DEPS_TEXT_CAPS.version - 1)}…` : s;
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
-const posInt = (v: unknown): number | null =>
-  typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
-
 /** One `dependency_bumps` entry, or null when it is not a readable bump. */
 function readBump(v: unknown): DepsBump | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
@@ -151,7 +149,7 @@ function toPrRow(r: PrDbRow): DepsPrRow {
     // lane-census: scope=pr service=github
     repo: cap(str(meta["repo"]) ?? "", DEPS_TEXT_CAPS.path),
     // lane-census: scope=pr service=github
-    number: posInt(meta["number"]) ?? 0,
+    number: positiveIntegerOrNull(meta["number"]) ?? 0,
     title: cap(r.title, DEPS_TEXT_CAPS.title),
     matchTitle: r.title.length > DEPS_MATCH_TITLE_MAX ? null : r.title,
     url: r.url,
@@ -165,7 +163,7 @@ function toPrRow(r: PrDbRow): DepsPrRow {
     // lane-census: scope=pr service=github
     headSha: str(meta["head_sha"]),
     // lane-census: scope=pr service=github
-    mergedAt: posInt(meta["merged_at"]),
+    mergedAt: positiveIntegerOrNull(meta["merged_at"]),
     bumps,
     unreadableBumps: unreadable,
   };
@@ -327,7 +325,7 @@ function revertCandidates(db: Database, repo: string): DepsCapped<DepsRevertCand
   const read = capped(rows, DEPS_REVERT_SCAN_CAP);
   return {
     rows: read.rows.map((r) => ({
-      number: posInt(r.number) ?? 0,
+      number: positiveIntegerOrNull(r.number) ?? 0,
       title: cap(r.title, DEPS_MATCH_TITLE_MAX + 32),
     })),
     truncated: read.truncated,

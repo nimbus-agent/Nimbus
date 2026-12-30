@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS security_finding_advisory (
 CREATE INDEX IF NOT EXISTS idx_security_finding_advisory_id ON security_finding_advisory(advisory_id);
 ```
 
-- **A derived projection.** One row per Snyk, Semgrep, SonarQube, Wiz, Trivy or GitGuardian scanner item, keyed by the item's `id`, written only by `security/findings/finding-store.ts` from the item upsert and delete hook. The item index stays the source of truth.
+- **A derived projection.** One row per Snyk, Semgrep, SonarQube, Wiz, Trivy, GitGuardian or GitHub security alert item, keyed by the item's `id`, written only by `security/findings/finding-store.ts` from the item upsert and delete hook. The item index stays the source of truth.
 - **Normalized next to raw.** `severity` and `status` hold the normalized values; `raw_severity` and `raw_status` keep the source's own words. `package` is `ecosystem:name`, NULL for a finding that is not about a package. `dedupe_key` is set for code, misconfiguration and secret findings only.
 - **No foreign key.** A finding row is deleted by the store when its item is deleted (the item hook, `nimbus data delete`, connector removal).
 - **Backfill at boot.** The migration creates the tables empty; `backfillSecurityFindings` fills them once (the `_meta` marker `security_findings_backfilled`), stamping each row with its item's own `synced_at`.

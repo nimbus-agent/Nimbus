@@ -104,6 +104,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GitHub's metered usage report for an organization (Actions, Packages, Copilot and more)",
   ),
+  github_security: m(
+    "GitHub security alerts",
+    "security",
+    "GitHub's own security alerts: Dependabot, code scanning and leaked secrets",
+  ),
   supply_chain: m(
     "Supply chain",
     "security",

@@ -43,6 +43,8 @@ export const SYNC_CAPABILITY_NAMES: readonly string[] = [
   "resolvePerson",
   "scopedVaultView",
   "setChatReadMarkers",
+  "storedGithubAlertRepos",
+  "storedGithubAlerts",
   "storedGithubItem",
   "upsertBlameLines",
   "upsertItem",

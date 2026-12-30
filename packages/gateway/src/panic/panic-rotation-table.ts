@@ -65,6 +65,7 @@ const TABLE = {
   github: row(PAT, GITHUB),
   github_actions: row(`shared GitHub ${PAT}`, GITHUB),
   github_billing: row(`shared GitHub ${PAT}`, GITHUB),
+  github_security: row(`shared GitHub ${PAT}`, GITHUB),
   supply_chain: row(`shared GitHub ${PAT}`, GITHUB),
   openai_billing: row("admin API key", OPENAI_ADMIN),
   anthropic_billing: row("admin API key", ANTHROPIC_ADMIN),

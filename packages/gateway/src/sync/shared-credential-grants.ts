@@ -13,6 +13,7 @@ export const SHARED_CREDENTIAL_GRANTS = {
   vertex_ai: ["gcp"],
   github_actions: ["github"],
   github_billing: ["github"],
+  github_security: ["github"],
   supply_chain: ["github"],
   gitlab_billing: ["gitlab"],
   bitbucket_billing: ["bitbucket"],

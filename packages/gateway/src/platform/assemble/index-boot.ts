@@ -264,14 +264,13 @@ export async function ensureGithubCircleCiSchedulerCompanions(
     now: Date.now(),
     intervalMs: defaultSyncIntervalMsForService("github_actions"),
   });
-  // Phase 7 slice 5: the billing usage sync is a companion of github too (it does nothing until
-  // `[cost.github] orgs` is set), on its own daily interval.
+  // The billing usage sync (idle until `[cost.github] orgs` is set) and the security alerts are companions of
+  // github too, each on its own interval.
   if (pat !== null && pat !== "") {
-    localIndex.ensureConnectorSchedulerRegistration(
-      "github_billing",
-      defaultSyncIntervalMsForService("github_billing"),
-      Date.now(),
-    );
+    for (const id of ["github_billing", "github_security"] as const) {
+      const intervalMs = defaultSyncIntervalMsForService(id);
+      localIndex.ensureConnectorSchedulerRegistration(id, intervalMs, Date.now());
+    }
   }
   // Phase 7 slice 8: the compute-minute cost sync is a companion of gitlab (idle until `[cost.gitlab] groups`).
   const glPat = await readConnectorSecret(vault, "gitlab", "pat");

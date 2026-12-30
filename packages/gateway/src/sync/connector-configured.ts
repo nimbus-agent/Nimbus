@@ -229,6 +229,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   teams: isTeamsConfigured,
   github_actions: isGithubPatConfigured,
   github_billing: isGithubPatConfigured,
+  github_security: isGithubPatConfigured,
   supply_chain: isSupplyChainConfigured,
   gitlab_billing: isGitlabPatConfigured,
   bitbucket_billing: isBitbucketConfigured,

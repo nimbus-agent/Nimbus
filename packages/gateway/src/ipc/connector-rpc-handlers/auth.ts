@@ -84,7 +84,7 @@ function githubBaseFromRequest(rec: Record<string, unknown> | undefined): string
  * removes indexed items: that is `removeConnectorIndexData`, which is the owner's explicit
  * `connector remove`. An unchanged base clears nothing.
  */
-const GITHUB_FAMILY = ["github", "github_actions", "github_billing"] as const;
+const GITHUB_FAMILY = ["github", "github_actions", "github_billing", "github_security"] as const;
 
 async function connectorAuthGithub(ctx: ConnectorRpcHandlerContext): Promise<ConnectorRpcHit> {
   const token = aliasedStringField(ctx.rec, PAT_TOKEN_FIELDS);
@@ -115,7 +115,7 @@ async function connectorAuthGithub(ctx: ConnectorRpcHandlerContext): Promise<Con
     }
     await writeConnectorSecret(ctx.vault, "github", "pat", token);
     const now = Date.now();
-    // github and its companions (Actions runs; Phase 7 slice 5: billing usage), each on its own interval.
+    // github and its companions (Actions runs, billing usage, security alerts), each on its own interval.
     for (const id of GITHUB_FAMILY) {
       ctx.localIndex.ensureConnectorSchedulerRegistration(
         id,
@@ -129,6 +129,8 @@ async function connectorAuthGithub(ctx: ConnectorRpcHandlerContext): Promise<Con
       const db = ctx.localIndex.getDatabase();
       const cursor = cursorForNewToken(loadSchedulerState(db, "github")?.cursor ?? null);
       if (cursor !== null) setSchedulerCursor(db, "github", cursor);
+      // What the old token could not read may be readable now, and the report says which it was.
+      ctx.localIndex.clearConnectorSyncCursor("github_security");
     }
   } finally {
     ctx.connectorMesh?.restartGithub();

@@ -214,10 +214,6 @@
       "packages/gateway/src/connectors/folder-counts.ts#rootKey"
     ],
     [
-      "packages/gateway/src/agents/_lib/deps-queries.ts#posInt",
-      "packages/gateway/src/security/findings/projections.ts#positiveInt"
-    ],
-    [
       "packages/gateway/src/agents/_lib/incident-render.ts#section",
       "packages/gateway/src/agents/_lib/investigation-render.ts#section"
     ],
