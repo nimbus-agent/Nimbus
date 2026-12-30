@@ -3,8 +3,7 @@
 // monday's answer shows the new value.
 import { isBeforeReadActionType } from "../engine/before-state.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
-import { beforeReplyJson } from "./connector-writes/before-select.ts";
-import { isPlainObject } from "./connector-writes/plain-object.ts";
+import { type ConfirmedWrite, dispatchConfirmed } from "./confirmed-write.ts";
 
 const SERVICE_PREFIX = "monday.";
 
@@ -30,13 +29,11 @@ function callsOf(actionType: string): number {
   return ONE_CALL.has(actionType) || isBeforeReadActionType(actionType) ? 1 : 0;
 }
 
-/** The connector's `note`, or `undefined` when the reply says the change is confirmed. */
-function unconfirmed(reply: unknown): string | undefined {
-  const result = beforeReplyJson(reply);
-  if (isPlainObject(result) && result["confirmed"] === true) return undefined;
-  const note = isPlainObject(result) ? result["note"] : undefined;
-  return typeof note === "string" ? note : "its answer does not show the change";
-}
+const MONDAY: ConfirmedWrite = {
+  label: "monday.com",
+  confirms: COLUMN_WRITES,
+  mayHaveApplied: MAY_HAVE_APPLIED,
+};
 
 export async function dispatchMonday(
   inner: ConnectorDispatcher,
@@ -46,19 +43,5 @@ export async function dispatchMonday(
   // Counted before the call, as the sync counts its own: a lost reply still cost a call. Never
   // checked against the budget: the owner approved this write.
   for (let i = 0; i < callsOf(action.type); i++) deps.countApiCall?.("monday");
-  let reply: unknown;
-  try {
-    reply = await inner.dispatch(action);
-  } catch (err) {
-    // Our own time limit ends the wait, not the call; the connector's failures already say which.
-    if (isBeforeReadActionType(action.type) || !(err instanceof Error)) throw err;
-    if (!/exceeded \d+ms timeout/.test(err.message)) throw err;
-    throw new Error(`${err.message}; ${MAY_HAVE_APPLIED}`);
-  }
-  if (!COLUMN_WRITES.has(action.type)) return reply;
-  const note = unconfirmed(reply);
-  if (note !== undefined) {
-    throw new Error(`monday.com: not confirmed (confirmed: false). ${note}`);
-  }
-  return reply;
+  return dispatchConfirmed(inner, MONDAY, action);
 }
