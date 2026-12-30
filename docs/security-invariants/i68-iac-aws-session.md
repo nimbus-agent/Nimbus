@@ -43,7 +43,7 @@ In detail:
 **Stated bounds:**
 
 - **The stored key is only as weak as the owner makes it.** With a role, Nimbus still holds it to ask for sessions. The gain is complete once the owner limits it to `sts:AssumeRole` on the role.
-- **AWS only, and only infrastructure runs.** Azure and Google Cloud children, the `aws` connector and the cost syncs use the stored credential as before.
+- **AWS only, and only infrastructure runs.** Azure and Google Cloud children and the cost syncs use the stored credential as before. The AWS connectors' tools use the stored access keys, or the credential the gateway exports from a stored profile.
 - **Nimbus does not take a session back.** A leaked one works until it expires, at most an hour, unless the owner revokes the role's active sessions in AWS (the `AWSRevokeOlderSessions` policy, which denies every session issued before a given `aws:TokenIssueTime`). HashiCorp Vault's STS role types are the same; only an `iam_user` credential is revoked.
 - **A lease the gateway never learned of is not revoked.** When the answer is lost, or the gateway is killed before it writes the record, the credential lives until HashiCorp Vault ends the lease: 32 days unless the owner shortens it.
 - **HashiCorp Vault's own calls to AWS are not in the ledger.** Nimbus sees only its request to HashiCorp Vault.
@@ -54,8 +54,8 @@ In detail:
 
 **Statement.** (`scripts/structure-audit/invariants/iac-aws-credential.ts`, `checkIacAwsCredentialConfinement`; reported in `invariants/report-4.ts`.) Over non-test gateway source, comments stripped:
 
-- **`credential-appender-confined`.** `recordCredentialEgress` appears only in `egress/credential-egress.ts` and in its two callers, `iac-jit-aws.ts` and `iac-jit-vault.ts` in `connectors/lazy-mesh/iac-runner/`.
+- **`credential-appender-confined`.** `recordCredentialEgress` appears only in `egress/credential-egress.ts` and in its three callers: `iac-jit-aws.ts` and `iac-jit-vault.ts` in `connectors/lazy-mesh/iac-runner/`, and `connectors/lazy-mesh/aws-tool-credential.ts`, which resolves a stored profile for the AWS connectors' tools and never for an infrastructure child.
 - **`iac-stored-aws-credential-confined`.** In `connectors/lazy-mesh/iac-runner.ts` and its folder, the stored AWS credential is read only by `iac-jit-aws.ts`: `loadAwsCreds`, `awsCredentialsExtra`, a `readConnectorSecret` call for `aws` and the credential's Vault keys appear nowhere else.
 - **`hashicorp-token-confined`.** The Vault key `hashicorp_vault.token` is spelled as a string only in `iac-jit-vault.ts`.
 
-**Stated bounds.** A text scan: an alias or a key built at run time evades it, and the runtime test under I68 is authoritative. Both source files are rule anchors.
+**Stated bounds.** A text scan: an alias or a key built at run time evades it, and the runtime test under I68 is authoritative. The three source files are rule anchors.

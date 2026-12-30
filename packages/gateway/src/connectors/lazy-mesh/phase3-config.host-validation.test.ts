@@ -3,20 +3,17 @@ import { createMockVault } from "../../vault/mock.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { manifestRefusals } from "./first-party-manifests.ts";
 import {
-  phase3AddAthenaMcp,
-  phase3AddAwsMcp,
-  phase3AddCloudwatchMcp,
   phase3AddDatadogMcp,
   phase3AddGcpMcp,
   phase3AddImapMcp,
   phase3AddProtonmailMcp,
-  phase3AddSagemakerMcp,
   phase3AddSentryMcp,
   phase3AddSnowflakeMcp,
   phase3AddVertexAiMcp,
 } from "./phase3-config.ts";
 import { awsRegionalHosts, isSafeRegion } from "./phase3-shared.ts";
 import type { ServerSpec } from "./slot.ts";
+import { addAwsServer } from "./testing/aws-tools.test-helpers.ts";
 import { setupPhase3ConfigTests } from "./testing/phase3-config.test-helpers.ts";
 
 const fixture = setupPhase3ConfigTests();
@@ -68,10 +65,10 @@ describe("a region is validated before any host is built from it", () => {
   });
 
   const awsFamily = [
-    ["aws", phase3AddAwsMcp],
-    ["athena", phase3AddAthenaMcp],
-    ["cloudwatch", phase3AddCloudwatchMcp],
-    ["sagemaker", phase3AddSagemakerMcp],
+    ["aws", addAwsServer("aws")],
+    ["athena", addAwsServer("athena")],
+    ["cloudwatch", addAwsServer("cloudwatch")],
+    ["sagemaker", addAwsServer("sagemaker")],
   ] as const;
   for (const [service, add] of awsFamily) {
     test(`${service}: a stored region with a quote reaches no host and no env`, async () => {
@@ -195,18 +192,18 @@ describe("a refused region is reported, by service and never by value", () => {
     await vault.set("aws.secret_access_key", "SK0001");
     await vault.set("aws.default_region", "BAD REGION");
     const servers: Record<string, ServerSpec> = {};
-    const calls = await warnsFor(() => phase3AddAwsMcp(vault, servers, fixture.SANDBOX_CWD));
+    const calls = await warnsFor(() => addAwsServer("aws")(vault, servers, fixture.SANDBOX_CWD));
     expect(calls).toEqual([{ serviceId: "aws" }]);
   });
 
-  test("athena names athena, not aws", async () => {
+  test("the shared credential is read once, so the report names aws", async () => {
     const vault = createMockVault();
     await vault.set("aws.access_key_id", "AKIA0001");
     await vault.set("aws.secret_access_key", "SK0001");
     await vault.set("aws.default_region", "BAD REGION");
     const servers: Record<string, ServerSpec> = {};
-    const calls = await warnsFor(() => phase3AddAthenaMcp(vault, servers, fixture.SANDBOX_CWD));
-    expect(calls).toEqual([{ serviceId: "athena" }]);
+    const calls = await warnsFor(() => addAwsServer("athena")(vault, servers, fixture.SANDBOX_CWD));
+    expect(calls).toEqual([{ serviceId: "aws" }]);
   });
 
   test("a good region is silent", async () => {
@@ -215,7 +212,9 @@ describe("a refused region is reported, by service and never by value", () => {
     await vault.set("aws.secret_access_key", "SK0001");
     await vault.set("aws.default_region", "us-east-1");
     const servers: Record<string, ServerSpec> = {};
-    expect(await warnsFor(() => phase3AddAwsMcp(vault, servers, fixture.SANDBOX_CWD))).toEqual([]);
+    expect(await warnsFor(() => addAwsServer("aws")(vault, servers, fixture.SANDBOX_CWD))).toEqual(
+      [],
+    );
   });
 
   test("gcp with a bad region", async () => {

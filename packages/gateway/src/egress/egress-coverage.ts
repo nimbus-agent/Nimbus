@@ -267,7 +267,9 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // RAISED from "none" in the same commit that gave `recordCredentialEgress` its first caller,
   // `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`: one row before each request to AWS STS.
   // `iac-jit-vault.ts` beside it writes one before each request to HashiCorp Vault.
-  credential: "per-call",
+  // LOWERED from "per-call" with its third caller, `connectors/lazy-mesh/aws-tool-credential.ts`: one row before one
+  // `aws configure export-credentials`, which may ask AWS SSO or STS more than once.
+  credential: "per-run",
   // RAISED from "none" in the same commit that gave `recordShareEgress` its two callers,
   // `share/share-fetch.ts` and `ipc/share-rpc.ts`.
   share: "per-call",

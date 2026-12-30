@@ -3,7 +3,6 @@ import { type ConnectorServiceId, credentialsReusedFrom } from "../../connector-
 import { LAZY_MESH } from "../keys.ts";
 import {
   phase3AddArgocdMcp,
-  phase3AddAwsMcp,
   phase3AddAzureMcp,
   phase3AddBigeyeMcp,
   phase3AddBitriseMcp,
@@ -74,7 +73,6 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   unleash: phase3AddUnleashMcp,
   split: phase3AddSplitMcp,
   mlflow: phase3AddMlflowMcp,
-  aws: phase3AddAwsMcp,
   azure: phase3AddAzureMcp,
   gcp: phase3AddGcpMcp,
   // D2: the iac server, LISTED in its no-network bundle slot so the model door can read the write
@@ -131,6 +129,11 @@ const WAVE2_LISTING: Readonly<
   discord: { slot: LAZY_MESH.discord, ensure: "ensureDiscordRunning" },
   apple: { slot: LAZY_MESH.apple, ensure: "ensureAppleRunning" },
   obsidian: { slot: LAZY_MESH.obsidian, ensure: "ensureObsidianRunning" },
+  // One credential and one slot: an expired profile credential restarts these four and nothing else.
+  aws: { slot: LAZY_MESH.aws, ensure: "ensureAwsRunning" },
+  athena: { slot: LAZY_MESH.aws, ensure: "ensureAwsRunning" },
+  cloudwatch: { slot: LAZY_MESH.aws, ensure: "ensureAwsRunning" },
+  sagemaker: { slot: LAZY_MESH.aws, ensure: "ensureAwsRunning" },
   // D3a: the listing slot (no network) only LISTS the nine k8s tools; the runner executes them.
   kubernetes: { slot: LAZY_MESH.kubernetes, ensure: "ensureKubernetesRunning" },
 };

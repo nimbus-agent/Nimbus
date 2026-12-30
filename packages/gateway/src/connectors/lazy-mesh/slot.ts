@@ -4,6 +4,7 @@
 import type { MCPClient } from "@mastra/mcp";
 
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import type { AwsCredentialSeams, AwsProfileRefusedError } from "./aws-tool-credential.ts";
 import type { LazyDrainTracker } from "./drain.ts";
 import type { DailyNoteGrantDeps } from "./obsidian-daily-note-grant.ts";
 
@@ -24,6 +25,27 @@ export type CreateMcpClient = (id: string, servers: Record<string, ServerSpec>) 
 
 export interface MeshLogger {
   warn(bindings: Record<string, unknown>, msg?: string): void;
+}
+
+/** What a mesh remembers about its AWS slot. It counts for `generation` only. Written by `connector-spawns/aws.ts`. */
+export interface AwsSlotState {
+  generation?: number | undefined;
+  inFlight?: Promise<unknown> | undefined;
+  /** When the running child's credential must be replaced (ms). Absent: it does not expire. */
+  renewAt?: number | undefined;
+  refused?:
+    | { readonly error: AwsProfileRefusedError; readonly until: number; warned: boolean }
+    | undefined;
+}
+
+export interface AwsSlotContext {
+  readonly state: AwsSlotState;
+  /** The egress ledger's database. Absent: a stored profile is refused. */
+  readonly auditDb: import("bun:sqlite").Database | undefined;
+  readonly platform: NodeJS.Platform;
+  readonly seams?: AwsCredentialSeams | undefined;
+  /** Detaches the running client; its calls in progress finish first. */
+  retire(): void;
 }
 
 export interface MeshSpawnContext {
@@ -69,6 +91,8 @@ export interface MeshSpawnContext {
    * will actually reach. Absent in tests that do not care.
    */
   readonly recordGithubInstance?: ((host: string | null) => void) | undefined;
+  /** Absent: the AWS slot remembers nothing and refuses a stored profile. */
+  readonly aws?: AwsSlotContext | undefined;
   /** Builds a spawner's client. Absent: a real `MCPClient`, which starts the connector process. */
   readonly createMcpClient?: CreateMcpClient | undefined;
   clearLazyIdle(key: string): void;

@@ -128,7 +128,10 @@ describe("a new credential stops the process that read the old one", () => {
     ["monday", LAZY_MESH.monday],
     ["pagerduty", LAZY_MESH.pagerduty],
     ["grafana", LAZY_MESH.phase3Bundle],
-    ["athena", LAZY_MESH.phase3Bundle],
+    ["aws", LAZY_MESH.aws],
+    ["athena", LAZY_MESH.aws],
+    ["cloudwatch", LAZY_MESH.aws],
+    ["sagemaker", LAZY_MESH.aws],
   ])("%s: %s and nothing else", async (service, slot) => {
     const { stopped } = runEverySlot();
     retireChildrenFor(mesh, [service]);

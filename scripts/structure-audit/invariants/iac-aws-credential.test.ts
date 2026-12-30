@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { iterateSourceFiles } from "../lib.ts";
 import type { FileEntry } from "./_shared.ts";
 import {
+  AWS_TOOL_SOURCE,
   checkIacAwsCredentialConfinement,
   IAC_AWS_SOURCE,
   IAC_VAULT_SOURCE,
@@ -30,11 +31,14 @@ describe("D54 - an iac child's AWS credential comes from one module", () => {
     }
   });
 
-  test("the appender is named by its module and the two sources alone", () => {
+  test("the appender is named by its module and its three callers alone", () => {
     const code = "recordCredentialEgress(db, args);";
     expect(rules(`${MESH}mesh.ts`, code)).toEqual(["credential-appender-confined"]);
     expect(rules(IAC_AWS_SOURCE, code)).toEqual([]);
     expect(rules(IAC_VAULT_SOURCE, code)).toEqual([]);
+    expect(rules(AWS_TOOL_SOURCE, code)).toEqual([]);
+    // Its place in the mesh gives a neighbour nothing.
+    expect(rules(`${MESH}connector-spawns/aws.ts`, code)).toHaveLength(1);
     expect(rules("packages/gateway/src/egress/credential-egress.ts", code)).toEqual([]);
   });
 
@@ -49,7 +53,7 @@ describe("D54 - an iac child's AWS credential comes from one module", () => {
   test("the real tree is clean, and the sources are in the scan", async () => {
     const files: FileEntry[] = [];
     for await (const f of iterateSourceFiles()) files.push(f);
-    for (const source of [IAC_AWS_SOURCE, IAC_VAULT_SOURCE]) {
+    for (const source of [IAC_AWS_SOURCE, IAC_VAULT_SOURCE, AWS_TOOL_SOURCE]) {
       expect(files.some((f) => f.relPath === source)).toBe(true);
       expect(RULE_ANCHORS).toContain(source);
     }

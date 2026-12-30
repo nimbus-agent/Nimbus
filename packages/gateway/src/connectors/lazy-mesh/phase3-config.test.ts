@@ -105,22 +105,17 @@ describe("buildPhase3Servers", () => {
     await vault.set("snyk.token", "snyk-tok");
     const servers = await buildPhase3Servers(vault, fixture.SANDBOX_CWD);
     expect(Object.keys(servers).sort((a, b) => a.localeCompare(b))).toEqual(
-      // bigquery + cloud_logging + vertex_ai reuse gcp creds; athena + cloudwatch +
-      // sagemaker reuse aws creds — all appear whenever their underlying credentials
-      // are seeded.
+      // bigquery + cloud_logging + vertex_ai reuse gcp creds, so all appear when those are
+      // seeded. The AWS connectors have a slot of their own (`connector-spawns/aws.ts`).
       [
-        "athena",
-        "aws",
         "azure",
         "bigquery",
         "cloud_logging",
-        "cloudwatch",
         "datadog",
         "gcp",
         "grafana",
         "iac",
         "newrelic",
-        "sagemaker",
         "sentry",
         "snyk",
         "vertex_ai",
@@ -138,17 +133,12 @@ describe("buildPhase3Servers", () => {
     await vault.set("aws.default_region", "us-east-1");
     await vault.set("gcp.credentials_json_path", "/etc/gcp.json");
     const servers = await buildPhase3Servers(vault, fixture.SANDBOX_CWD);
-    // bigquery + cloud_logging + vertex_ai reuse gcp creds; athena + cloudwatch +
-    // sagemaker reuse aws creds — all appear whenever their underlying credentials
-    // are seeded.
+    // bigquery + cloud_logging + vertex_ai reuse gcp creds, so all appear when those are
+    // seeded. The AWS connectors have a slot of their own (`connector-spawns/aws.ts`).
     expect(Object.keys(servers).sort((a, b) => a.localeCompare(b))).toEqual([
-      "athena",
-      "aws",
       "bigquery",
       "cloud_logging",
-      "cloudwatch",
       "gcp",
-      "sagemaker",
       "vertex_ai",
     ]);
   });

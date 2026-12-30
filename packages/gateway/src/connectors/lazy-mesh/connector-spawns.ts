@@ -2,6 +2,12 @@
 // `connector-spawns/`. Everything outside this folder imports them from here.
 export type { AccessTokenGetter } from "./connector-spawns/access-token-types.ts";
 export {
+  AWS_COST_HOSTS,
+  buildAwsServers,
+  ensureAwsMcp,
+  shouldWarnOfAwsRefusal,
+} from "./connector-spawns/aws.ts";
+export {
   ensureCircleciMcp,
   ensureJenkinsMcp,
   ensureKubernetesMcp,

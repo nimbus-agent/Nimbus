@@ -31,7 +31,7 @@ const RICH_COVERAGE: CoverageVector = {
   tool: "per-call",
   iac_cost: "per-call",
   clip_fetch: "per-call",
-  credential: "per-call",
+  credential: "per-run",
   share: "per-call",
 };
 
@@ -50,7 +50,7 @@ describe("boot marker", () => {
     expect(rows[0]?.sourceType).toBe("boot");
     expect(rows[0]?.method).toBe("egress.boot");
     expect(rows[0]?.sourceId).toBe(
-      "browser=per-run;chatops=per-call;clip_fetch=per-call;credential=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;share=per-call;sync=per-run;task=per-call;tool=per-call",
+      "browser=per-run;chatops=per-call;clip_fetch=per-call;credential=per-run;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;share=per-call;sync=per-run;task=per-call;tool=per-call",
     );
     // The marker participates in the chain like any other row.
     expect(verifyEgressChain(db).ok).toBe(true);
@@ -79,7 +79,7 @@ describe("boot marker", () => {
       tool: "per-call", // both non-none
       iac_cost: "per-run", // the covering marker's per-run is weaker than rich's per-call
       clip_fetch: "per-call", // both per-call
-      credential: "per-call",
+      credential: "per-run",
       share: "per-call",
     });
   });
@@ -211,7 +211,7 @@ describe("pre-clip_fetch marker", () => {
   test("nor does the 13-class form, written before the credential class", () => {
     const now = serializeCoverage(THIS_BINARY_COVERAGE);
     expect(parseCoverage(now)).not.toBeNull();
-    expect(parseCoverage(now.replace("credential=per-call;", ""))).toBeNull();
+    expect(parseCoverage(now.replace("credential=per-run;", ""))).toBeNull();
   });
 
   test("nor does the 14-class form, written before the share class", () => {

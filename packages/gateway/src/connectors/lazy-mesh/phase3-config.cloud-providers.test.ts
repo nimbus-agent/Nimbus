@@ -2,28 +2,25 @@ import { describe, expect, test } from "bun:test";
 import { createMockVault } from "../../vault/mock.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import {
-  phase3AddAthenaMcp,
-  phase3AddAwsMcp,
   phase3AddAzureMcp,
   phase3AddBigqueryMcp,
   phase3AddCloudLoggingMcp,
-  phase3AddCloudwatchMcp,
   phase3AddGcpMcp,
   phase3AddIacMcp,
-  phase3AddSagemakerMcp,
   phase3AddVertexAiMcp,
 } from "./phase3-config.ts";
 import type { ServerSpec } from "./slot.ts";
+import { addAwsServer } from "./testing/aws-tools.test-helpers.ts";
 import { readSandboxPolicy, setupPhase3ConfigTests } from "./testing/phase3-config.test-helpers.ts";
 
 const fixture = setupPhase3ConfigTests();
 const { expectSandboxed } = fixture;
 
-describe("phase3AddAwsMcp", () => {
+describe("the aws connector", () => {
   test("no-op when no creds present", async () => {
     const vault: NimbusVault = createMockVault();
     const servers: Record<string, ServerSpec> = {};
-    await phase3AddAwsMcp(vault, servers, fixture.SANDBOX_CWD);
+    await addAwsServer("aws")(vault, servers, fixture.SANDBOX_CWD);
     expect(servers["aws"]).toBeUndefined();
   });
 
@@ -31,7 +28,7 @@ describe("phase3AddAwsMcp", () => {
     const vault = createMockVault();
     await vault.set("aws.access_key_id", "AKIA000");
     const servers: Record<string, ServerSpec> = {};
-    await phase3AddAwsMcp(vault, servers, fixture.SANDBOX_CWD);
+    await addAwsServer("aws")(vault, servers, fixture.SANDBOX_CWD);
     expect(servers["aws"]).toBeUndefined();
   });
 
@@ -41,7 +38,7 @@ describe("phase3AddAwsMcp", () => {
     await vault.set("aws.secret_access_key", "SK0001");
     await vault.set("aws.default_region", "us-east-1");
     const servers: Record<string, ServerSpec> = {};
-    await phase3AddAwsMcp(vault, servers, fixture.SANDBOX_CWD);
+    await addAwsServer("aws")(vault, servers, fixture.SANDBOX_CWD);
     const spec = servers["aws"];
     expect(spec).toBeDefined();
     if (spec === undefined) return;
@@ -57,26 +54,28 @@ describe("phase3AddAwsMcp", () => {
     const vault = createMockVault();
     await vault.set("aws.profile", "dev");
     const servers: Record<string, ServerSpec> = {};
-    await phase3AddAwsMcp(vault, servers, fixture.SANDBOX_CWD);
+    await addAwsServer("aws")(vault, servers, fixture.SANDBOX_CWD);
     const spec = servers["aws"];
     expect(spec).toBeDefined();
     if (spec === undefined) return;
-    expect(spec.env?.["AWS_PROFILE"]).toBe("dev");
-    expect(spec.env?.["AWS_ACCESS_KEY_ID"]).toBeUndefined();
+    // The child cannot read `~/.aws`: it gets the credential, not the name.
+    expect(spec.env?.["AWS_PROFILE"]).toBeUndefined();
+    expect(spec.env?.["AWS_ACCESS_KEY_ID"]).toBe("ASIAEXPORTED");
   });
 
-  test("spawns with full creds + profile + region (extra env set)", async () => {
+  test("spawns with full creds + profile + region: the keys, not the profile", async () => {
     const vault = createMockVault();
     await vault.set("aws.access_key_id", "AKIA0001");
     await vault.set("aws.secret_access_key", "SK0001");
     await vault.set("aws.default_region", "us-west-2");
     await vault.set("aws.profile", "dev");
     const servers: Record<string, ServerSpec> = {};
-    await phase3AddAwsMcp(vault, servers, fixture.SANDBOX_CWD);
+    await addAwsServer("aws")(vault, servers, fixture.SANDBOX_CWD);
     const spec = servers["aws"];
     expect(spec).toBeDefined();
     if (spec === undefined) return;
-    expect(spec.env?.["AWS_PROFILE"]).toBe("dev");
+    expect(spec.env?.["AWS_PROFILE"]).toBeUndefined();
+    expect(spec.env?.["AWS_ACCESS_KEY_ID"]).toBe("AKIA0001");
   });
 });
 
@@ -215,7 +214,7 @@ describe("AWS-family regional connectors (athena / cloudwatch / sagemaker)", () 
     const vault = createMockVault();
     await vault.set("aws.profile", "dev");
     const servers: Record<string, ServerSpec> = {};
-    await phase3AddAthenaMcp(vault, servers, fixture.SANDBOX_CWD);
+    await addAwsServer("athena")(vault, servers, fixture.SANDBOX_CWD);
     const spec = servers["athena"];
     expect(spec).toBeDefined();
     if (spec === undefined) return;
@@ -229,7 +228,7 @@ describe("AWS-family regional connectors (athena / cloudwatch / sagemaker)", () 
     await vault.set("aws.secret_access_key", "SK1");
     await vault.set("aws.default_region", "eu-west-1");
     const servers: Record<string, ServerSpec> = {};
-    await phase3AddAthenaMcp(vault, servers, fixture.SANDBOX_CWD);
+    await addAwsServer("athena")(vault, servers, fixture.SANDBOX_CWD);
     const spec = servers["athena"];
     expect(spec).toBeDefined();
     if (spec === undefined) return;
@@ -240,7 +239,7 @@ describe("AWS-family regional connectors (athena / cloudwatch / sagemaker)", () 
     const vaultNoRegion = createMockVault();
     await vaultNoRegion.set("aws.profile", "dev");
     const s1: Record<string, ServerSpec> = {};
-    await phase3AddCloudwatchMcp(vaultNoRegion, s1, fixture.SANDBOX_CWD);
+    await addAwsServer("cloudwatch")(vaultNoRegion, s1, fixture.SANDBOX_CWD);
     const spec1 = s1["cloudwatch"];
     expect(spec1).toBeDefined();
     if (spec1 !== undefined) {
@@ -253,7 +252,7 @@ describe("AWS-family regional connectors (athena / cloudwatch / sagemaker)", () 
     await vault.set("aws.secret_access_key", "SK1");
     await vault.set("aws.default_region", "us-east-2");
     const s2: Record<string, ServerSpec> = {};
-    await phase3AddCloudwatchMcp(vault, s2, fixture.SANDBOX_CWD);
+    await addAwsServer("cloudwatch")(vault, s2, fixture.SANDBOX_CWD);
     const spec2 = s2["cloudwatch"];
     expect(spec2).toBeDefined();
     if (spec2 === undefined) return;
@@ -264,7 +263,7 @@ describe("AWS-family regional connectors (athena / cloudwatch / sagemaker)", () 
     const vaultNoRegion = createMockVault();
     await vaultNoRegion.set("aws.profile", "dev");
     const s1: Record<string, ServerSpec> = {};
-    await phase3AddSagemakerMcp(vaultNoRegion, s1, fixture.SANDBOX_CWD);
+    await addAwsServer("sagemaker")(vaultNoRegion, s1, fixture.SANDBOX_CWD);
     const spec1 = s1["sagemaker"];
     expect(spec1).toBeDefined();
     if (spec1 !== undefined) {
@@ -277,7 +276,7 @@ describe("AWS-family regional connectors (athena / cloudwatch / sagemaker)", () 
     await vault.set("aws.secret_access_key", "SK1");
     await vault.set("aws.default_region", "ap-south-1");
     const s2: Record<string, ServerSpec> = {};
-    await phase3AddSagemakerMcp(vault, s2, fixture.SANDBOX_CWD);
+    await addAwsServer("sagemaker")(vault, s2, fixture.SANDBOX_CWD);
     const spec2 = s2["sagemaker"];
     expect(spec2).toBeDefined();
     if (spec2 === undefined) return;

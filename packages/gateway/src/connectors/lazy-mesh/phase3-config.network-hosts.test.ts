@@ -3,21 +3,18 @@ import { createMockVault } from "../../vault/mock.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { manifestForFirstParty } from "./first-party-manifests.ts";
 import {
-  phase3AddAthenaMcp,
-  phase3AddAwsMcp,
-  phase3AddCloudwatchMcp,
   phase3AddDatadogMcp,
   phase3AddFastmailMcp,
   phase3AddFlagsmithMcp,
   phase3AddGcpMcp,
   phase3AddLaunchdarklyMcp,
-  phase3AddSagemakerMcp,
   phase3AddSentryMcp,
   phase3AddSonarqubeMcp,
   phase3AddVertexAiMcp,
   phase3AddWizMcp,
 } from "./phase3-config.ts";
 import type { ServerSpec } from "./slot.ts";
+import { addAwsServer } from "./testing/aws-tools.test-helpers.ts";
 import { setupPhase3ConfigTests } from "./testing/phase3-config.test-helpers.ts";
 
 const fixture = setupPhase3ConfigTests();
@@ -140,7 +137,7 @@ describe("a host the connector calls is in its network list", () => {
   };
 
   test("aws declares the regional endpoint of every service its tools call", async () => {
-    const { network, owner } = await spawned(phase3AddAwsMcp, "aws", awsKeys);
+    const { network, owner } = await spawned(addAwsServer("aws"), "aws", awsKeys);
     for (const service of ["ecs", "lambda", "ec2", "sts"]) {
       expect(network).toContain(`${service}.eu-west-1.amazonaws.com`);
     }
@@ -148,7 +145,7 @@ describe("a host the connector calls is in its network list", () => {
   });
 
   test("a China region takes the amazonaws.com.cn suffix", async () => {
-    const { network } = await spawned(phase3AddAwsMcp, "aws", {
+    const { network } = await spawned(addAwsServer("aws"), "aws", {
       ...awsKeys,
       "aws.default_region": "cn-north-1",
     });
@@ -156,9 +153,9 @@ describe("a host the connector calls is in its network list", () => {
   });
 
   const awsFamily: ReadonlyArray<[string, Add, string]> = [
-    ["athena", phase3AddAthenaMcp, "athena.eu-west-1.amazonaws.com"],
-    ["cloudwatch", phase3AddCloudwatchMcp, "logs.eu-west-1.amazonaws.com"],
-    ["sagemaker", phase3AddSagemakerMcp, "api.sagemaker.eu-west-1.amazonaws.com"],
+    ["athena", addAwsServer("athena"), "athena.eu-west-1.amazonaws.com"],
+    ["cloudwatch", addAwsServer("cloudwatch"), "logs.eu-west-1.amazonaws.com"],
+    ["sagemaker", addAwsServer("sagemaker"), "api.sagemaker.eu-west-1.amazonaws.com"],
   ];
   for (const [service, add, serviceHost] of awsFamily) {
     test(`${service} declares its service host and regional STS`, async () => {
@@ -196,10 +193,10 @@ describe("a spawn carries the wildcard hosts of the manifest key it spawns under
 
   // Spawn-site keys, not the table's: a rename of either side breaks exactly one of these.
   const cases: ReadonlyArray<[string, Add, Readonly<Record<string, string>>]> = [
-    ["aws", phase3AddAwsMcp, awsKeys],
-    ["athena", phase3AddAthenaMcp, awsKeys],
-    ["cloudwatch", phase3AddCloudwatchMcp, awsKeys],
-    ["sagemaker", phase3AddSagemakerMcp, awsKeys],
+    ["aws", addAwsServer("aws"), awsKeys],
+    ["athena", addAwsServer("athena"), awsKeys],
+    ["cloudwatch", addAwsServer("cloudwatch"), awsKeys],
+    ["sagemaker", addAwsServer("sagemaker"), awsKeys],
     ["gcp", phase3AddGcpMcp, { ...gcpKeys, "gcp.region": "europe-west1" }],
     ["vertex_ai", phase3AddVertexAiMcp, gcpKeys],
   ];

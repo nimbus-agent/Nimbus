@@ -16,6 +16,7 @@ import type { IacGrants } from "../../connector-writes/iac-grants.ts";
 import type { K8sGrant } from "../../connector-writes/k8s-grants.ts";
 import type { UserMcpConnectorRow } from "../../user-mcp-store.ts";
 import type { WriteDirDeps } from "../../write-dir-rules.ts";
+import type { AwsCredentialSeams } from "../aws-tool-credential.ts";
 import type { CreateExtensionClient } from "../extension-slot.ts";
 import type { ExtensionSlotSource } from "../extension-slot-source.ts";
 import type { IacCostRunner } from "../iac-cost-runner.ts";
@@ -23,7 +24,7 @@ import type { IacCostContext } from "../iac-host-cost.ts";
 import type { IacRunnerDeps } from "../iac-runner.ts";
 import type { DailyNoteGrantDeps } from "../obsidian-daily-note-grant.ts";
 import type { ObsidianGrantLedgerStore } from "../obsidian-grant-ledger.ts";
-import type { MeshLogger } from "../slot.ts";
+import type { CreateMcpClient, MeshLogger } from "../slot.ts";
 import type { UserMcpGrantLedgerStore } from "../user-mcp-write-grant.ts";
 
 /** The options `new LazyConnectorMesh(paths, vault, options)` takes. */
@@ -49,6 +50,10 @@ export interface LazyConnectorMeshOptions {
   dataDirRevokeGate?: Promise<void>;
   /** Enabled, approved extensions; each runs in its own lazy `mesh:ext:<serviceId>` slot. */
   extensionSlots?: ExtensionSlotSource;
+  /** Test seams: how the AWS slot reads a stored profile. Production: the owner's `aws` command. */
+  awsCredentialSeams?: AwsCredentialSeams;
+  /** Test seam: builds a first-party slot's client. Production: `new MCPClient(...)`. */
+  createMcpClient?: CreateMcpClient;
   /** Awaited before an extension is prepared, exactly as `dataDirRevokeGate` is for a spawn. */
   extensionSpawnGate?: Promise<void>;
   /** Test seam: builds an extension slot's client. Production: `new MCPClient(...)`. */

@@ -88,7 +88,7 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   chatops: "Slack/Teams posts",
   clip_fetch: "PDF downloads for web clips",
   // Requests to AWS STS or HashiCorp Vault for an infrastructure child, only with a source under `[iac]`.
-  credential: "requests for a temporary AWS credential",
+  credential: "requests for an AWS credential",
   task: "gated connector actions",
   mcp: "agents.* briefs served to MCP clients",
   // NOT "the HTTP API" — the class covers agent briefs only. The other HTTP reads append nothing:

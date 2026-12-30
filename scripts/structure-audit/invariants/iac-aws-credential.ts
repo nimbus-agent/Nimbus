@@ -6,11 +6,18 @@ import type { FileEntry, Violation } from "./_shared.ts";
 const SRC = "packages/gateway/src/";
 export const IAC_AWS_SOURCE = `${SRC}connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`;
 export const IAC_VAULT_SOURCE = `${SRC}connectors/lazy-mesh/iac-runner/iac-jit-vault.ts`;
+export const AWS_TOOL_SOURCE = `${SRC}connectors/lazy-mesh/aws-tool-credential.ts`;
 const EGRESS = `${SRC}egress/credential-egress.ts`;
-const APPENDER_HOMES: ReadonlySet<string> = new Set([EGRESS, IAC_AWS_SOURCE, IAC_VAULT_SOURCE]);
+const APPENDER_HOMES: ReadonlySet<string> = new Set([
+  EGRESS,
+  IAC_AWS_SOURCE,
+  IAC_VAULT_SOURCE,
+  AWS_TOOL_SOURCE,
+]);
 const RUNNER_TREE = `${SRC}connectors/lazy-mesh/iac-runner`;
 
-// (a) The `credential` appender is named by its module and the two credential sources alone: anywhere else it is a request
+// (a) The `credential` appender is named by its module and the three credential sources alone (the third resolves the
+//     AWS connectors' stored profile): anywhere else it is a request
 //     they do not make, or a forged row. (b) `iac-runner.ts` and its folder read the stored AWS credential, by
 //     helper or by Vault key, in the AWS source alone. (c) The HashiCorp Vault token is
 //     read in the source that asks HashiCorp Vault, alone.

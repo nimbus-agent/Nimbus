@@ -12,12 +12,11 @@ import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import { type SpawnCaptureResult, spawnCapture } from "../../../platform/spawn-capture.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import { asRecord } from "../../unknown-record.ts";
+import { childAwsEnv, isVisible } from "../aws-child-env.ts";
 import type { IacLease, IacLeaseRecord } from "./iac-jit-leases.ts";
 import {
-  childAwsEnv,
   type IacAwsCall,
   type IacAwsCredential,
-  isVisible,
   longestRunMs,
   MAX_SESSION_S,
   nothingToRelease,

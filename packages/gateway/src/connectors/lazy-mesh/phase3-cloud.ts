@@ -8,50 +8,12 @@ import {
   warnRegionRefused,
 } from "./first-party-manifests.ts";
 import { connectorSpawn } from "./keys.ts";
-import {
-  awsRegionalHosts,
-  isSafeRegion,
-  loadAwsCreds,
-  VERTEX_AI_DEFAULT_REGION,
-} from "./phase3-shared.ts";
+import { isSafeRegion, VERTEX_AI_DEFAULT_REGION } from "./phase3-shared.ts";
 import type { ServerSpec } from "./slot.ts";
 import { wrapServerSpec } from "./wrap-server-spec.ts";
 
 function wrap(spec: ServerSpec, serviceId: string, sandboxCwd: string): ServerSpec {
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), sandboxCwd);
-}
-
-/** The fixed hosts of the aws cost tools, whatever the stored region. */
-export const AWS_COST_HOSTS: readonly string[] = Object.freeze([
-  "ce.us-east-1.amazonaws.com",
-  "cost-optimization-hub.us-east-1.amazonaws.com",
-  "budgets.amazonaws.com",
-]);
-export async function phase3AddAwsMcp(
-  vault: NimbusVault,
-  servers: Record<string, ServerSpec>,
-  sandboxCwd: string,
-): Promise<void> {
-  const creds = await loadAwsCreds(vault);
-  if (!creds.ok) {
-    return;
-  }
-  // The aws tools call ECS, Lambda and EC2 through the CLI, always at their regional endpoints. The
-  // cost tools (connectors 0.28.0) call Cost Explorer and Cost Optimization Hub, which have one
-  // endpoint each, in us-east-1 (the connector pins `--region us-east-1`), and Budgets, which is global.
-  const awsManifest = manifestWithExtraNetworkHosts(
-    "aws",
-    [...awsRegionalHosts(creds.region, ["ecs", "lambda", "ec2"]), ...AWS_COST_HOSTS],
-    { ownerConfigured: [] }, // a region template; the host name is built in code
-  );
-  servers["aws"] = wrapServerSpec(
-    {
-      ...connectorSpawn("aws"),
-      env: extensionProcessEnv(creds.env),
-    },
-    awsManifest,
-    sandboxCwd,
-  );
 }
 
 /**
@@ -119,38 +81,6 @@ export async function phase3AddGcpMcp(
 }
 
 /**
- * A metadata-only connector over the `aws` CLI, on the existing AWS credentials, with the configured
- * region's endpoint added to its network list. The RFC-1123 validator rejects a wildcard such as
- * `athena.*.amazonaws.com`, so the concrete per-region host is added here (sts.amazonaws.com is the
- * fixed base).
- */
-async function addAwsRegionalServer(
-  vault: NimbusVault,
-  servers: Record<string, ServerSpec>,
-  sandboxCwd: string,
-  serviceId: "athena" | "cloudwatch" | "sagemaker",
-  hostPrefix: string,
-): Promise<void> {
-  const creds = await loadAwsCreds(vault, serviceId);
-  if (!creds.ok) {
-    return;
-  }
-  const manifest = manifestWithExtraNetworkHosts(
-    serviceId,
-    awsRegionalHosts(creds.region, [hostPrefix]),
-    { ownerConfigured: [] }, // a region template; the host name is built in code
-  );
-  servers[serviceId] = wrapServerSpec(
-    {
-      ...connectorSpawn(serviceId),
-      env: extensionProcessEnv(creds.env),
-    },
-    manifest,
-    sandboxCwd,
-  );
-}
-
-/**
  * A metadata-only connector over `gcloud`, on the existing GCP credentials, told the stored project
  * in the variable it reads.
  */
@@ -193,30 +123,6 @@ export async function phase3AddBigqueryMcp(
     script: "bigquery",
     projectVariable: "BIGQUERY_PROJECT",
   });
-}
-
-export async function phase3AddAthenaMcp(
-  vault: NimbusVault,
-  servers: Record<string, ServerSpec>,
-  sandboxCwd: string,
-): Promise<void> {
-  await addAwsRegionalServer(vault, servers, sandboxCwd, "athena", "athena");
-}
-
-export async function phase3AddCloudwatchMcp(
-  vault: NimbusVault,
-  servers: Record<string, ServerSpec>,
-  sandboxCwd: string,
-): Promise<void> {
-  await addAwsRegionalServer(vault, servers, sandboxCwd, "cloudwatch", "logs");
-}
-
-export async function phase3AddSagemakerMcp(
-  vault: NimbusVault,
-  servers: Record<string, ServerSpec>,
-  sandboxCwd: string,
-): Promise<void> {
-  await addAwsRegionalServer(vault, servers, sandboxCwd, "sagemaker", "api.sagemaker");
 }
 
 export async function phase3AddCloudLoggingMcp(
