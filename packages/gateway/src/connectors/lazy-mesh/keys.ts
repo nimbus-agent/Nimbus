@@ -21,6 +21,7 @@ export const LAZY_MESH = {
   linear: "mesh:linear",
   jira: "mesh:jira",
   monday: "mesh:monday",
+  azureDevops: "mesh:azure_devops",
   notion: "mesh:notion",
   mendeley: "mesh:mendeley",
   workday: "mesh:workday",

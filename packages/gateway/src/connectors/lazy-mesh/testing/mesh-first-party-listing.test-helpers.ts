@@ -38,6 +38,7 @@ export const ENSURE_METHODS = [
   "ensureDiscordRunning",
   "ensureAppleRunning",
   "ensureAwsRunning",
+  "ensureAzureDevopsRunning",
   "ensureObsidianRunning",
   "ensureBitbucketRunning",
   "ensureJenkinsRunning",

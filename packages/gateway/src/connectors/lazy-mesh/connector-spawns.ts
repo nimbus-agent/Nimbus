@@ -7,6 +7,7 @@ export {
   ensureAwsMcp,
   shouldWarnOfAwsRefusal,
 } from "./connector-spawns/aws.ts";
+export { ensureAzureDevopsMcp } from "./connector-spawns/azure-devops.ts";
 export {
   ensureCircleciMcp,
   ensureJenkinsMcp,

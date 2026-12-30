@@ -21,8 +21,14 @@ import {
 
 const SECTION = "azure_devops";
 const MAX_PROJECTS = 200;
-/** Azure DevOps' own limit for a project's name. */
+/** What Azure DevOps allows in a project's name; the connector refuses every call on a list with another. */
 const MAX_NAME_LENGTH = 64;
+const FORBIDDEN = /[\\/:*?"'<>;#${},+=[\]|\p{Cc}\u2028\u2029]/u;
+
+function isProjectName(name: string): boolean {
+  if (name.trim() === "" || name === "." || name === ".." || !name.isWellFormed()) return false;
+  return name.length <= MAX_NAME_LENGTH && !FORBIDDEN.test(name);
+}
 
 export interface AzureDevopsConfig {
   /** The listed names as written; `null`: every project the token can see. */
@@ -44,7 +50,7 @@ export function readAzureDevopsConfig(sections: readonly EffectiveSection[]): Az
     `[${SECTION}].projects`,
     {
       max: MAX_PROJECTS,
-      ok: (name) => name.trim() !== "" && name.length <= MAX_NAME_LENGTH,
+      ok: isProjectName,
       expected: "a project name",
     },
     (name) => name.toLowerCase(),

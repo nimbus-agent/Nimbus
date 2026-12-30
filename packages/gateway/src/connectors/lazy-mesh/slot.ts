@@ -3,6 +3,8 @@
 // logic here would silently bypass the floor — put runtime logic in a separate, covered module.
 import type { MCPClient } from "@mastra/mcp";
 
+import type { AzureDevopsConfig } from "../../config/azure-devops-toml.ts";
+import type { StrictConfig } from "../../config/strict-section.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { AwsCredentialSeams, AwsProfileRefusedError } from "./aws-tool-credential.ts";
 import type { LazyDrainTracker } from "./drain.ts";
@@ -44,6 +46,15 @@ export interface AwsSlotContext {
   readonly auditDb: import("bun:sqlite").Database | undefined;
   readonly platform: NodeJS.Platform;
   readonly seams?: AwsCredentialSeams | undefined;
+  /** Detaches the running client; its calls in progress finish first. */
+  retire(): void;
+}
+
+export interface AzureDevopsSlotContext {
+  /** Written by `connector-spawns/azure-devops.ts`: the running child's list, and the last refusal that was logged. */
+  readonly state: { projects?: string | undefined; warned?: string | undefined };
+  /** The owner's `[azure_devops]` section as it is now. */
+  config(): StrictConfig<AzureDevopsConfig>;
   /** Detaches the running client; its calls in progress finish first. */
   retire(): void;
 }
@@ -93,6 +104,8 @@ export interface MeshSpawnContext {
   readonly recordGithubInstance?: ((host: string | null) => void) | undefined;
   /** Absent: the AWS slot remembers nothing and refuses a stored profile. */
   readonly aws?: AwsSlotContext | undefined;
+  /** Absent: the Azure DevOps connector is not started. */
+  readonly azureDevops?: AzureDevopsSlotContext | undefined;
   /** Builds a spawner's client. Absent: a real `MCPClient`, which starts the connector process. */
   readonly createMcpClient?: CreateMcpClient | undefined;
   clearLazyIdle(key: string): void;

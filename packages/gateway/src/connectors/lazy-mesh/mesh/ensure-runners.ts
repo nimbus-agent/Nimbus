@@ -3,6 +3,7 @@ import { resolveGithubBase } from "../../github-api-base.ts";
 import {
   ensureAppleMcp,
   ensureAwsMcp,
+  ensureAzureDevopsMcp,
   ensureBitbucketMcp,
   ensureCanvaMcp,
   ensureCircleciMcp,
@@ -94,6 +95,10 @@ export abstract class MeshEnsureRunners extends MeshCore {
 
   async ensureMondayRunning(): Promise<void> {
     return ensureMondayMcp(this.spawnContext);
+  }
+
+  async ensureAzureDevopsRunning(): Promise<void> {
+    return ensureAzureDevopsMcp(this.spawnContext);
   }
 
   async ensureNotionRunning(): Promise<void> {

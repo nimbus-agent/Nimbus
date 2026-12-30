@@ -124,6 +124,7 @@ const WAVE2_LISTING: Readonly<
   linear: { slot: LAZY_MESH.linear, ensure: "ensureLinearRunning" },
   jira: { slot: LAZY_MESH.jira, ensure: "ensureJiraRunning" },
   monday: { slot: LAZY_MESH.monday, ensure: "ensureMondayRunning" },
+  azure_devops: { slot: LAZY_MESH.azureDevops, ensure: "ensureAzureDevopsRunning" },
   notion: { slot: LAZY_MESH.notion, ensure: "ensureNotionRunning" },
   confluence: { slot: LAZY_MESH.confluence, ensure: "ensureConfluenceRunning" },
   discord: { slot: LAZY_MESH.discord, ensure: "ensureDiscordRunning" },

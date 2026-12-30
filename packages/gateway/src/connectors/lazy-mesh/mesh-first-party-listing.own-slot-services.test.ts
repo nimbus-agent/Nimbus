@@ -188,6 +188,17 @@ describe("listFirstPartyServerTools: wave-2 services on their own slots", () => 
       tool: "aws_aws_lambda_invoke",
     },
     {
+      service: "azure_devops",
+      secrets: {
+        "azure_devops.org": "contoso",
+        "azure_devops.token": "t",
+        "azure_devops.user_id": "1",
+      },
+      slot: LAZY_MESH.azureDevops,
+      ensure: "ensureAzureDevopsRunning",
+      tool: "azure_devops_azure_devops_ticket_assign",
+    },
+    {
       service: "azure",
       secrets: {
         "azure.tenant_id": "t",
@@ -349,6 +360,7 @@ describe("listFirstPartyServerTools: wave-2 services on their own slots", () => 
         "apple",
         "athena",
         "aws",
+        "azure_devops",
         "bitbucket",
         "cloudwatch",
         "sagemaker",

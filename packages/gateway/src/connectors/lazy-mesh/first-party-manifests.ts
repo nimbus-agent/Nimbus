@@ -61,6 +61,10 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     network: ["api.monday.com"],
     filesystem: { read: [], write: [] },
   }),
+  azure_devops: baseManifest("com.nimbus.azure-devops", {
+    network: ["dev.azure.com"],
+    filesystem: { read: [], write: [] },
+  }),
   jira: baseManifest("com.nimbus.jira", {
     network: ["api.atlassian.com"],
     filesystem: { read: [], write: [] },

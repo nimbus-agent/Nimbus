@@ -103,6 +103,7 @@ const SLOT_STARTS = {
   linear: ifConfigured("linear", "ensureLinearMcp"),
   jira: ifConfigured("jira", "ensureJiraMcp"),
   monday: ifConfigured("monday", "ensureMondayMcp"),
+  azureDevops: ifConfigured("azure_devops", "ensureAzureDevopsMcp"),
   notion: ifConfigured("notion", "ensureNotionMcp"),
   mendeley: ifSecretSet("mendeley", "oauth", "ensureMendeleyMcp"),
   workday: ifSecretSet("workday", "oauth", "ensureWorkdayMcp"),

@@ -16,6 +16,12 @@
   },
   "literalGaps": [
     {
+      "connector": "azure-devops",
+      "host": "login.microsoftonline.com",
+      "kind": "not called",
+      "reason": "Compared only: Azure DevOps answers a refused token with a redirect to this sign-in page, which the connector does not follow and reports as \"sign in again\"."
+    },
+    {
       "connector": "monday",
       "host": "monday.com",
       "kind": "not called",

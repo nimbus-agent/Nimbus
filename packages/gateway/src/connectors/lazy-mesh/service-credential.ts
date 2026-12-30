@@ -79,6 +79,12 @@ const PREDICATES: Readonly<Record<string, Predicate>> = {
   slack: async (vault) => present(await readConnectorSecret(vault, "slack", "oauth")),
   linear: async (vault) => present(await readConnectorSecret(vault, "linear", "api_key")),
   monday: async (vault) => (await readMondayToken(vault)) !== null,
+  azure_devops: (vault) =>
+    allPresent([
+      readConnectorSecret(vault, "azure_devops", "org"),
+      readConnectorSecret(vault, "azure_devops", "token"),
+      readConnectorSecret(vault, "azure_devops", "user_id"),
+    ]),
   notion: async (vault) => present(await readConnectorSecret(vault, "notion", "oauth")),
   jira: (vault) =>
     allPresent([

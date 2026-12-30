@@ -1,3 +1,4 @@
+import { loadAzureDevopsConfig } from "../../config/azure-devops-toml.ts";
 import { serviceOf } from "../../engine/service-of.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -95,6 +96,11 @@ export class LazyConnectorMesh extends MeshExtensions {
         platform,
         seams: options?.awsCredentialSeams,
         retire: () => this.retireSlot(LAZY_MESH.aws),
+      },
+      azureDevops: {
+        state: {},
+        config: () => loadAzureDevopsConfig(paths.configDir),
+        retire: () => this.retireSlot(LAZY_MESH.azureDevops),
       },
       createMcpClient: options?.createMcpClient,
       recordGithubInstance: (host) => this.recordGithubInstance(host),
