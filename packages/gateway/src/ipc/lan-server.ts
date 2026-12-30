@@ -65,6 +65,8 @@ export interface LanServerOptions {
    * is sent: the downgrade ratchet write (invariant I56). If it throws, the session is refused.
    */
   onPeerNegotiated?: (pubkey: Uint8Array) => void;
+  /** Called when any session with a known peer is live, after message 2. Must not throw. */
+  onPeerSession?: (pubkey: Uint8Array) => void;
   /**
    * The gateway's panic latch (`nimbus panic`, step 1). Once tripped, `start()` refuses with
    * `panic_latched` for the rest of this process, so nothing in-process can bring the listener back.
@@ -344,6 +346,7 @@ export class LanServer {
     socket.data.remoteStatic = handshake.remoteStatic;
     socket.data.v2 = accepted.session;
     this.clearHandshakeDeadline(socket);
+    this.opts.onPeerSession?.(handshake.remoteStatic);
   }
 
   /**

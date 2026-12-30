@@ -77,7 +77,17 @@ describe("buildStatusReaders", () => {
       peerPubkey: new Uint8Array(32).fill(2),
       direction: "inbound",
     });
-    const seenAt = "2026-01-02T03:04:05.000Z";
+    index.addLanPeer({
+      peerId: "long ago",
+      peerPubkey: new Uint8Array(32).fill(3),
+      direction: "inbound",
+    });
+    const minutesAgo = (n: number): string => new Date(Date.now() - n * 60_000).toISOString();
+    const seenAt = minutesAgo(14);
+    const oldAt = minutesAgo(16);
+    index
+      .getDatabase()
+      .run(`UPDATE lan_peers SET last_seen_at = ? WHERE peer_id = 'long ago'`, [oldAt]);
     index
       .getDatabase()
       .run(`UPDATE lan_peers SET last_seen_at = ? WHERE peer_id = 'seen'`, [seenAt]);
@@ -87,6 +97,8 @@ describe("buildStatusReaders", () => {
     expect(never).toEqual({ peerId: "never", reachable: false });
     expect(never).not.toHaveProperty("lastSeenMs");
     expect(seen).toEqual({ peerId: "seen", reachable: true, lastSeenMs: Date.parse(seenAt) });
+    const old = peers.find((p) => p.peerId === "long ago");
+    expect(old).toEqual({ peerId: "long ago", reachable: false, lastSeenMs: Date.parse(oldAt) });
   });
 
   test("connectors lists every catalogue id, flags policy blocks and reads live health", () => {

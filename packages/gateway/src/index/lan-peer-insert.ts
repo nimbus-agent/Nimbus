@@ -54,6 +54,32 @@ export function insertLanPeer(db: Database, params: LanPeerInsert): void {
   );
 }
 
+/** A peer can call many times a second; its last contact is written at most this often. */
+const SEEN_EVERY_MS = 60_000;
+
+/**
+ * Notes that a session with this peer completed its handshake (`LocalIndex.noteLanPeerSeen`). For the
+ * status page only, so it never throws: a database that cannot be written must not end the session.
+ */
+export function noteLanPeerSeen(db: Database, pubkey: Uint8Array, nowMs: number): void {
+  try {
+    const key = Buffer.from(pubkey);
+    const row = db
+      .query(`SELECT last_seen_at AS at FROM lan_peers WHERE peer_pubkey = ?`)
+      .get(key) as { at: string | null } | null;
+    if (row === null) return;
+    const age = row.at === null ? Number.NaN : nowMs - Date.parse(row.at);
+    // A time in the future (the clock was set back) is replaced, not waited for.
+    if (age >= 0 && age < SEEN_EVERY_MS) return;
+    dbRun(db, `UPDATE lan_peers SET last_seen_at = ? WHERE peer_pubkey = ?`, [
+      new Date(nowMs).toISOString(),
+      key,
+    ]);
+  } catch {
+    // The next session writes it.
+  }
+}
+
 /** Deletes one peer's `lan_peers` row and the namespaces it advertised (`LocalIndex.removeLanPeer`). */
 export function removeLanPeerRows(db: Database, peerId: string): void {
   if (typeof peerId !== "string" || peerId === "") {
