@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798664203045,
+  "lastUpdate": 1798664888319,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7a066e63c71219fe963c2e8d1c4c35f8c2328d1b",
-          "message": "fix: refuse unknown services on DORA/preflight, bound the MCP startup connect, non-overlapping FOCUS fixtures (#2227)\n\nPass-2 manual-test findings P2-14, P2-22 and P2-26.\n\n## P2-22: DORA and deploy preflight gave a confident answer for an\nunknown service\n`GET /v1/preflight/deploy?service=x` returned 200 with\n`\"verdict\":\"warn\"`, and `/v1/metrics/dora?service=x` returned 200 with\nnulls, so a typo looked like a real (risky) result. That soft envelope\nwas an implementation fallback from the original methods, not an owner\nruling.\n- `metrics.dora`, `metrics.stats` and `deploy.preflight` now share one\nrefusal (`metrics/unknown-service.ts`): `unknown service \"x\" —\nconfigured: a, b; add [metrics.dora.x] or [ci.service.x] to\nnimbus.toml`.\n- HTTP answers **400**, the error shape the read routes already use (as\n`metrics.stats` did). The CLI relays the message and exits 2. OpenAPI is\nupdated; `audit:openapi-drift` passes.\n- **The first-party preflight Action**\n(`packages/github-actions/preflight-query`) folded every non-2xx into\n\"gateway unreachable\". With `allow-gateway-failure`, that would let a\ntypo'd service pass a deploy gate. A 400 is now a configuration error:\nit fails the step in `warn` and `block` mode (`off` still passes) and\nannotates the gateway's message. `dist/index.js` is rebuilt.\n\n## P2-26: a silent gateway wedged `mcp-server --stdio`\n- **Cause:** with a gateway that accepts the connection but never\nanswers, startup `session.declareKind` waited forever. `initialize` was\nnever answered and stdin EOF could not exit.\n- **Fix:** the connect and the declare are each bounded at 5 s\n(`mcp/connect-deadline.ts`, `mcp/connection.ts`). On timeout the gateway\ncounts as unavailable, the same path as a down gateway. `close()` ends a\npending connect immediately.\n- **File move:** `createDeps` moved from `adapter.ts` into\n`connection.ts`, which brings `adapter.ts` from 683 to 580 lines.\n\n## P2-14: `cost import --dry-run` reported \"1 removed\" on an empty index\n- **Cause:** real accounting, not a parse bug. The `quoted.csv` fixture\nshared an account and day with `aws.csv`, so in a folder run the later\nfile correctly replaced the earlier one's line.\n- **Fix:** the fixture gets its own account. Regression tests pin both\ncases: 0 removed on an empty index, and a re-export that drops a line\nreports exactly 1 removed.\n\n## Test plan\n- New tests:\n  - `mcp/connection.test.ts`.\n- `commands/mcp-server-hung-gateway.test.ts`: real CLI against a stub\nthat never replies. Mutation-checked: it fails with the bound disabled.\n  - Unknown-service cases in the RPC, HTTP and CLI tests.\n  - `cost-import.test.ts` cases.\n  - Action `configErrorExitCode` tests.\n- Touched suites pass: cost-import, ipc/http-server, ipc/server (803),\ncli mcp (247), deploy, metrics, and the Action (39).\n- `bun run preflight:fast`: passed, including `audit:openapi-drift` and\n`audit:status-drift`.\n\nNo migration, invariant, IPC method or allowlist change. I13 and I45 are\nuntouched. Part of the pass-2 fix batch; the CHANGELOG entry lands in\nthe batch's docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-29T18:08:10Z",
-          "tree_id": "f5c5045f806a24d22e1848acbc22b58a399d2594",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7a066e63c71219fe963c2e8d1c4c35f8c2328d1b"
-        },
-        "date": 1795976159133,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 192.93976155000254,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 194.46562030000496,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 243.72745320000323,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eaf834a8df8198bda2459a65a0f4caf28b352139",
+          "message": "fix(scripts): mutation:diff judges a changed file by its own tests (#2927)\n\n`bun run mutation:diff` ran the same three test files for every changed file, so a file they never touch looked untested.\n\n- It now runs Stryker once per changed file, with the `*.test.ts` files beside it whose name starts with the file's name (`foo.ts` → `foo.test.ts`, `foo.edges.test.ts`, not `foo-bar.test.ts`).\n- A changed file with no such test is named and not mutated.\n- Files in `security-invariants/` count as having none, because those tests read the source as text.\n- Deleted files are left out, and each file gets its own HTML report.\n\n**Before and after**, with `util/calendar-week.ts` and `util/argon2-kdf.ts` changed in a temporary commit:\n\n| | before | after |\n|---|---|---|\n| `calendar-week.ts` (has a test beside it) | 0.00%: 0 killed, 13 survived | 92.31%: 12 killed, 1 survived |\n| `argon2-kdf.ts` (no test beside it) | 0.00%: 0 killed, 40 survived | named, not mutated |\n\nThe one survivor is real: no test beside the file reads `DEFAULT_WEEK_START`.\n\n**Bounds:** tests in another folder are not found. It stays a local tool, not a CI check.\n\n**Checked:** the 12 tests of the script pass, and `preflight:fast` too. In the full `scripts` run 4537 passed and 8 hit the five-second limit while other suites were running; those files pass on their own (87 tests).\n\nFixes #2737\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-30T22:09:56+02:00",
+          "tree_id": "81085775bd509137090e20a790a465e789aa5ce6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/eaf834a8df8198bda2459a65a0f4caf28b352139"
+        },
+        "date": 1798664882515,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 183.64256834999924,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.60841985000314,
             "unit": "ms"
           }
         ]
