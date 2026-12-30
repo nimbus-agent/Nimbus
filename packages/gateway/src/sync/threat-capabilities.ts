@@ -18,6 +18,9 @@ export type StoredThreat = {
   readonly region: string;
   /** When Nimbus noticed that it is closed. */
   readonly closedAtMs: number | null;
+  readonly lastSeenMs: number | null;
+  /** It was old when Nimbus first looked. Undefined for one stored before there was such a mark. */
+  readonly baseline: boolean | undefined;
   /** What was stored, to be written again with another state. */
   readonly row: SyncUpsertRow;
 };
@@ -58,6 +61,8 @@ function threatOf(row: Row): StoredThreat | null {
   const detectorId = metadata?.["detector_id"];
   const region = metadata?.["region"];
   const closedAtMs = metadata?.["closed_at_ms"];
+  const lastSeenMs = metadata?.["last_seen_ms"];
+  const baseline = metadata?.["baseline"];
   if (metadata === null || state === undefined) return null;
   if (typeof detectorId !== "string" || typeof region !== "string") return null;
   return {
@@ -66,6 +71,8 @@ function threatOf(row: Row): StoredThreat | null {
     detectorId,
     region,
     closedAtMs: typeof closedAtMs === "number" ? closedAtMs : null,
+    lastSeenMs: typeof lastSeenMs === "number" ? lastSeenMs : null,
+    baseline: typeof baseline === "boolean" ? baseline : undefined,
     row: {
       service: GUARDDUTY_SERVICE_ID,
       type: THREAT_TYPE,

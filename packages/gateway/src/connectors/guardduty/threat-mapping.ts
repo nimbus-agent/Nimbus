@@ -24,6 +24,7 @@ export type ThreatSeverity = "critical" | "high" | "medium" | "low";
 export type MappedThreat = {
   readonly id: string;
   readonly updatedMs: number | null;
+  readonly lastSeenMs: number | null;
   readonly state: "open" | "archived";
   readonly row: SyncUpsertRow;
 };
@@ -167,8 +168,6 @@ export function mapThreat(
   ctx: {
     readonly detectorId: string;
     readonly nowMs: number;
-    /** When Nimbus noticed that this finding is closed, if it did before. */
-    readonly priorClosedAtMs?: number | null;
   },
 ): MappedThreat | "sample" | null {
   const f = recordOf(raw);
@@ -193,6 +192,7 @@ export function mapThreat(
   return {
     id,
     updatedMs,
+    lastSeenMs,
     state,
     row: {
       service: GUARDDUTY_SERVICE_ID,
@@ -218,7 +218,7 @@ export function mapThreat(
         resource_service: about.service,
         first_seen_ms: parseIsoMs(service["EventFirstSeen"]),
         last_seen_ms: lastSeenMs,
-        closed_at_ms: state === "open" ? null : (ctx.priorClosedAtMs ?? ctx.nowMs),
+        closed_at_ms: state === "open" ? null : ctx.nowMs,
         count: positiveIntegerOrNull(service["Count"]),
         sequence_arn: sequenceArn(f["AssociatedAttackSequenceArn"]),
         remote_ips: addressesOf(recordOf(service["Action"]), sequence),

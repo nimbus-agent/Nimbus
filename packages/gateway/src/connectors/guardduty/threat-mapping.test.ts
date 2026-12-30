@@ -31,6 +31,7 @@ describe("mapThreat", () => {
     expect(mapped(finding({ action: { NetworkConnectionAction: remote("81.2.69.7") } }))).toEqual({
       id,
       updatedMs: Date.parse("2026-12-30T08:00:00Z"),
+      lastSeenMs: Date.parse("2026-12-30T07:55:00Z"),
       state: "open",
       row: {
         service: "guardduty",
@@ -211,17 +212,11 @@ describe("mapThreat", () => {
   });
 
   test("an archived one is closed when first noticed, an open one has no closing time", () => {
-    const archived = finding({ archived: true });
-    expect(mapped(archived)).toMatchObject({
+    expect(mapped(finding({ archived: true }))).toMatchObject({
       state: "archived",
       row: { metadata: { state: "archived", closed_at_ms: NOW } },
     });
-    expect(mapped(archived, { priorClosedAtMs: 5 }).row.metadata).toMatchObject({
-      closed_at_ms: 5,
-    });
-    expect(mapped(finding(), { priorClosedAtMs: 5 }).row.metadata).toMatchObject({
-      closed_at_ms: null,
-    });
+    expect(mapped(finding()).row.metadata).toMatchObject({ closed_at_ms: null });
   });
 
   test("the time it was last seen, else last changed, else now", () => {

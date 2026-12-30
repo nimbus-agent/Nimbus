@@ -30,6 +30,9 @@ import {
  * - `retention_days` (default 365, `7..3650`) and `lookback_days` (default 7, `1..90`): out of range is a
  *   section fallback to the default, recorded through `sectionFallbackSink`, never clamped.
  *
+ * - `guardduty_severities` (default critical and high): which of Amazon GuardDuty's threats open a record by themselves;
+ *   an empty list is none. `severities` does not count for them. Anything else is a recorded fallback to the default.
+ *
  * `[incident.*]` sub-tables, `[[incident.expect]]` and `anomaly_z` are ignored here: `incident-predict-toml.ts` reads them (IC8).
  */
 export type NimbusIncidentToml = {
@@ -39,6 +42,7 @@ export type NimbusIncidentToml = {
   readonly retentionDays: number;
   readonly lookbackDays: number;
   readonly dataSchemaLookbackHours: number;
+  readonly guarddutySeverities: readonly string[];
 };
 
 export const INCIDENT_RETENTION_MIN = 7;
@@ -48,6 +52,8 @@ export const INCIDENT_LOOKBACK_MAX = 90;
 export const INCIDENT_SCHEMA_LOOKBACK_MIN = 1;
 export const INCIDENT_SCHEMA_LOOKBACK_MAX = 168;
 
+const THREAT_SEVERITIES: readonly string[] = ["critical", "high", "medium", "low"];
+
 export const DEFAULT_INCIDENT_CONFIG: NimbusIncidentToml = Object.freeze({
   enabled: true,
   severities: Object.freeze([]) as readonly string[],
@@ -55,6 +61,7 @@ export const DEFAULT_INCIDENT_CONFIG: NimbusIncidentToml = Object.freeze({
   retentionDays: 365,
   lookbackDays: 7,
   dataSchemaLookbackHours: 24,
+  guarddutySeverities: Object.freeze(["critical", "high"]) as readonly string[],
 });
 
 type IncidentDraft = { -readonly [K in keyof NimbusIncidentToml]: NimbusIncidentToml[K] };
@@ -81,6 +88,19 @@ function listOrKeep(raw: string, current: readonly string[]): readonly string[] 
   } catch {
     return current;
   }
+}
+
+function threatSeverities(
+  raw: string,
+  onFallback: SectionFallbackSink | undefined,
+): readonly string[] {
+  const list = listOrKeep(raw, [raw]);
+  if (list.every((s) => THREAT_SEVERITIES.includes(s))) return list;
+  const { guarddutySeverities: fallback } = DEFAULT_INCIDENT_CONFIG;
+  onFallback?.(
+    `[incident].guardduty_severities must be a list of ${THREAT_SEVERITIES.join(", ")} (got: ${raw}); using ${fallback.join(", ")}`,
+  );
+  return fallback;
 }
 
 function applyIncidentKey(
@@ -127,6 +147,9 @@ function applyIncidentKey(
         DEFAULT_INCIDENT_CONFIG.dataSchemaLookbackHours,
         onFallback,
       );
+      break;
+    case "guardduty_severities":
+      out.guarddutySeverities = threatSeverities(valRaw, onFallback);
       break;
     default:
       break;
