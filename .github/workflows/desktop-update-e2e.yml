@@ -107,7 +107,7 @@ jobs:
           name="${HEADLESS/TAG/$PREVIOUS}"
           gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir dist/previous
           case "$name" in
-            *.zip) unzip -q "dist/previous/$name" -d dist/previous-extracted ;;
+            *.zip) 7z x -y "-odist/previous-extracted" "dist/previous/$name" > /dev/null ;;
             *) tar -xzf "dist/previous/$name" -C dist/previous-extracted ;;
           esac
           find dist/previous-extracted -maxdepth 3

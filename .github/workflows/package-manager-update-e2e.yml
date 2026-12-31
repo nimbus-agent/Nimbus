@@ -77,7 +77,7 @@ jobs:
           mkdir -p dist/previous dist/old
           gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern "$HEADLESS" --dir dist/previous
           case "$HEADLESS" in
-            *.zip) unzip -q "dist/previous/$HEADLESS" -d dist/old ;;
+            *.zip) 7z x -y "-odist/old" "dist/previous/$HEADLESS" > /dev/null ;;
             *) tar -xzf "dist/previous/$HEADLESS" -C dist/old ;;
           esac
           ls -la dist/old
