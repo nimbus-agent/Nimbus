@@ -262,7 +262,7 @@ an item naming it; the column's settings were not seen on a real account.
 
 ## Azure DevOps
 
-The gateway reads tickets itself (`packages/gateway/src/connectors/azure-devops-sync.ts` and the folder
+The gateway reads tickets and pull requests itself (`packages/gateway/src/connectors/azure-devops-sync.ts` and the folder
 beside it); there is no MCP connector yet, so nothing is written. Every request goes through
 `azure-devops/request.ts`: the host is fixed to `https://dev.azure.com`, each path part is encoded, and no
 redirect is followed. Azure DevOps answers a bad token with a redirect to its sign-in page, so a redirect, a
@@ -279,19 +279,37 @@ per project and are kept in memory for a day (`run.ts`).
 The stream leaves out a ticket's parent, however it is asked, so each page is followed by one `workitemsbatch`
 request for `System.Parent` (`changes.ts` `withParents`); a page whose parents cannot be read is read again.
 
-**Signing in.** `connector.auth` takes `org` and the token and asks three questions behind one egress row:
-`connectionData`, which must name a user other than the anonymous one, the list of relation types, which needs
-the right Work Items (Read), and one project, which needs Project and Team (Read). The old token is deleted first and the new one stored last, so an interrupted
-sign-in never leaves one organization's token beside another's name. `connector.status` adds `organization`,
-`projects`, `projectsNotAllowed`, `projectsNotFound` and `projectsFailed`.
+**Pull requests.** A run has two parts, tickets and pull requests, each with its own round in the cursor
+(`cursor.ts`, `pr-cursor.ts`); one that fails does not stop the other, and only a run that read nothing fails.
+Per project, `pull-requests.ts` reads every open pull request, then those completed and those abandoned since the
+last reading, then up to 20 it knew as open that no list named, one by one: only a 404 for one of this project's own
+removes a row. Limits: 25 pages and 200 single reads a run, 1,000 open ones. The lists shorten the text and leave out
+the linked tickets, so a new or changed one is read alone; a fingerprint of the list's entry (`ado_seen`) says
+whether it changed (`pull-request-row.ts`). An open one's row carries `ado_open`, by which the sync finds the open ones
+again when its cursor was lost. Votes are child rows of type `reviewer_state` (`reviews.ts`). Azure DevOps
+answers a token without Code (Read) like a dead one, so before the first answer about code a question that such a
+token may ask decides which of the two it is.
 
-**Opening a ticket.** `fetch-one.ts` takes a ticket's address on `dev.azure.com` or `<organization>.visualstudio.com`,
+**Repository names.** `azure_devops:<organization>/<project>/<repository>`, lower case and encoded as in an address
+(`util/azure-repo-name.ts`), is the one form in settings, in `metadata.repo` and for a local clone's remote.
+
+**Signing in.** `connector.auth` takes `org` and the token and asks four questions behind one egress row:
+`connectionData`, which must name a user other than the anonymous one, the list of relation types, which needs
+the right Work Items (Read), one project, which needs Project and Team (Read), and through that project one pull request, which needs Code (Read);
+when that last question is refused, the sign-in succeeds and its answer carries a `note`. The old token is deleted first and the new one stored last, so an interrupted
+sign-in never leaves one organization's token beside another's name. `connector.status` adds `organization`,
+`projects`, `projectsNotAllowed`, `projectsNotFound`, `projectsFailed` and `pullRequests`.
+
+**Opening one item.** `fetch-one.ts` takes the address of a ticket or a pull request on `dev.azure.com` or `<organization>.visualstudio.com`,
 only in the stored organization and only in a listed project; any other organization is `unsupported_url`, before an
 egress row.
 
 **In the reports.** Tickets are `issue` rows of the shared tracker shape (`trackers/registry.ts`), and a person has
-an `azure_devops_id` (schema **V129**). `agents/_lib/azure-ticket-gaps.ts` turns what the cursor says into the gap
-lines of the briefing, the stand-up and the pre-mortem.
+an `azure_devops_id` (schema **V129**). `agents/_lib/azure-gaps.ts` turns what the cursor says into the gap
+lines of the briefing, the stand-up, the changelog, the excellence brief and the pre-mortem, and into the `note`
+beside a service's own numbers (lead time, merged pull requests, merge conflicts), only for a service with a
+repository in Azure Repos. An incident record gets only the reasons that last, because its gaps count towards its
+version.
 
 ## Connector migration
 

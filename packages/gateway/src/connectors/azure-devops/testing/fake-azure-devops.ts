@@ -51,8 +51,12 @@ export class FakeAzureDevops {
   readonly calls: AdoCall[] = [];
   /** Every change in the order it was made; the place in it is the stream's continuation token. */
   readonly changes: FakeTicket[] = [];
+  /** The pull requests as the single question answers them, by number. */
+  readonly pulls = new Map<number, Record<string, unknown>>();
   pageSize = 100;
   projectsPerPage = 100;
+  /** Set, every question about pull requests is answered with this status. */
+  codeStatus: number | undefined;
   /** Answers instead of the organization, when it returns something. */
   intercept: ((call: AdoCall) => Response | undefined) | undefined;
 
@@ -83,9 +87,38 @@ export class FakeAzureDevops {
     });
   }
 
+  /** A pull request of the project's repository `<project id>-api`, active and a day old when nothing else is said. */
+  pull(id: number, project: string, change: Record<string, unknown> = {}): void {
+    const { name = "" } = this.projects.find((p) => p.id === project) ?? {};
+    this.pulls.set(id, {
+      pullRequestId: id,
+      status: "active",
+      creationDate: new Date(NOW - DAY).toISOString(),
+      title: `Pull request ${String(id)}`,
+      description: "",
+      sourceRefName: `refs/heads/work-${String(id)}`,
+      targetRefName: "refs/heads/main",
+      mergeStatus: "succeeded",
+      isDraft: false,
+      lastMergeSourceCommit: { commitId: String(id).padStart(40, "0") },
+      reviewers: [],
+      ...this.pulls.get(id),
+      ...change,
+      repository: { id: `${project}-api`, name: "API", project: { id: project, name } },
+    });
+  }
+
   /** The requests whose path ends so. */
   asked(ending: string): AdoCall[] {
     return this.calls.filter((c) => c.path.endsWith(ending));
+  }
+
+  /** The numbers of the pull requests that were asked for one by one. */
+  askedSingly(): number[] {
+    return this.calls.flatMap((c) => {
+      const id = /\/pullrequests\/(\d+)$/.exec(c.path)?.[1];
+      return id === undefined ? [] : [Number(id)];
+    });
   }
 
   readonly fetch: AdoFetch = async (address, init) => {
@@ -115,6 +148,12 @@ export class FakeAzureDevops {
       return found === undefined ? Response.json({}, { status: 404 }) : Response.json(found);
     }
     switch (resource) {
+      case "pullrequests":
+        if (this.codeStatus !== undefined) return Response.json({}, { status: this.codeStatus });
+        return this.pullRequests(project, call);
+      case "repositories":
+        if (this.codeStatus !== undefined) return Response.json({}, { status: this.codeStatus });
+        return this.onePull(project, call);
       case "workitemtypes":
         return Response.json({
           value: ["Bug", "Epic", "Test Case"].map((name) => ({ name, states: STATES })),
@@ -142,6 +181,64 @@ export class FakeAzureDevops {
     const headers: Record<string, string> =
       upTo < this.projects.length ? { "x-ms-continuationtoken": String(upTo) } : {};
     return Response.json({ value: this.projects.slice(from, upTo) }, { headers });
+  }
+
+  private pullRequests(project: string, call: AdoCall): Response {
+    return /\/\d+$/.test(call.path) ? this.onePull(project, call) : this.listPulls(project, call);
+  }
+
+  /** A list shortens the text and leaves the joined tickets out. */
+  private listPulls(project: string, { query }: AdoCall): Response {
+    const [status, sort, from, to] = [
+      query["searchCriteria.status"],
+      query["searchCriteria.queryTimeRangeType"],
+      Date.parse(query["searchCriteria.minTime"] ?? ""),
+      Date.parse(query["searchCriteria.maxTime"] ?? ""),
+    ];
+    if (status !== "active" && (sort !== "closed" || Number.isNaN(from + to)))
+      return Response.json({}, { status: 400 });
+    const found = [...this.pulls.values()].filter((pull) => {
+      const { id } = (pull["repository"] as { project: { id: string } }).project;
+      const at = Date.parse(String(pull["closedDate"]));
+      const inTime = status === "active" || (at >= from && at <= to);
+      return id === project && pull["status"] === status && inTime;
+    });
+    found.sort((a, b) => Number(b["pullRequestId"]) - Number(a["pullRequestId"]));
+    const skip = Number(query["$skip"] ?? 0);
+    return Response.json({
+      value: found
+        .slice(skip, skip + Number(query["$top"]))
+        .map(({ workItemRefs: _left, ...pull }) => ({
+          ...pull,
+          description: String(pull["description"]).slice(0, 400),
+        })),
+    });
+  }
+
+  private onePull(project: string, { path, query }: AdoCall): Response {
+    const pull = this.pulls.get(Number(path.split("/").at(-1)));
+    const {
+      id,
+      name,
+      project: owner,
+    } = (pull?.["repository"] ?? { project: {} }) as {
+      id?: string;
+      name?: string;
+      project: { id?: string; name?: string };
+    };
+    const repository = /\/repositories\/([^/]+)\//.exec(path)?.[1] ?? id;
+    const named = (part: string, ...names: (string | undefined)[]): boolean =>
+      names.some((n) => n?.toLowerCase() === part.toLowerCase());
+    if (
+      pull === undefined ||
+      !named(project, owner.id, owner.name) ||
+      !named(repository ?? "", id, name)
+    )
+      return Response.json({ message: "TF401180" }, { status: 404 });
+    const { workItemRefs, ...plain } = pull;
+    return Response.json(
+      query["includeWorkItemRefs"] === "true" ? { ...plain, workItemRefs } : plain,
+    );
   }
 
   private revisions(project: string, { query }: AdoCall): Response {

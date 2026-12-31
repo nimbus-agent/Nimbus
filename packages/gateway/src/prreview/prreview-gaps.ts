@@ -62,7 +62,13 @@ function sourceGaps(f: PrereviewGapFacts): GapNote[] {
         "Bitbucket records no merge time, so the history window uses each pull request's last update time instead.",
     });
   }
-  if (f.coverage === null) {
+  if (f.coverage === null && f.service === "azure_devops") {
+    gaps.push({
+      category: "missing_entity_type",
+      detail:
+        "The changed files of Azure DevOps pull requests are not indexed, so no area-based check could run.",
+    });
+  } else if (f.coverage === null) {
     gaps.push({
       category: "missing_entity_type",
       detail:

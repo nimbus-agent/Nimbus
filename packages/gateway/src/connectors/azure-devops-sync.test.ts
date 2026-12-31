@@ -27,7 +27,8 @@ describe("the change stream", () => {
     w.azure.calls.length = 0;
     w.azure.put(1, PAY.id, { "System.State": "Closed" });
     expect(await w.run()).toMatchObject({ itemsUpserted: 1 });
-    expect(w.azure.calls.map((c) => c.path)).toEqual([
+    const tickets = w.azure.calls.filter((c) => c.path.includes("/wit/"));
+    expect(tickets.map((c) => c.path)).toEqual([
       "p-pay/_apis/wit/reporting/workitemrevisions",
       "p-pay/_apis/wit/workitemsbatch",
       "p-web/_apis/wit/reporting/workitemrevisions",
@@ -116,12 +117,14 @@ describe("the change stream", () => {
     ["not whether it is the last", { values: [], continuationToken: "x" }],
   ])("an answer with %s is a failure, not 'nothing changed'", async (_name, body) => {
     const w = world([PAY]);
+    w.azure.codeStatus = 403;
     w.azure.intercept = (c) => (c.path.includes("reporting") ? Response.json(body) : undefined);
     expect(await w.failure()).toBeInstanceOf(SyncRequestFailedError);
   });
 
   test("a stream that never moves on ends as a failure", async () => {
     const w = world([PAY]);
+    w.azure.codeStatus = 403;
     w.azure.intercept = (c) =>
       c.path.includes("reporting")
         ? Response.json({ values: [], continuationToken: "same", isLastBatch: false })
@@ -138,7 +141,7 @@ describe("which projects", () => {
     w.azure.put(2, WEB.id);
     await w.run();
     expect(w.ids()).toEqual(["1"]);
-    expect(w.report()).toMatchObject({ projects: 1, missing: ["Gone"] });
+    expect(w.report()).toMatchObject({ projects: ["Payments"], missing: ["Gone"] });
   });
 
   test("a project taken off the list goes at the next run, not after a day", async () => {
@@ -164,7 +167,7 @@ describe("which projects", () => {
     w.azure.projects = [WEB, PAY];
     w.now += DAY + 1;
     await w.run();
-    expect(w.report()?.projects).toBe(2);
+    expect(w.report()?.projects).toHaveLength(2);
   });
 
   test("a list over several pages is whole before anything is removed", async () => {
@@ -180,7 +183,7 @@ describe("which projects", () => {
     expect(w.ids()).toEqual(["2"]);
     w.azure.intercept = undefined;
     await w.run({ forced: true });
-    expect(w.report()?.projects).toBe(2);
+    expect(w.report()?.projects).toHaveLength(2);
   });
 
   test.each([
@@ -194,6 +197,27 @@ describe("which projects", () => {
     w.azure.intercept = (c) => (c.path === "_apis/projects" ? answer() : undefined);
     expect(await w.failure({ forced: true })).toBeInstanceOf(SyncRequestFailedError);
     expect(w.ids()).toEqual(["1"]);
+  });
+
+  test("a mistyped name that was corrected is not reported any longer", async () => {
+    const w = world();
+    w.config = { kind: "ok", config: { projects: ["Payments"] } };
+    await w.run();
+    w.config = { kind: "ok", config: { projects: ["Paymnets"] } };
+    await w.failure();
+    w.config = { kind: "ok", config: { projects: ["Payments"] } };
+    await w.run();
+    expect(w.report()?.missing).toEqual([]);
+  });
+
+  test("the run that finds a new project reads the others too", async () => {
+    const w = world([PAY]);
+    await w.run();
+    w.azure.projects.push(WEB);
+    w.azure.put(1, PAY.id);
+    w.azure.put(2, WEB.id);
+    await w.run({ forced: true });
+    expect(w.ids()).toEqual(["1", "2"]);
   });
 
   test("none of the listed names exists: a failure that says so, and nothing goes", async () => {
@@ -249,6 +273,7 @@ describe("what goes wrong", () => {
 
   test("no project with the right: a failure, and the report is kept", async () => {
     const w = world();
+    w.azure.codeStatus = 403;
     w.azure.intercept = (c) =>
       c.path.includes("/wit/") ? Response.json({}, { status: 403 }) : undefined;
     expect((await w.failure()).message).toContain("the token may not read tickets");
@@ -279,11 +304,13 @@ describe("what goes wrong", () => {
     w.azure.calls.length = 0;
     w.azure.intercept = () => Response.json({}, { status: 500 });
     expect((await w.failure()).message).toContain("HTTP 500");
-    expect(w.azure.calls).toHaveLength(3);
+    // Three for the tickets, three for the pull requests.
+    expect(w.azure.calls).toHaveLength(6);
   });
 
   test("a place that Azure DevOps no longer knows is read afresh", async () => {
     const w = world([PAY]);
+    w.azure.codeStatus = 403;
     w.azure.put(1, PAY.id);
     await w.run();
     w.azure.intercept = (c) =>

@@ -149,6 +149,14 @@ describe("runConnector auth — connectors the sign-in restarted", () => {
     expect(await signIn(restarted)).not.toContain("Syncing again");
   });
 
+  it("passes on what the new credential cannot do", async () => {
+    const reply = { ok: true, serviceId: "azure_devops", scopesGranted: [], note: "No code." };
+    const mock = createMockIpcClient([reply]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runConnector(["auth", "azure_devops", "--org", "acme", "--token", "t"]);
+    expect(out.stdout).toContain("Note: No code.");
+  });
+
   it("names the project the gateway took from a Google key file, and how to choose another", async () => {
     const reply = { ok: true, serviceId: "gcp", scopesGranted: [], keyFileProject: "acme-prod" };
     const mock = createMockIpcClient([reply, { ...reply, keyFileProject: undefined }]);

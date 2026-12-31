@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { azureRepoNote } from "../agents/_lib/azure-gaps.ts";
 import type { NimbusPreflightRiskToml } from "../config/preflight-risk-toml.ts";
 import { unevaluableCiServices } from "../metrics/ci-evaluability.ts";
 import { ciRunHeadSha, repoLikeMatchesUrn } from "../metrics/dora.ts";
@@ -57,6 +58,8 @@ export type PreflightCheck<F> = {
   readonly count: number;
   readonly findings: readonly F[];
   readonly gap: PreflightGap;
+  /** What the count may miss, in words; the verdict does not depend on it. */
+  readonly note?: string;
 };
 
 export type DeployPreflightResult = {
@@ -249,7 +252,7 @@ function selectMergeConflicts(
   db: Database,
   cfg: ServiceConfig,
   maxFindings: number,
-): { count: number; findings: PrFinding[]; gap: PreflightGap } {
+): PreflightCheck<PrFinding> {
   const prServices = distinctPrServiceColumns(cfg.repos);
   if (prServices.length === 0) {
     return { count: 0, findings: [], gap: "no_repos" };
@@ -304,7 +307,8 @@ function selectMergeConflicts(
       url: r.url,
     };
   });
-  return { count: countRow.c, findings, gap };
+  const note = azureRepoNote(db, cfg.repos);
+  return { count: countRow.c, findings, gap, ...(note === null ? {} : { note }) };
 }
 
 export function computeDeployPreflight(

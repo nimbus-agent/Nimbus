@@ -1,6 +1,7 @@
 /** Lead time for changes: from a merged pull request to the deploy that carried it. */
 
 import type { Database } from "bun:sqlite";
+import { azureRepoNote } from "../../agents/_lib/azure-gaps.ts";
 import { distinctPrServiceColumns, type ServiceConfig } from "../dora-config.ts";
 import { selectDeployments } from "./deploys.ts";
 import type { Deploy, DoraGap, DoraMetricValue } from "./types.ts";
@@ -128,7 +129,7 @@ function measureLeadTimes(
   return { leadTimes, flags };
 }
 
-export function leadTimeForChanges(
+function measuredLeadTime(
   db: Database,
   cfg: ServiceConfig,
   nowMs: number,
@@ -177,4 +178,15 @@ export function leadTimeForChanges(
     sample: leadTimes.length,
     gap: leadTimeGap(flags, true, sourceGap(all)),
   });
+}
+
+export function leadTimeForChanges(
+  db: Database,
+  cfg: ServiceConfig,
+  nowMs: number,
+  sinceMs: number,
+): DoraMetricValue {
+  const note = azureRepoNote(db, cfg.repos);
+  const measured = measuredLeadTime(db, cfg, nowMs, sinceMs);
+  return note === null ? measured : { ...measured, note };
 }

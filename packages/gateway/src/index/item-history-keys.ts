@@ -150,6 +150,16 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
       tracks: false,
     }),
   ],
+  [
+    // Azure DevOps gives no time of change: `modified_at` of an open one is when Nimbus saw it change.
+    "azure_devops:pr",
+    spec({
+      keys: [{ key: "state" }, { key: "merged" }, { key: "draft" }],
+      born: { key: "opened_at_ms", kind: "ms" },
+      tracks: false,
+      sourceAt: PR_SOURCE_AT,
+    }),
+  ],
   // Every tracker's tickets (`trackers/registry.ts`). Only the shared-key rows carry a creation time.
   ...TRACKERS.map((t): [string, ItemHistorySpec] => [
     issueType(t),

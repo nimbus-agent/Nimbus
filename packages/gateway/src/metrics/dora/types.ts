@@ -31,6 +31,8 @@ export type DoraMetricValue = {
   readonly unit: string;
   readonly sample: number;
   readonly gap: DoraGap;
+  /** What the value may miss, in words. */
+  readonly note?: string;
 };
 
 export type DoraMetricsResult = {

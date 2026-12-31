@@ -50,6 +50,11 @@ export class AdoRun {
   readonly now: () => number;
   /** Pages of the change streams read in this run. */
   pages = 0;
+  /** Lists and single answers about pull requests read in this run. */
+  prPages = 0;
+  prReads = 0;
+  /** Azure DevOps has answered with pull requests in this run. */
+  readsCode = false;
   upserted = 0;
   deleted = 0;
   #waitUntil: Date | null = null;

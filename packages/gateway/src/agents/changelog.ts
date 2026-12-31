@@ -9,6 +9,7 @@ import {
   NO_INCIDENT_BINDINGS,
   type ServiceConfig,
 } from "../metrics/dora-config.ts";
+import { azureGaps, azureServiceGaps } from "./_lib/azure-gaps.ts";
 import type { ChangelogBrief } from "./_lib/changelog-types.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
@@ -149,10 +150,13 @@ export function buildChangelogBrief(args: BuildChangelogArgs): ChangelogBrief {
   // carried before the pre-cap fix, and the two numbers would then be on different bases in
   // one brief.
   const allRows = [...mergedRows, ...deployRows, ...openedRows, ...resolvedRows];
-  const gaps: GapNote[] = [];
+  const azure =
+    args.scope.kind === "all"
+      ? azureGaps(args.db, { pullRequests: true })
+      : azureServiceGaps(args.db, args.scope.cfg.repos);
 
   // UNCONDITIONAL, following `ownership`'s standing-disclaimer precedent.
-  gaps.push({
+  const disclaimer: GapNote = {
     category: "missing_entity_type",
     detail:
       "Dependency updates and configuration changes are not indexed as item types, so they " +
@@ -160,7 +164,8 @@ export function buildChangelogBrief(args: BuildChangelogArgs): ChangelogBrief {
     remediation:
       "No action available today — no connector indexes changed-file paths or dependency bumps " +
       "as their own item type.",
-  });
+  };
+  const gaps: GapNote[] = [disclaimer, ...azure];
 
   const unbound = unboundServiceGap(args.scope);
   if (unbound !== undefined) gaps.push(unbound);

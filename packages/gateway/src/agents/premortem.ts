@@ -6,7 +6,7 @@ import { mayBeUnminedEpics } from "../premortem/theme-discover.ts";
 import { type PremortemTheme, themesForServices } from "../premortem/theme-store.ts";
 import type { ResolveConfigServiceId, WatcherProposal } from "../premortem/watcher-proposals.ts";
 import type { EpicTracker } from "../trackers/epics.ts";
-import { azureTicketGaps } from "./_lib/azure-ticket-gaps.ts";
+import { azureGaps } from "./_lib/azure-gaps.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { GapNote } from "./_lib/findings.ts";
 import type { PremortemBrief, PremortemEpicView, PremortemInput } from "./_lib/premortem-types.ts";
@@ -250,7 +250,7 @@ function buildPremortemBrief(input: PremortemInput, ctx: PremortemContext): Prem
     }
   }
 
-  if (tracker.id === "azure_devops") gaps.push(...azureTicketGaps(ctx.db));
+  if (tracker.id === "azure_devops") gaps.push(...azureGaps(ctx.db, { tickets: true }));
   pushUnconditionalGaps(gaps, tracker);
 
   return {

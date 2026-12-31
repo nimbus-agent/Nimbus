@@ -498,7 +498,7 @@ const streamReq: JSONRPCRequest = {
 // agents.premortem  — the thirteenth built-in agent. Async, returns { sessionId } immediately,
 //   emits premortem.briefReady / premortem.briefError; was renderer-exposed (Tauri count 104 → 105), removed in the role-packs desktop change (111 → 116).
 //   Four SEQUENTIAL lanes, not AgentCoordinator-parallel (each depends on the previous one's
-//   output): resolve `epicRef` (a Jira epic, Linear project, monday.com parent item or Azure DevOps ticket with children; `--service` overrides derivation entirely) to
+//   output): resolve `epicRef` (a Jira epic, Linear project, monday.com parent item or Azure DevOps epic; `--service` overrides derivation entirely) to
 //   its affected services, `selectCohort` an IDF-weighted service-overlap cohort of closed
 //   epics, `computeRisks` five structural risks over that cohort (cycle-time overrun, size
 //   overrun, review drag, incident coupling, abandonment), and `themesForServices` recurring

@@ -1,12 +1,12 @@
 /** How one Azure DevOps ticket ("work item") becomes an indexed row. */
 
-import type { PersonSyncHints } from "../../people/person-types.ts";
 import { plainTextFromHtmlLines } from "../../string/html-plain-text-lines.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { workItemMetadata } from "../../trackers/work-item.ts";
 import { msFromIso, normalizeAzureStateCategory } from "../ticket-depth.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
 import { ticketUrl } from "./org.ts";
+import { personOf } from "./person.ts";
 import type { TicketTypes } from "./types.ts";
 
 // Declared here: the index-lane census resolves a service name within one file only.
@@ -56,19 +56,6 @@ function dueDay(fields: Fields): number | undefined {
     time(fields, "Microsoft.VSTS.Scheduling.DueDate") ??
     time(fields, "Microsoft.VSTS.Scheduling.TargetDate");
   return at === undefined ? undefined : Math.round(at / DAY_MS) * DAY_MS;
-}
-
-/** The person row of an identity; a group is no person. */
-function personOf(ctx: Pick<SyncContext, "resolvePerson">, raw: unknown): string | null {
-  const identity = asRecord(raw);
-  const id = stringField(identity ?? {}, "id") ?? "";
-  if (identity === undefined || id === "" || identity["isContainer"] === true) return null;
-  const hints: PersonSyncHints = { azureDevopsId: id };
-  const account = stringField(identity, "uniqueName") ?? "";
-  if (account.includes("@")) hints.canonicalEmail = account;
-  const name = stringField(identity, "displayName") ?? "";
-  if (name !== "") hints.displayName = name;
-  return ctx.resolvePerson(hints);
 }
 
 /** The assignee's id; nobody when the field is missing, which is how Azure DevOps says so. */

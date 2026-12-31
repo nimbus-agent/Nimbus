@@ -80,7 +80,7 @@ depends_on = ["ledger"]
 
 `ServiceConfig` carries these as `jsmAlertTags`, `alertServices`, `cloudwatchAlarms`, `sentryProjects`, `dataModels` and `dependsOn` (spread `NO_INCIDENT_BINDINGS` in a literal); `buildServiceIdentityResolver` binds a `jira:alert`, a monitoring alert (`prometheus:alert`, `grafana:alert`, `datadog:alert`; `excluded` for an environment the service is not deployed to), a CloudWatch alarm (`cloudwatch:alert`, by its name), a Sentry error issue and a Monte Carlo or Bigeye test through them as a fourth step after the existing three.
 
-The provider prefix (`github:`, `gitlab:`, `bitbucket:`, `jenkins:`, `circleci:`) maps to `service` column values via `providerServiceColumns` in `dora-config.ts`. Adding a new provider means adding the `DoraProvider` literal, a `KNOWN_PROVIDERS` entry and a `providerServiceColumns` case.
+The provider prefix (`github:`, `gitlab:`, `bitbucket:`, `azure_devops:`, `jenkins:`, `circleci:`) maps to `service` column values via `providerServiceColumns` in `dora-config.ts`. Adding a new provider means adding the `DoraProvider` literal, a `KNOWN_PROVIDERS` entry and a `providerServiceColumns` case.
 
 `severity_p1_aliases` (added in T4 wrap-up, 2026-05-16) is org-wide in `[pagerduty]`:
 

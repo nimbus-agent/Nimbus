@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { azureRepoNote } from "../agents/_lib/azure-gaps.ts";
 import {
   changeFailureRate,
   type DoraGap,
@@ -7,7 +8,7 @@ import {
   leadTimeForChanges,
   mttr,
 } from "./dora.ts";
-import type { ServiceConfig } from "./dora-config.ts";
+import { providerServiceColumns, type ServiceConfig } from "./dora-config.ts";
 import { splitBuckets } from "./stats-buckets.ts";
 
 export type StatsMetricId =
@@ -53,6 +54,8 @@ export type StatsPoint = {
   readonly unit: string;
   readonly sample: number;
   readonly gap: StatsGap;
+  /** What the value may miss, in words. */
+  readonly note?: string;
 };
 
 /** Wire shape — see `StatsPoint` on why these fields are snake_case. */
@@ -120,23 +123,31 @@ const wrapDora =
     fn(db, cfg, endMs, endMs - startMs);
 
 /**
- * Merge counts come from the two forges that record a merge time on the PR row: GitHub always,
+ * Merge counts come from the forges that record a merge time on the PR row: GitHub and Azure DevOps always,
  * GitLab from its `accepted`/`merged` events (only for merges inside the synced window).
  * Bitbucket never records one. `service` is matched per forge so an `owner/name` shared across
  * forges is never counted twice. `json_valid(metadata)` guards `json_extract`, which RAISES on
  * malformed JSON in this codebase — and the guard is context-dependent, so it must sit in the
  * WHERE clause beside the extract, not merely somewhere in the statement.
  */
-function prMerges(
+function countedMerges(
   db: Database,
   cfg: ServiceConfig,
   startMs: number,
   endMs: number,
 ): StatsMetricValue {
-  const githubRepos = cfg.repos.filter((r) => r.provider === "github").map((r) => r.providerId);
-  const gitlabRepos = cfg.repos.filter((r) => r.provider === "gitlab").map((r) => r.providerId);
   const incomplete = cfg.repos.some((r) => r.provider === "gitlab" || r.provider === "bitbucket");
-  if (githubRepos.length === 0 && gitlabRepos.length === 0) {
+  // Scoped to the SERVICE's bound repos on `metadata.repo` (mirrors dora.ts's predicate).
+  const forgeClauses: string[] = [];
+  const params: string[] = [];
+  for (const { provider, providerId } of cfg.repos) {
+    if (provider === "bitbucket") continue;
+    for (const service of providerServiceColumns(provider).prServices) {
+      forgeClauses.push("(service = ? AND json_extract(metadata, '$.repo') = ?)");
+      params.push(service, providerId);
+    }
+  }
+  if (forgeClauses.length === 0) {
     return {
       value: null,
       unit: "merges",
@@ -144,22 +155,7 @@ function prMerges(
       gap: incomplete ? "incomplete_merge_data" : "no_repos",
     };
   }
-  // Scoped to the SERVICE's bound repos on `metadata.repo` (mirrors dora.ts's predicate).
-  const forgeClauses: string[] = [];
-  const params: Array<string | number> = [];
-  if (githubRepos.length > 0) {
-    forgeClauses.push(
-      `(service = 'github' AND json_extract(metadata, '$.repo') IN (${githubRepos.map(() => "?").join(",")}))`,
-    );
-    params.push(...githubRepos);
-  }
-  if (gitlabRepos.length > 0) {
-    forgeClauses.push(
-      `(service = 'gitlab' AND json_extract(metadata, '$.repo') IN (${gitlabRepos.map(() => "?").join(",")}))`,
-    );
-    params.push(...gitlabRepos);
-  }
-  // lane-census: scope=pr service=github,gitlab
+  // lane-census: scope=pr service=github,gitlab,azure_devops
   const row = db
     .query(
       `SELECT COUNT(*) AS c FROM item
@@ -179,6 +175,12 @@ function prMerges(
   }
   return { value: count, unit: "merges", sample: count, gap };
 }
+
+const prMerges: Evaluator = (db, cfg, startMs, endMs) => {
+  const note = azureRepoNote(db, cfg.repos);
+  const counted = countedMerges(db, cfg, startMs, endMs);
+  return note === null ? counted : { ...counted, note };
+};
 
 /** The service-scoping half of the incident predicate, shared by the count and the probe. */
 function incidentScopeSql(placeholders: string): string {

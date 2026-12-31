@@ -5,6 +5,7 @@ import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { extractRecords, stringField } from "../unknown-record.ts";
 import { encodeCursor } from "./cursor.ts";
 import type { AdoProject } from "./item-row.ts";
+import { freshProjectPrs } from "./pr-cursor.ts";
 import type { AdoAsk } from "./request.ts";
 import type { AdoRun } from "./run.ts";
 
@@ -58,7 +59,7 @@ function sameNames(a: readonly string[] | null, b: readonly string[] | null): bo
   return key(a) === key(b);
 }
 
-/** Reads the list when it is due, and removes the tickets of projects that are no longer in it. */
+/** Reads the list when it is due, and removes the rows of projects that are no longer in it. */
 export async function refreshProjects(
   run: AdoRun,
   wanted: readonly string[] | null,
@@ -67,7 +68,9 @@ export async function refreshProjects(
   const due =
     ctx.forced === true ||
     run.now() - state.projectsAt > PROJECTS_MAX_AGE_MS ||
-    !sameNames(state.wanted, wanted);
+    !sameNames(state.wanted, wanted) ||
+    // The list may have been corrected, or the project made, since a name was not found.
+    state.missing.length > 0;
   if (!due) return;
 
   const all = await listProjects(run.ask);
@@ -85,17 +88,24 @@ export async function refreshProjects(
     );
   }
   const before = new Map(state.projects.map((p) => [p.id, p]));
+  // Between two rounds a new project joins the next one. Not done, it would look like the rest of a round, and the
+  // others would wait.
+  const done = state.projects.every((p) => p.done);
+  const prsDone = state.projects.every((p) => p.prs.done);
   state.projects = chosen.map(({ id, name }) => ({
-    ...(before.get(id) ?? { id, done: false }),
+    ...(before.get(id) ?? { id, done, prs: { ...freshProjectPrs(), done: prsDone } }),
     name,
   }));
   state.wanted = wanted;
   state.projectsAt = run.now();
-  run.deleted += ctx.replaceItemSet("issue", [], {
-    metadataNotIn: {
-      key: "ado_project_id",
-      values: chosen.map((p) => p.id),
-      presentOnly: true,
-    },
-  });
+  // Votes before their pull requests, so that each row is counted once.
+  for (const type of ["issue", "reviewer_state", "pr"]) {
+    run.deleted += ctx.replaceItemSet(type, [], {
+      metadataNotIn: {
+        key: "ado_project_id",
+        values: chosen.map((p) => p.id),
+        presentOnly: true,
+      },
+    });
+  }
 }

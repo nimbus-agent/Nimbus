@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { encodeCursor, freshCursor } from "../../connectors/azure-devops/cursor.ts";
+import { freshProjectPrs } from "../../connectors/azure-devops/pr-cursor.ts";
 import { signInPage } from "../../connectors/azure-devops/testing/fake-azure-devops.ts";
 import type { AdoFetch } from "../../connectors/azure-devops-sync.ts";
 import { createStubVault } from "../../connectors/connector-sync-test-helpers.ts";
@@ -19,11 +20,11 @@ const STORED = {
   "azure_devops.user_id": "u-1",
 };
 
-type Answers = { user?: () => Response; tickets?: () => Response; projects?: () => Response };
+type Answers = Partial<Record<"user" | "tickets" | "projects" | "code", () => Response>>;
 
-/** An organization that knows this user and lets the token read tickets and projects, unless told otherwise. */
+/** An organization with one project that knows this user and lets the token read everything, unless told otherwise. */
 const organization =
-  (userId = "u-1", { user, tickets, projects }: Answers = {}): AdoFetch =>
+  (userId = "u-1", { user, tickets, projects, code }: Answers = {}): AdoFetch =>
   async (url) => {
     const { pathname } = new URL(url);
     if (pathname.endsWith("/connectionData")) {
@@ -32,7 +33,10 @@ const organization =
         Response.json({ authenticatedUser: { id: userId, providerDisplayName: "Dana" } })
       );
     }
-    const asked = pathname.endsWith("/_apis/projects") ? projects : tickets;
+    if (pathname.endsWith("/_apis/projects")) {
+      return projects?.() ?? Response.json({ value: [{ id: "p-1", name: "Payments" }] });
+    }
+    const asked = pathname.includes("/_apis/git/") ? code : tickets;
     return asked?.() ?? Response.json({ value: [] });
   };
 
@@ -94,18 +98,41 @@ function harness() {
 }
 
 describe("connector.auth azure_devops", () => {
-  test("one row, three questions, and the three values are stored", async () => {
+  test("one row, four questions, and the three values are stored", async () => {
     const h = harness();
-    await h.auth();
+    const { value } = await h.auth();
+    expect(value).not.toHaveProperty("note");
     expect(h.seq).toEqual([
       "egress",
       "/acme/_apis/connectionData",
       "/acme/_apis/wit/workitemrelationtypes",
       "/acme/_apis/projects",
+      "/acme/p-1/_apis/git/pullrequests",
     ]);
     expect(Object.fromEntries(h.secrets)).toEqual(STORED);
     expect(loadSchedulerState(h.db, "azure_devops")).not.toBeNull();
     expect(connectorSignInKind("azure_devops")).toBe("token");
+  });
+
+  test.each([
+    ["a redirect", signInPage],
+    ["a 403", () => Response.json({}, { status: 403 })],
+  ])("no right to read code (%s): signed in, with a word about it", async (_name, code) => {
+    const h = harness();
+    const { value } = await h.auth({}, organization("u-1", { code }));
+    expect(value).toMatchObject({
+      verified: "verified",
+      note: expect.stringMatching(/asked in the project Payments.*Code \(Read\)/),
+    });
+    expect(Object.fromEntries(h.secrets)).toEqual(STORED);
+  });
+
+  test.each<[string, Answers]>([
+    ["no project to ask through", { projects: () => Response.json({ value: [] }) }],
+    ["an outage of the code service", { code: () => Response.json({}, { status: 500 }) }],
+  ])("%s: signed in, and nothing is claimed about the right", async (_name, answers) => {
+    const { value } = await harness().auth({}, organization("u-1", answers));
+    expect(value).not.toHaveProperty("note");
   });
 
   test.each([["https://dev.azure.com/acme/"], ["https://acme.visualstudio.com"]])(
@@ -141,7 +168,7 @@ describe("connector.auth azure_devops", () => {
     [
       "no right to read tickets",
       organization("u-1", { tickets: () => Response.json({}, { status: 403 }) }),
-      "may not read tickets. It needs the rights Work Items (Read) and Project and Team (Read)",
+      "may not read tickets. It needs the rights Work Items (Read) and Project and Team (Read), and Code (Read) for pull requests",
     ],
     [
       "a missing right that is answered like a dead token",
@@ -224,8 +251,8 @@ describe("connector.status azure_devops", () => {
         ...freshCursor("u-1@acme", 0),
         missing: ["Gone"],
         projects: [
-          { id: "1", name: "Payments", done: true, trouble: "not_allowed" },
-          { id: "2", name: "Web", done: true },
+          { id: "1", name: "Payments", done: true, trouble: "not_allowed", prs: freshProjectPrs() },
+          { id: "2", name: "Web", done: true, prs: freshProjectPrs() },
         ],
       }),
     );
@@ -241,6 +268,13 @@ describe("connector.status azure_devops", () => {
       projectsNotAllowed: ["Payments"],
       projectsNotFound: ["Gone"],
       projectsFailed: [],
+      pullRequests: {
+        refused: false,
+        openCapped: false,
+        notAllowed: [],
+        failed: [],
+        unread: ["Payments", "Web"],
+      },
     });
   });
 });

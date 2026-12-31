@@ -3,7 +3,7 @@
 import { GIT_COMMIT_META_VERSION } from "../../connectors/git-commit-meta.ts";
 import { OUTLOOK_MAIL_META_VERSION } from "../../connectors/outlook-mail-meta.ts";
 import { PAGERDUTY_INCIDENT_META_VERSION } from "../../connectors/pagerduty-attribution.ts";
-import { PR_META_VERSION } from "../../connectors/pr-meta.ts";
+import { PR_EMITTED_KEYS, PR_META_VERSION } from "../../connectors/pr-meta.ts";
 import { TICKET_META_VERSION } from "../../connectors/ticket-depth.ts";
 import { TRACKERS } from "../../trackers/registry.ts";
 
@@ -27,6 +27,8 @@ export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
   // The trackers whose old rows a resync can reach (`rebody` in `trackers/registry.ts`).
   ...TRACKERS.filter((t) => t.rebody).map((t) => ({
     service: t.service,
+    // A tracker that holds code too writes rows without a version (reviews), which would stay due for ever.
+    ...(Object.hasOwn(PR_EMITTED_KEYS, t.service) ? { type: "issue" } : {}),
     requiredMetaVersion: TICKET_META_VERSION,
   })),
   // Incidents indexed before Spec B carry no actor emails. The data was never
@@ -41,6 +43,7 @@ export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
   { service: "github", type: "pr", requiredMetaVersion: PR_META_VERSION },
   { service: "bitbucket", type: "pr", requiredMetaVersion: PR_META_VERSION },
   { service: "gitlab", type: "pr", requiredMetaVersion: PR_META_VERSION },
+  { service: "azure_devops", type: "pr", requiredMetaVersion: PR_META_VERSION },
   { service: "filesystem", type: "git_commit", requiredMetaVersion: GIT_COMMIT_META_VERSION },
   // Outlook mail written before `is_read` (Phase 10 MB1). Type-scoped because `outlook` also writes
   // `event` rows from MB2b on. Satisfiable: `rebody` clears the outlook cursor and the
@@ -86,6 +89,8 @@ export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
  */
 export const REBODY_IMPROVABLE_TYPES: ReadonlySet<string> = new Set([
   "azure_devops:issue",
+  "azure_devops:pr",
+  "azure_devops:reviewer_state",
   "bitbucket:pr",
   "bitbucket:review_comment",
   "bitbucket:reviewer_state",

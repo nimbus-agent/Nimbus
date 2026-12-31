@@ -38,7 +38,7 @@ export type {
  */
 /** The host a row's own `service` names. Any other service (Vercel) says nothing about its repo's host. */
 const FORGE_OF_SERVICE: ReadonlyMap<string, DoraProvider> = new Map(
-  (["github", "gitlab", "bitbucket"] as const).flatMap((provider) => {
+  (["github", "gitlab", "bitbucket", "azure_devops"] as const).flatMap((provider) => {
     const { ciServices, prServices } = providerServiceColumns(provider);
     return [...ciServices, ...prServices].map((s): [string, DoraProvider] => [s, provider]);
   }),
@@ -55,6 +55,7 @@ function repoMetadataMatchesUrn(
   switch (urn.provider) {
     case "github":
     case "bitbucket":
+    case "azure_devops":
       return metadata["repo"] === urn.providerId;
     case "gitlab":
       // No deployment writer records a GitLab project id: annotated deployments bind through

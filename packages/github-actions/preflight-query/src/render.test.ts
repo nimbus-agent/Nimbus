@@ -67,6 +67,18 @@ describe("renderJobSummary", () => {
   });
 });
 
+describe("a check's note", () => {
+  it("stands in words below the table, and only when there is one", () => {
+    const note = "Azure DevOps: the token lacks Code (Read), so no pull requests are read.";
+    const checks = {
+      ...envOk.checks,
+      merge_conflicts: { count: 0, findings: [], gap: null, note },
+    };
+    expect(renderJobSummary({ ...envOk, checks })).toContain(`\n\n**Merge conflicts:** ${note}`);
+    expect(renderJobSummary(envOk)).not.toContain("**Merge conflicts:**");
+  });
+});
+
 describe("renderAnnotations", () => {
   it("returns one ::warning per finding when verdict=warn", () => {
     const annotations = renderAnnotations(envWarn, "warn");

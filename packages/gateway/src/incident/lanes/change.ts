@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { azureRepoNote } from "../../agents/_lib/azure-gaps.ts";
 import {
   type NoCiRunReason,
   selectChangeForDeployment,
@@ -27,7 +28,7 @@ function forgeGap(cfg: ServiceConfig): GapNote | null {
   if (nonGithub.length === 0) return null;
   return gap(
     "missing_relation_emit",
-    `The pull request behind a deployment is found only on GitHub: ${nonGithub.join(" and ")} writes no merge-commit link, so a deployment of such a repository gets no pull request here and its absence says nothing about whether a change shipped.`,
+    `The pull request behind a deployment is found only on GitHub and Azure DevOps: ${nonGithub.join(" and ")} writes no merge-commit link, so a deployment of such a repository gets no pull request here and its absence says nothing about whether a change shipped.`,
   );
 }
 
@@ -52,13 +53,21 @@ function noCiRunGap(reason: NoCiRunReason, provider: string): GapNote {
   }
 }
 
-function linkGaps(dep: DeploymentView, cfg: ServiceConfig, pr: PrView | null): GapNote[] {
+function linkGaps(
+  db: Database,
+  dep: DeploymentView,
+  cfg: ServiceConfig,
+  pr: PrView | null,
+): GapNote[] {
   const out: GapNote[] = [];
   const forge = forgeGap(cfg);
   if (dep.sha === "") {
     out.push(gap("missing_relation_emit", "No deployed commit is recorded for this deployment."));
-  } else if (pr === null && forge !== null) {
-    out.push(forge);
+  } else if (pr === null) {
+    if (forge !== null) out.push(forge);
+    // Only what lasts: a passing failure would make another version of the record.
+    const azure = azureRepoNote(db, cfg.repos, { lasting: true });
+    if (azure !== null) out.push(gap("missing_connector", azure));
   }
   return out;
 }
@@ -107,7 +116,7 @@ function lastDeployment(db: Database, { cfg, openedAtMs }: CandidatesInput): Las
     pr,
     ci,
     gaps: [
-      ...linkGaps(deployment, cfg, pr),
+      ...linkGaps(db, deployment, cfg, pr),
       ...(ci === null ? [noCiRunGap(whyNoCiRun(db, last), last.provider)] : []),
     ],
   };

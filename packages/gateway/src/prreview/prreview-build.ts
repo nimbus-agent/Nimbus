@@ -55,7 +55,7 @@ export const REVIEWS_SHOWN = 6;
 export const REVIEWS_PER_PR = 2;
 
 const DAY_MS = 86_400_000;
-const PR_SERVICES = new Set(["github", "gitlab", "bitbucket"]);
+const PR_SERVICES = new Set(["github", "gitlab", "bitbucket", "azure_devops"]);
 
 export type PrereviewMissReason = "not_indexed" | "ambiguous" | "not_a_pr" | "unresolvable_url";
 
@@ -155,7 +155,7 @@ type HistoryPr = {
 
 type HistoryRow = ItemRow & { merged_at: number | null; truncated: number | null };
 
-// lane-census: scope=pr service=github,gitlab,bitbucket
+// lane-census: scope=pr service=github,gitlab,bitbucket,azure_devops
 function loadHistory(
   db: Database,
   service: string,
@@ -379,7 +379,7 @@ function reviewLane(
  * `ownerPersonIds` (`resolvePrereviewOwner`) scopes the review notes to the owner's own reviews; an empty set
  * quotes none.
  */
-// lane-census: scope=pr service=github,gitlab,bitbucket
+// lane-census: scope=pr service=github,gitlab,bitbucket,azure_devops
 export function buildPrereviewBrief(
   db: Database,
   url: string,

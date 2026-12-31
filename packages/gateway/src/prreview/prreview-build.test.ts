@@ -388,6 +388,38 @@ describe("buildPrereviewBrief", () => {
   });
 });
 
+describe("a pull request of Azure Repos", () => {
+  test("is known as one, and the missing file list is not blamed on a sync", () => {
+    const db = seedDb();
+    const url = "https://dev.azure.com/acme/Pay/_git/API/pullrequest/12";
+    upsertIndexedItem(db, {
+      service: "azure_devops",
+      type: "pr",
+      externalId: "pr-12",
+      title: "Fix the pay page",
+      url,
+      canonicalUrl: url,
+      modifiedAt: NOW,
+      syncedAt: NOW,
+      metadata: { repo: "acme/pay/api", number: 12, state: "open" },
+    });
+    const brief = buildPrereviewBrief(db, url, NOW, [OWNER_PERSON_ID]);
+    expect(brief.target).toMatchObject({
+      service: "azure_devops",
+      repo: "acme/pay/api",
+      number: 12,
+    });
+    const files = brief.gaps.filter((g) => g.detail.includes("changed files"));
+    expect(files).toEqual([
+      {
+        category: "missing_entity_type",
+        detail:
+          "The changed files of Azure DevOps pull requests are not indexed, so no area-based check could run.",
+      },
+    ]);
+  });
+});
+
 describe("buildPrereviewBrief on thin or damaged rows", () => {
   test("damaged metadata gives a brief with no history and no size, not a crash", () => {
     for (const metadata of ["not json", "[1]", "null"]) {

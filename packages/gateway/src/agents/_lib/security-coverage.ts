@@ -163,6 +163,28 @@ export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]):
   return gaps;
 }
 
+export function isAzureRepoUrn(raw: string): boolean {
+  return raw.startsWith("azure_devops:");
+}
+
+/** No scanner's finding is matched to a repository of Azure Repos, so the services that have one must say so. */
+export function azureRepoGaps(
+  views: readonly ServiceView[],
+  harden: (s: string) => string,
+  collapse: boolean,
+): GapNote[] {
+  const counted = views
+    .map((v) => ({ id: v.id, count: v.repos.filter(isAzureRepoUrn).length }))
+    .filter((v) => v.count > 0);
+  const total = counted.reduce((sum, v) => sum + v.count, 0);
+  const gap = (count: number, whose: (noun: string) => string): GapNote => ({
+    category: "missing_relation_emit",
+    detail: `${String(count)} ${whose(count === 1 ? "repository" : "repositories")} ${count === 1 ? "is" : "are"} in Azure Repos; scanner findings are not matched to Azure Repos.`,
+  });
+  if (collapse) return total === 0 ? [] : [gap(total, (noun) => `catalog ${noun}`)];
+  return counted.map((v) => gap(v.count, (noun) => `${noun} of \`${harden(v.id)}\``));
+}
+
 /**
  * Catalog repos that are not a `<forge>:<owner>/<repo>` are skipped. For a service or team scope each one
  * in scope gets its own gap; for the whole index they collapse into ONE gap, so a bad entry in an
@@ -174,7 +196,9 @@ export function invalidRepoGaps(
   collapse: boolean,
 ): GapNote[] {
   const bad = views.flatMap((v) =>
-    v.repos.filter((r) => parseForgeRepoUrn(r) === null).map((r) => ({ id: v.id, repo: r })),
+    v.repos
+      .filter((r) => parseForgeRepoUrn(r) === null && !isAzureRepoUrn(r))
+      .map((r) => ({ id: v.id, repo: r })),
   );
   const first = bad[0];
   if (first === undefined) return [];

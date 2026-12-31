@@ -85,6 +85,36 @@ describe("parseRemoteUrl", () => {
   });
 });
 
+describe("parseRemoteUrl: Azure Repos", () => {
+  const api = { service: "azure_devops", ownerName: "acme/pay%20team/api" };
+
+  test.each([
+    ["https://dev.azure.com/Acme/Pay%20Team/_git/API"],
+    ["https://me@dev.azure.com/acme/Pay%20Team/_git/API/"],
+    ["git@ssh.dev.azure.com:v3/acme/Pay%20Team/API"],
+    ["ssh://git@ssh.dev.azure.com/v3/acme/Pay%20Team/API"],
+    ["https://acme.visualstudio.com/Pay%20Team/_git/API"],
+    ["https://acme.visualstudio.com/DefaultCollection/Pay%20Team/_git/API"],
+    ["acme@vs-ssh.visualstudio.com:v3/acme/Pay%20Team/API"],
+  ])("%s", (raw) => {
+    expect(parseRemoteUrl(raw)).toEqual(api);
+  });
+
+  test("without a project, project and repository have the same name", () => {
+    expect(parseRemoteUrl("https://dev.azure.com/acme/_git/Pay")?.ownerName).toBe("acme/pay/pay");
+  });
+
+  test.each([
+    ["https://dev.azure.com/acme/Pay/API"],
+    ["https://dev.azure.com/acme"],
+    ["git@ssh.dev.azure.com:acme/Pay/API"],
+    ["https://dev.azure.com.evil.test/acme/Pay/_git/API"],
+    ["https://github.com/acme/_git/pay"],
+  ])("%s is none", (raw) => {
+    expect(parseRemoteUrl(raw)).toBeNull();
+  });
+});
+
 describe("selectRemoteName", () => {
   test("prefers origin whenever it exists", () => {
     expect(selectRemoteName(["upstream", "origin", "fork"])).toBe("origin");

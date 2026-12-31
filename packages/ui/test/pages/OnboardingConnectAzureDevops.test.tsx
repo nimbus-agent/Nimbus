@@ -43,6 +43,20 @@ describe("Connect Azure DevOps", () => {
     expect([org.value, token.value]).toEqual(["", ""]);
   });
 
+  it("shows what the token cannot do before it goes on", async () => {
+    callMock.mockResolvedValue({ ok: true, note: "Nimbus could not read pull requests." });
+    const connected = vi.fn();
+    render(<SignInBody service={SERVICE} onConnected={connected} />);
+    const { org, token, button } = fill();
+    fireEvent.change(org, { target: { value: "acme" } });
+    fireEvent.change(token, { target: { value: "tok" } });
+    fireEvent.click(button);
+    expect(await screen.findByText(/connected.*could not read pull requests/)).toBeTruthy();
+    expect(connected).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(connected).toHaveBeenCalledOnce();
+  });
+
   it("clears both and shows the reason when the gateway refuses", async () => {
     callMock.mockRejectedValue(new Error("ERR_X: refused"));
     render(<SignInBody service={SERVICE} onConnected={() => {}} />);

@@ -439,6 +439,9 @@ components:
               mixed_source,
               ci_not_evaluable,
             ]
+        note:
+          type: string
+          description: What this value may miss, in words. Absent when nothing is known to be missing.
     StatsSeries:
       type: object
       required: [metric, service, window, bucket_ms, points]
@@ -488,6 +491,9 @@ components:
               pr_labels_unavailable,
               incidents_missing_opened_at,
             ]
+        note:
+          type: string
+          description: What this value may miss, in words. Absent when nothing is known to be missing.
     DeployPreflightResult:
       type: object
       required: [service, target_ref, computed_at, verdict, checks]
@@ -571,6 +577,9 @@ components:
           type: array
           items: { $ref: "#/components/schemas/PrFinding" }
         gap: { $ref: "#/components/schemas/PreflightGap" }
+        note:
+          type: string
+          description: What this value may miss, in words. Absent when nothing is known to be missing.
     PreflightGap:
       nullable: true
       type: string
