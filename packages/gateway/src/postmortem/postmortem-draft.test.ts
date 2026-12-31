@@ -15,6 +15,13 @@ afterEach(() => {
 });
 
 const NOW = 5_000_000;
+const RESERVED = [
+  "## Timeline",
+  "## Candidate causes",
+  "## Decision log",
+  "## Gaps",
+  "## Data freshness",
+];
 
 async function seeded(resolved = true) {
   const s = await seedPostmortemRecord({ resolved });
@@ -44,8 +51,14 @@ const ok = (markdown: string): SynthesisAttempt => ({
 describe("draftPostmortem without a model", () => {
   test("is the deterministic render, ends with one newline and calls no model", async () => {
     const { db, recordId } = await seeded();
-    const d = await draftPostmortem({ db, nowMs: NOW, recordId, template: null });
-    const brief = buildPostmortemBrief(db, recordId, NOW, null);
+    const d = await draftPostmortem({
+      db,
+      nowMs: NOW,
+      recordId,
+      template: null,
+      serviceConfigs: null,
+    });
+    const brief = buildPostmortemBrief(db, recordId, NOW, null, null);
     expect(d.markdown).toBe(`${renderIncidentPostmortem(brief)}\n`);
     expect(d.synthesis).toBeNull();
     expect(d.version).toBe(1);
@@ -63,7 +76,7 @@ describe("draftPostmortem without a model", () => {
       return Promise.reject(new Error("no network in a draft"));
     }) as unknown as typeof fetch;
     try {
-      await draftPostmortem({ db, nowMs: NOW, recordId, template: null });
+      await draftPostmortem({ db, nowMs: NOW, recordId, template: null, serviceConfigs: null });
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -76,7 +89,13 @@ describe("draftPostmortem without a model", () => {
   test("an open record is refused and a template reaches the render", async () => {
     const open = await seeded(false);
     await expect(
-      draftPostmortem({ db: open.db, nowMs: NOW, recordId: open.recordId, template: null }),
+      draftPostmortem({
+        db: open.db,
+        nowMs: NOW,
+        recordId: open.recordId,
+        template: null,
+        serviceConfigs: null,
+      }),
     ).rejects.toBeInstanceOf(PostmortemError);
     const { db, recordId } = await seeded();
     const d = await draftPostmortem({
@@ -84,6 +103,7 @@ describe("draftPostmortem without a model", () => {
       nowMs: NOW,
       recordId,
       template: parsePostmortemTemplate("{{summary}}"),
+      serviceConfigs: null,
     });
     expect(d.markdown).toContain("## Summary");
     expect(d.markdown).not.toContain("## Candidate causes");
@@ -101,15 +121,16 @@ describe("draftPostmortem with a model (I31)", () => {
       nowMs: NOW,
       recordId,
       template: null,
+      serviceConfigs: null,
       runner: runner(async () => ok("## Summary\n\nREWRITTEN-PROSE"), seen),
     });
-    const brief = buildPostmortemBrief(db, recordId, NOW, null);
+    const brief = buildPostmortemBrief(db, recordId, NOW, null, null);
     expect(d.markdown).toContain("REWRITTEN-PROSE");
     expect(d.markdown).toContain("_Synthesized by test-model (local)._");
     expect(d.synthesis).toMatchObject({ attempted: true, used: true, model: "test-model" });
-    // the four reserved blocks, from the deterministic render, in place
+    // the reserved blocks, from the deterministic render, in place
     const full = renderIncidentPostmortem(brief);
-    for (const h of ["## Timeline", "## Decision log", "## Gaps", "## Data freshness"]) {
+    for (const h of RESERVED) {
       const start = full.indexOf(`${h}\n`);
       const block = full.slice(
         start,
@@ -121,10 +142,14 @@ describe("draftPostmortem with a model (I31)", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain("<tool_output");
     expect(seen[0]).toContain("agents.incident_postmortem");
-    for (const h of ["## Timeline", "## Decision log", "## Gaps", "## Data freshness"]) {
+    for (const h of RESERVED) {
       expect(seen[0]).not.toContain(`\n${h}\n`);
     }
     expect(seen[0]).toContain("Do not write a `Timeline`");
+    // the deployments that may matter are in the brief, also inside its record, and not in the prompt
+    expect(brief.record.change.candidates).toBeDefined();
+    expect(brief.candidates).not.toBeNull();
+    expect(seen[0]).not.toContain('"candidates"');
   });
 
   test("a rewrite that invents its own reserved sections has them stripped", async () => {
@@ -134,6 +159,7 @@ describe("draftPostmortem with a model (I31)", () => {
       nowMs: NOW,
       recordId,
       template: null,
+      serviceConfigs: null,
       runner: runner(async () =>
         ok("## Summary\n\nbody\n\n## Timeline\n\nFORGED-TIMELINE\n\n## Gaps\n\nFORGED-GAP"),
       ),
@@ -150,6 +176,7 @@ describe("draftPostmortem with a model (I31)", () => {
       nowMs: NOW,
       recordId,
       template: null,
+      serviceConfigs: null,
       runner: runner(async () => ok("## Gaps\n\nonly a forgery")),
     });
     expect(d.synthesis).toMatchObject({ attempted: true, used: false, reason: "empty_result" });
@@ -164,6 +191,7 @@ describe("draftPostmortem with a model (I31)", () => {
       nowMs: NOW,
       recordId,
       template: null,
+      serviceConfigs: null,
       runner: runner(async () => ({ ok: false, reason: "timeout" })),
     });
     expect(failed.synthesis).toMatchObject({ attempted: true, used: false, reason: "timeout" });
@@ -173,6 +201,7 @@ describe("draftPostmortem with a model (I31)", () => {
       nowMs: NOW,
       recordId,
       template: null,
+      serviceConfigs: null,
       runner: runner(async () => {
         throw new Error("secret-token-abc");
       }),
@@ -187,6 +216,7 @@ describe("draftPostmortem with a model (I31)", () => {
       nowMs: NOW,
       recordId,
       template: null,
+      serviceConfigs: null,
       runner: runner(async () => ({ ok: false, reason: "no_eligible_provider" })),
     });
     expect(none.synthesis).toEqual({ attempted: false, reason: "no_eligible_provider" });
@@ -199,6 +229,7 @@ describe("draftPostmortem with a model (I31)", () => {
       nowMs: NOW,
       recordId,
       template: parsePostmortemTemplate("{{summary}}\n"),
+      serviceConfigs: null,
       runner: runner(async () => ok("## Summary\n\nfine")),
     });
     expect(d.markdown).not.toContain("## Timeline");

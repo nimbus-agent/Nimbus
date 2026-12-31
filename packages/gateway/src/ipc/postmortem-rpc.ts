@@ -21,7 +21,13 @@ import { type PushTarget, pushPostmortem } from "../postmortem/postmortem-push.t
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ConsentCoordinator } from "./consent.ts";
-import { IncidentRpcError, requireOwnerKind, requireOwnerReadKind } from "./incident-rpc.ts";
+import {
+  type IncidentRpcCtx,
+  IncidentRpcError,
+  readServiceConfigs,
+  requireOwnerKind,
+  requireOwnerReadKind,
+} from "./incident-rpc.ts";
 import { recordIdFor, requireKeys, stringParam } from "./incident-rpc-params.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
@@ -55,6 +61,8 @@ export interface PostmortemActWiring {
 export interface PostmortemRpcCtx {
   readonly db: Database;
   readonly now: () => number;
+  /** The declared services, read fresh per call; undefined when they cannot be. */
+  readonly serviceConfigs: IncidentRpcCtx["serviceConfigs"] | undefined;
   /** Builds the synthesis runner for `agents.incident_postmortem`; `undefined` when no model can be used. */
   readonly runner: () => SynthesisRunner | undefined;
   /** The push wiring; absent means a push is unavailable (fail closed). */
@@ -112,6 +120,7 @@ async function postmortem(
       nowMs: ctx.now(),
       recordId,
       template,
+      serviceConfigs: readServiceConfigs(ctx),
       runner,
     });
     const synthesis: SynthesisProvenance | null =

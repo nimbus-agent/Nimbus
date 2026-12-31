@@ -100,6 +100,48 @@ export type CiView = {
   readonly rule: "graph:built_by" | "ci_run_external_id";
 };
 
+/** A deployment that is listed as one of several. */
+export type CandidateDeployment = Omit<DeploymentView, "rule">;
+
+export type CandidateError = {
+  readonly id: string;
+  readonly title: string;
+  readonly url: string | null;
+  readonly firstSeenMs: number;
+};
+
+/** Why a deployment is listed, or what speaks against it (`incident/candidate-words.ts` says it in words). */
+export type CandidateReason =
+  | { readonly code: "last_before_alert" | "earlier_in_window"; readonly minutes: number }
+  | { readonly code: "alert_during_rollout" }
+  | {
+      readonly code: "new_errors_after_start";
+      readonly total: number;
+      readonly errors: readonly CandidateError[];
+    }
+  | { readonly code: "ci_run_failed"; readonly ciRunId: string; readonly conclusion: string }
+  | { readonly code: "marked_unsuccessful"; readonly conclusion: string }
+  | { readonly code: "same_commit_as_before"; readonly deploymentId: string };
+
+export type ChangeCandidate = {
+  /** Of the incident's own service, or of one it directly depends on. */
+  readonly group: "own" | "dependency";
+  readonly service: string;
+  readonly deployment: CandidateDeployment;
+  /** Reported without its CI run, a deployment is replaced by the next one of the same commit. */
+  readonly runIdKnown: boolean;
+  readonly pr: PrView | null;
+  readonly ci: CiView | null;
+  readonly reasons: readonly CandidateReason[];
+};
+
+/** The totals also count what is not listed. */
+export type CandidateList = {
+  readonly items: readonly ChangeCandidate[];
+  readonly ownTotal: number;
+  readonly dependencyTotal: number;
+};
+
 /** `threat`: a security threat has no such lane, bound or not. */
 export type LaneSkipped = "unbound" | "no_open_time" | "threat";
 
@@ -107,10 +149,12 @@ export type ChangeLane = {
   /** Why the lane did not run , null when it ran. */
   readonly skipped: LaneSkipped | null;
   readonly deployment: DeploymentView | null;
-  /** A `correlates_with` edge from the deployment to the trigger exists (corroboration, never the rule). */
+  /** Null since the candidates have reasons: the edge only repeats the timing. Older records hold a value. */
   readonly graphCorrelated: boolean | null;
   readonly pr: PrView | null;
   readonly ci: CiView | null;
+  /** Absent in a record from before the list, and for a trigger without a service or an open time. */
+  readonly candidates?: CandidateList;
 };
 
 export type ChatMessageView = {

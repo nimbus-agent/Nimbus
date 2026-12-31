@@ -8,7 +8,7 @@ const fixture = setupRemediationTests();
 const { harness } = fixture;
 
 describe("the proposal a push carries (IC5b)", () => {
-  test("topProposal is the open proposal with the highest confidence, labels and ids only", () => {
+  test("topProposal is the first open one of the fixed order, with labels, ids and its reasons", () => {
     const h = harness();
     const top = h.svc.topProposal(h.recordId);
     expect(top).toMatchObject({
@@ -16,7 +16,7 @@ describe("the proposal a push carries (IC5b)", () => {
       kind: "rollback_deploy",
       toolId: "argocd_app_rollback",
       reversibility: "reversible",
-      confidence: 75,
+      confidence: null,
     });
     expect(top?.id).toMatch(/^prp_[0-9a-f]{16}$/);
     expect(Object.keys(top ?? {})).not.toContain("input");

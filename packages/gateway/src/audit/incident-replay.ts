@@ -13,7 +13,7 @@ import {
 import { IncidentError } from "../incident/assemble.ts";
 import { resolveIncidentRef } from "../incident/incident-id.ts";
 import { getById, versionJson, versionsOf } from "../incident/incident-store.ts";
-import { listProposals } from "../incident/proposal-store.ts";
+import { listProposals, storedEvidence } from "../incident/proposal-store.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
@@ -112,7 +112,8 @@ export type ReplayProposal = {
   readonly toolId: string;
   readonly status: string;
   readonly recordVersion: number;
-  readonly confidence: number | null;
+  /** Always null; older apps read the key. */
+  readonly confidence: null;
   readonly reversibility: string;
   /** The condition a conditionally reversible row's undo rests on (the Unleash toggle), else absent. */
   readonly reversibleIf?: string;
@@ -140,7 +141,7 @@ function replayProposals(db: Database, recordId: string): ReplayProposal[] {
     toolId: p.tool_id,
     status: p.status,
     recordVersion: p.record_version,
-    confidence: p.confidence,
+    confidence: null,
     reversibility: p.reversibility,
     ...reversibleIfOf(p.tool_id),
     createdAtMs: p.created_at_ms,
@@ -149,7 +150,7 @@ function replayProposals(db: Database, recordId: string): ReplayProposal[] {
     undoStatus: p.undo_status,
     undoneAtMs: p.undone_at_ms,
     input: parseJsonOrNull(p.input_json),
-    evidence: parseJsonOrNull(p.evidence_json),
+    evidence: storedEvidence(p.evidence_json),
   }));
 }
 

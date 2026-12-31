@@ -56,7 +56,6 @@ export function input(r: IncidentRecordV1, over: Partial<DeriveInput> = {}): Der
     record: r,
     bindings: { argocdApps: ["pay-app"], deployEnvironments: ["prod"] },
     dependsOn: new Map(),
-    nowMs: NOW,
     catalog: REMEDIATION_CATALOG,
     reversibilityOf: (t) => REV[t] ?? "unknown",
     ...over,

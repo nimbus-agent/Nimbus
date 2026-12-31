@@ -79,7 +79,7 @@ function incidentCtx(db: Database, extra: Partial<IncidentRpcCtx> = {}): Inciden
 }
 
 function postmortemCtx(db: Database, runner: () => SynthesisRunner | undefined): PostmortemRpcCtx {
-  return { db, now: () => 9_000_000, runner };
+  return { db, now: () => 9_000_000, serviceConfigs: undefined, runner };
 }
 
 describe("I63 — a declared editor connection is served owner reads and refused every owner-only write and approval", () => {

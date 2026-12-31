@@ -195,14 +195,14 @@ const READERS: readonly (readonly [string, (w: World) => unknown, (number | null
     (w) => {
       executedProposal(w);
       w.db.run(
-        "UPDATE incident_proposal SET kind = 'rollback_deploy', tool_id = 'argocd_app_rollback'",
+        `UPDATE incident_proposal SET kind = 'rollback_deploy', tool_id = 'argocd_app_rollback', input_json = '{"name":"pay-app","id":1}'`,
       );
       putApp(w.db, "pay-app", [
         { id: 2, revision: SHA },
         { id: 1, revision: "0000000000" },
       ]);
       const deployed = { ...withDeploy(), binding: proposalRecord({}, SERVICE).binding };
-      return deriveProposals(w.db, proposalInput(deployed)).drafts.map((x) => x.confidence);
+      return deriveProposals(w.db, proposalInput(deployed)).drafts.map((x) => x.evidence);
     },
   ],
   [

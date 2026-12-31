@@ -29,7 +29,6 @@ export interface PushedBriefProposal {
   readonly kind: string;
   readonly toolId: string;
   readonly reversibility: "reversible" | "irreversible" | "unknown";
-  readonly confidence: number | null;
   readonly expiresAtMs: number;
 }
 

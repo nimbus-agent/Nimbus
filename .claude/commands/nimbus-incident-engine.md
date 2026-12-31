@@ -48,7 +48,7 @@ A GuardDuty threat has a record in the same tables, but it is no outage and is n
   A non-PagerDuty record is pushed only with the three-part proof inside `oncall-push/push-record-selector.ts`
   (`selectRecordPushCandidates`); erasing a service or pruning a record deletes the pushed briefs in the same transaction.
 - **Proposes (I57 b):** `proposals.ts` derives proposals (roll back the correlated deploy, repeat the last same-service action,
-  acknowledge/close the alert) with evidence, blast radius, fixed-weight confidence, the fixed "no dry run available" line and
+  acknowledge/close the alert) with evidence, blast radius, the reasons of the deployment (never a number), the fixed "no dry run available" line and
   the reversibility label FIRST. Never delegated (I20), never standing-approved (I55), never offered to the model (I53), refused in
   advisory mode (`nimbus incident advisory on`) before any claim, read or prompt.
 - **Owner runs:** `nimbus incident remediate <id> [--pick n] [--dry-run]` and `undo [<act_id>]` on a `cli`/`ui`
@@ -91,7 +91,7 @@ Behaviour pins: `packages/gateway/src/security-invariants/i57-incident-engine.te
 ## Pitfalls
 
 - `[incident] enabled = false` stops only automatic assembly; `show`, the push's own assembly (a page is never dropped), retention and erasure keep working.
-- A confidence is a printed fixed-weight number, not a probability; "reversible" means the declared inverse can be run, not that the world is as before.
+- Never print a number for how likely a cause is: reasons are coded facts (`incident/candidate-reasons.ts`, one wording in `candidate-words.ts`), what happened to a deployment later is read on each showing and never stored (`candidate-undone.ts`). "Reversible" means the declared inverse can be run, not that the world is as before.
 - `--at` reconstructs existence and tracked state keys only; titles and bodies are as of now; history starts at the V94 upgrade, so early T shows gaps.
 - ChatOps has no Remediate action by owner ruling (the ChatOps approve flow is the I20 delegation path, which I57 (b) forbids for an engine proposal).
 - Notion post-mortem push can take two approvals and is refused over 100 blocks; Bigeye has no closed state, so no Bigeye post-mortem.

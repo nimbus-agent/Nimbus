@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { dbRun, dbTransaction } from "../db/write.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 
 /**
  * The ONLY writer of `incident_proposal` and `incident_engine_state` (Phase 10 IC5a, static D46(c)). A proposal
@@ -32,7 +32,6 @@ export type ProposalDraft = {
   readonly toolId: string;
   readonly input: Readonly<Record<string, unknown>>;
   readonly evidence: unknown;
-  readonly confidence: number | null;
   readonly reversibility: ProposalReversibility;
 };
 
@@ -44,6 +43,7 @@ export type ProposalRow = {
   readonly tool_id: string;
   readonly input_json: string;
   readonly evidence_json: string;
+  /** Written by earlier versions; new rows hold null. */
   readonly confidence: number | null;
   readonly reversibility: ProposalReversibility;
   readonly status: ProposalStatus;
@@ -124,7 +124,7 @@ export function syncProposals(
         `INSERT INTO incident_proposal
            (id, record_id, record_version, kind, tool_id, input_json, evidence_json, confidence,
             reversibility, status, created_at_ms, expires_at_ms, updated_at_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, 'proposed', ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            record_version = excluded.record_version,
            evidence_json = excluded.evidence_json,
@@ -145,7 +145,6 @@ export function syncProposals(
           d.toolId,
           JSON.stringify(d.input),
           JSON.stringify(d.evidence),
-          d.confidence,
           d.reversibility,
           nowMs,
           nowMs + PROPOSAL_TTL_MS,
@@ -156,6 +155,12 @@ export function syncProposals(
     }
     return { expired, superseded, staleExecuting, staleUndoing };
   });
+}
+
+/** A row's evidence, or null when it cannot be read. Earlier versions stored a score in it: that is left out. */
+export function storedEvidence(json: string): Readonly<Record<string, unknown>> | null {
+  const evidence = parseJsonObject(json);
+  return evidence === null ? null : { ...evidence, confidence: null };
 }
 
 export function getProposal(db: Database, id: string): ProposalRow | null {

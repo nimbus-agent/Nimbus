@@ -46,6 +46,7 @@ function base(over: Partial<Investigation> = {}): Investigation {
       total: 1,
       scanCapped: false,
     },
+    candidates: null,
     data: null,
     relatedOpen: { items: [], total: 0 },
     actions: [],

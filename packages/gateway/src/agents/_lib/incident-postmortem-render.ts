@@ -1,3 +1,4 @@
+import { candidateLines } from "./incident-candidates-render.ts";
 import {
   type IncidentPostmortemBrief,
   POSTMORTEM_SECTION_IDS,
@@ -32,6 +33,7 @@ import { hardenedPlain, type RenderOpts, renderGaps } from "./render.ts";
  */
 
 export const POSTMORTEM_TIMELINE_HEADING = "## Timeline";
+export const POSTMORTEM_CANDIDATES_HEADING = "## Candidate causes";
 export const POSTMORTEM_DECISION_LOG_HEADING = "## Decision log";
 export const POSTMORTEM_PLACEHOLDER = "_To be completed by the owner._";
 
@@ -165,11 +167,24 @@ function timelineSection(b: IncidentPostmortemBrief): string {
   ]);
 }
 
+/** False when an older record names a deployment that its list, worked out from today's index, does not hold. */
+function namesItsDeployment({ candidates, record }: IncidentPostmortemBrief): boolean {
+  if (candidates === null) return false;
+  if (candidates.status === "stored") return true;
+  const { deployment } = record.change;
+  if (deployment === null) return true;
+  return (
+    candidates.status === "worked_out_now" &&
+    candidates.list.items.some((c) => c.deployment.id === deployment.id)
+  );
+}
+
 function candidateSection(b: IncidentPostmortemBrief): string {
-  return block("## Candidate causes", [
+  return block(POSTMORTEM_CANDIDATES_HEADING, [
     "_Candidates from the index, for the owner to confirm or discard. None is a proven cause._",
     "",
-    ...changeLines(b.record.change),
+    ...(b.candidates === null ? [] : candidateLines(b.candidates)),
+    ...(namesItsDeployment(b) ? [] : changeLines(b.record.change)),
     "",
     `- Root cause: ${POSTMORTEM_PLACEHOLDER}`,
   ]);
@@ -260,11 +275,15 @@ const SECTION_RENDERERS: Readonly<
   decision_log: decisionLogSection,
 };
 
-const RESERVED_SECTIONS: ReadonlySet<PostmortemSectionId> = new Set(["timeline", "decision_log"]);
+const RESERVED_SECTIONS: ReadonlySet<PostmortemSectionId> = new Set([
+  "timeline",
+  "candidate_causes",
+  "decision_log",
+]);
 
 /**
  * The reserved sections a brief's template places (I31). Built from the brief, never recovered by parsing the
- * render. A template that omits `{{timeline}}` or `{{decision_log}}` has no such block to reserve.
+ * render. A template that omits one of them has no such block to reserve.
  */
 export function postmortemReservedBlocks(
   b: IncidentPostmortemBrief,
@@ -274,6 +293,9 @@ export function postmortemReservedBlocks(
   const out: { heading: string; markdown: string }[] = [];
   if (placed.has("timeline")) {
     out.push({ heading: POSTMORTEM_TIMELINE_HEADING, markdown: timelineSection(b) });
+  }
+  if (placed.has("candidate_causes")) {
+    out.push({ heading: POSTMORTEM_CANDIDATES_HEADING, markdown: candidateSection(b) });
   }
   if (placed.has("decision_log")) {
     out.push({ heading: POSTMORTEM_DECISION_LOG_HEADING, markdown: decisionLogSection(b) });

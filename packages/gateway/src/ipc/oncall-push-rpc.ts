@@ -34,7 +34,8 @@ export type PushedBriefProposal = {
   reversibility: "reversible" | "irreversible" | "unknown";
   /** The condition a conditionally reversible row's undo rests on (the Unleash toggle), else absent. */
   reversibleIf?: string;
-  confidence: number | null;
+  /** Always null; older apps read the key. */
+  confidence: null;
   expiresAtMs: number;
 };
 export type PushedBriefDetail = PushedBriefSummary & {
@@ -64,15 +65,12 @@ export function pushedProposalOf(briefJson: string | null): PushedBriefProposal 
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const p = raw as Record<string, unknown>;
-  const { recordId, id, kind, toolId, reversibility, confidence, expiresAtMs } = p;
+  const { recordId, id, kind, toolId, reversibility, expiresAtMs } = p;
   if (typeof id !== "string" || !ENGINE_PROPOSAL_ID_RE.test(id)) return null;
   if (typeof recordId !== "string" || !RECORD_ID_RE.test(recordId)) return null;
   if (typeof kind !== "string" || !LABEL_RE.test(kind)) return null;
   if (typeof toolId !== "string" || !LABEL_RE.test(toolId)) return null;
   if (typeof reversibility !== "string" || !REVERSIBILITY.has(reversibility)) return null;
-  if (confidence !== null && (typeof confidence !== "number" || !Number.isFinite(confidence))) {
-    return null;
-  }
   if (typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)) return null;
   return {
     recordId,
@@ -82,7 +80,7 @@ export function pushedProposalOf(briefJson: string | null): PushedBriefProposal 
     reversibility: reversibility as PushedBriefProposal["reversibility"],
     // From the row table by the tool id, never the stored value: a damaged row cannot drop or reword it.
     ...(reversibility === "reversible" ? reversibleIfOf(toolId) : {}),
-    confidence,
+    confidence: null,
     expiresAtMs,
   };
 }

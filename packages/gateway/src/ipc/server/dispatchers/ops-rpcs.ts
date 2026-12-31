@@ -272,6 +272,7 @@ export async function tryDispatchPostmortemRpc(
       {
         db,
         now: () => Date.now(),
+        serviceConfigs: ctx.options.incidentRpcCtx?.serviceConfigs,
         runner: () =>
           buildAgentSynthesisRunner({
             configDir: ctx.options.configDir,

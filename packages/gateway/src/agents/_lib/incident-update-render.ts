@@ -120,7 +120,7 @@ function knownLines(r: IncidentRecordV1, timeline: Timeline): string[] {
   const dep = r.change.deployment;
   if (dep !== null) {
     lines.push(
-      `A deployment finished ${String(dep.minutesBeforeOpen)} min before the alert (timing only, not a proven cause).`,
+      `A deployment started ${String(dep.minutesBeforeOpen)} min before the alert (timing only, not a proven cause).`,
     );
   }
   return lines;

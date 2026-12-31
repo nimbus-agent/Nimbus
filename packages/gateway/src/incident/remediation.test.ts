@@ -19,7 +19,7 @@ const fixture = setupRemediationTests();
 const { harness } = fixture;
 
 describe("the bad-deploy rollback, end to end through the real gate", () => {
-  test("lists the rollback with its label, confidence and the fixed dry-run line", () => {
+  test("lists the rollback with its label and the fixed dry-run line", () => {
     const h = harness();
     const view = h.svc.proposals(h.recordId);
     const rb = view.proposals.find((p) => p.kind === "rollback_deploy");
@@ -28,7 +28,7 @@ describe("the bad-deploy rollback, end to end through the real gate", () => {
       input: { name: "pay-app", id: 6 },
       reversibility: "reversible",
       status: "proposed",
-      confidence: 75,
+      confidence: null,
       undoable: false,
     });
     expect(rb?.evidence?.dryRun).toBe(
@@ -36,6 +36,20 @@ describe("the bad-deploy rollback, end to end through the real gate", () => {
     );
     expect(view.advisory).toBe(false);
     expect(view.proposals.map((p) => p.kind)).toEqual(["rollback_deploy", "acknowledge", "close"]);
+  });
+
+  test("a proposal that an older version stored with a number is listed without it", async () => {
+    const h = harness();
+    const id = pick(h, "rollback_deploy");
+    await h.svc.remediate({ ref: h.recordId, proposalId: id, clientId: "cli-1" });
+    const terms = { terms: [{ name: "recency", weight: 80, met: true }], total: 80 };
+    fixture.db.run(
+      "UPDATE incident_proposal SET confidence = 80, evidence_json = json_set(evidence_json, '$.confidence', json(?)) WHERE id = ?",
+      [JSON.stringify(terms), id],
+    );
+    const stored = h.svc.proposals(h.recordId).proposals.find((p) => p.id === id);
+    expect(stored).toMatchObject({ status: "executed", confidence: null });
+    expect(stored?.evidence?.confidence).toBeNull();
   });
 
   test("approving runs the before-state read, shows the proposer and label, types the confirm text and dispatches once", async () => {

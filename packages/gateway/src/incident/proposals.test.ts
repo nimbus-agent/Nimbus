@@ -27,10 +27,10 @@ function db(): Database {
 describe("acknowledge and close of the trigger", () => {
   test("a PagerDuty incident gets acknowledge then resolve, targeted by its provider id, irreversible", () => {
     const out = deriveProposals(db(), input(record()));
-    const ids = out.drafts.map((d) => [d.kind, d.toolId, d.input, d.reversibility, d.confidence]);
+    const ids = out.drafts.map((d) => [d.kind, d.toolId, d.input, d.reversibility]);
     expect(ids).toEqual([
-      ["acknowledge", "pd_incident_acknowledge", { incidentId: "PD1" }, "irreversible", null],
-      ["close", "pd_incident_resolve", { incidentId: "PD1" }, "irreversible", null],
+      ["acknowledge", "pd_incident_acknowledge", { incidentId: "PD1" }, "irreversible"],
+      ["close", "pd_incident_resolve", { incidentId: "PD1" }, "irreversible"],
     ]);
     expect(out.drafts[0]?.evidence).toMatchObject({
       rule: "trigger_open",
@@ -222,7 +222,6 @@ describe("repeat what was done last time", () => {
       "aws_ec2_instance_stop",
     ]);
     expect(repeats[0]?.evidence).toMatchObject({ rule: "same_service_prior_success" });
-    expect(repeats[0]?.confidence).toBe(25 + 15);
   });
 
   test("another service's actions, a non-repeatable tool and unparseable stored input are not offered", () => {
@@ -253,18 +252,6 @@ describe("repeat what was done last time", () => {
     expect(
       deriveProposals(d, input(record({}, null))).drafts.filter((x) => x.kind === "repeat_last"),
     ).toEqual([]);
-  });
-
-  test("a repeat scores the deploy terms when the record has a bound deploy", () => {
-    const d = db();
-    executed(d, {
-      tool: "aws_ec2_instance_stop",
-      input: '{"instanceIds":"i-1"}',
-      recordItem: "pagerduty:A",
-      at: 10,
-    });
-    const out = deriveProposals(d, input(withDeploy()));
-    expect(out.drafts.find((x) => x.kind === "repeat_last")?.confidence).toBe(100);
   });
 });
 

@@ -5,6 +5,7 @@ import type { PostmortemTemplate } from "../agents/_lib/incident-postmortem-type
 import type { SynthesisRunner } from "../agents/_lib/synthesis-llm.ts";
 import { type SynthesisProvenance, synthesize } from "../agents/_lib/synthesize.ts";
 import { buildPostmortemBrief } from "../incident/postmortem-brief.ts";
+import type { ServiceConfig } from "../metrics/dora-config.ts";
 
 /**
  * Drafts a post-mortem (Phase 10 IC7a, spec § 5.7). Lives OUTSIDE `incident/**` because it is the one place
@@ -27,12 +28,20 @@ export type DraftDeps = {
   readonly nowMs: number;
   readonly recordId: string;
   readonly template: PostmortemTemplate | null;
+  /** Null when the settings cannot be read. */
+  readonly serviceConfigs: ReadonlyMap<string, ServiceConfig> | null;
   /** Present only when the owner passed `--synthesize`. */
   readonly runner?: SynthesisRunner | undefined;
 };
 
 export async function draftPostmortem(deps: DraftDeps): Promise<PostmortemDraft> {
-  const brief = buildPostmortemBrief(deps.db, deps.recordId, deps.nowMs, deps.template);
+  const brief = buildPostmortemBrief(
+    deps.db,
+    deps.recordId,
+    deps.nowMs,
+    deps.template,
+    deps.serviceConfigs,
+  );
   if (deps.runner === undefined) {
     return {
       recordId: deps.recordId,

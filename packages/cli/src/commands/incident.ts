@@ -62,9 +62,11 @@ type GetReply = {
     versions: unknown[];
     /** IC4: where this record stands in the live cascade (a rendered block), absent on an older gateway. */
     cascade?: { status: "ok"; markdown: string } | { status: "unavailable" } | null;
-    /** Open findings in the service's repositories now; absent on an older gateway, `null` when it does not apply. */
+    /** The deployments that may matter and what happened to them since; absent on an older gateway. */
+    candidates?: { status: "ok"; markdown: string } | { status: "unavailable" } | null;
     /** What belongs to a security threat, as a rendered block; only such a record has it. */
     related?: { markdown: string } | null;
+    /** Open findings in the service's repositories now; absent on an older gateway, `null` when it does not apply. */
     openRisk?: { status: "ok"; critical: number; high: number } | { status: "unavailable" } | null;
   } | null;
   reason?: "no_item" | "not_assembled";
@@ -246,23 +248,30 @@ function openRiskLine({ openRisk, summary }: NonNullable<GetReply["record"]>): s
   return `\nOpen findings in this service's repositories now: ${counted}. More: nimbus incident security ${stripTerminalText(summary.id)}\n`;
 }
 
+type LiveBlock = { status: "ok"; markdown: string } | { status: "unavailable" } | null | undefined;
+
+function liveBlock(block: LiveBlock, unavailable: string): string {
+  if (!block) return "";
+  const text = block.status === "ok" ? cleanMarkdown(block.markdown).trimEnd() : unavailable;
+  return `\n${text}\n`;
+}
+
 function printRecord(
   got: NonNullable<GetReply["record"]>,
   sink: IncidentSink,
   nowMs: number,
   note: string,
 ): void {
-  // IC4: the LIVE cascade, after the stored Markdown (the stored record never holds it).
-  let cascade = "";
-  if (got.cascade?.status === "ok") {
-    cascade = `\n${cleanMarkdown(got.cascade.markdown).trimEnd()}\n`;
-  } else if (got.cascade?.status === "unavailable") {
-    cascade = "\nThe other open records could not be ranked this time.\n";
-  }
+  // Both are live, after the stored Markdown (the stored record never holds them).
+  const candidates = liveBlock(
+    got.candidates,
+    "The deployments that may matter to this record could not be worked out.",
+  );
+  const cascade = liveBlock(got.cascade, "The other open records could not be ranked this time.");
   const related = got.related ? `\n${cleanMarkdown(got.related.markdown).trimEnd()}\n` : "";
   const risk = openRiskLine(got);
   sink.out(
-    `${cleanMarkdown(got.markdown).trimEnd()}\n${related}${cascade}${risk}\n${note}${recordFooter(got.summary, nowMs)}\n`,
+    `${cleanMarkdown(got.markdown).trimEnd()}\n${related}${candidates}${cascade}${risk}\n${note}${recordFooter(got.summary, nowMs)}\n`,
   );
 }
 

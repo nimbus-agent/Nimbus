@@ -115,7 +115,11 @@ describe("assembleOne", () => {
     expect(rec.change.deployment?.rule).toBe("last_deployment_before_open");
     expect(rec.change.pr?.rule).toBe("graph:deployed+merged_as");
     expect(rec.change.ci?.rule).toBe("graph:built_by");
-    expect(rec.change.graphCorrelated).toBe(true);
+    expect(rec.change.graphCorrelated).toBeNull();
+    expect(rec.change.candidates).toMatchObject({
+      items: [{ service: "payment-service" }],
+      ownTotal: 1,
+    });
     expect(rec.chat.messages.map((m) => m.rule)).toEqual([
       "chat_phrase:payment-service",
       "chat_phrase:payment-service",
@@ -313,7 +317,7 @@ describe("the hashed core", () => {
       engine: { ...rec, engine: rec.engine + 1 },
       trigger: { ...rec, trigger: { ...rec.trigger, title: "other" } },
       binding: { ...rec, binding: { ...rec.binding, via: "repo" } },
-      change: { ...rec, change: { ...rec.change, graphCorrelated: false } },
+      change: { ...rec, change: { ...rec.change, graphCorrelated: true } },
       chat: { ...rec, chat: { ...rec.chat, total: rec.chat.total + 1 } },
       prior: { ...rec, prior: { ...rec.prior, total: rec.prior.total + 1 } },
       concurrent: { ...rec, concurrent: { ...rec.concurrent, total: 9 } },

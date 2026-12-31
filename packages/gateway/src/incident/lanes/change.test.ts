@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import {
+  configMap,
   HOUR,
   resolverFor,
   SHA,
@@ -12,7 +13,7 @@ import {
   writeDeployment,
   writeMergedPr,
 } from "../__fixtures__/index-writers.ts";
-import { writePagerdutyIncident, writePrometheusAlert } from "../__fixtures__/trigger-writers.ts";
+import { writePagerdutyIncident } from "../__fixtures__/trigger-writers.ts";
 import { changeLane, skippedChange } from "./change.ts";
 
 const dbs: Database[] = [];
@@ -30,7 +31,7 @@ const resolver = resolverFor(cfg);
 const OPEN = T0 + HOUR / 2;
 
 function input(triggerItemId: string, openedAtMs = OPEN, c = cfg) {
-  return { cfg: c, triggerItemId, triggerService: "pagerduty", openedAtMs };
+  return { cfg: c, configs: configMap(c), triggerItemId, openedAtMs };
 }
 
 describe("lane 2, change", () => {
@@ -62,23 +63,30 @@ describe("lane 2, change", () => {
     expect(r.gaps).toEqual([]);
   });
 
-  test("graphCorrelated is true with the edge, false without it, null without a trigger entity", () => {
+  test("the graph edge, which only repeats the timing, is no longer read", () => {
     const d = db();
     writeDeployment(d, resolver);
-    const withEdge = writePagerdutyIncident(d, { id: "PD1", openedAtMs: OPEN }, resolver);
-    expect(changeLane(d, input(withEdge)).lane.graphCorrelated).toBe(true);
-    // written without a resolver: an entity exists but no edge
-    const noEdge = writePagerdutyIncident(d, { id: "PD2", openedAtMs: OPEN });
-    expect(changeLane(d, input(noEdge)).lane.graphCorrelated).toBe(false);
-    expect(changeLane(d, input("pagerduty:never-indexed")).lane.graphCorrelated).toBeNull();
+    const trig = writePagerdutyIncident(d, { id: "PD1", openedAtMs: OPEN }, resolver);
+    expect(changeLane(d, input(trig)).lane.graphCorrelated).toBeNull();
   });
 
-  test("graphCorrelated is found for an alert of a monitoring tool too", () => {
+  test("the candidates come with it, also when the service itself was not deployed", () => {
     const d = db();
-    writeDeployment(d, resolver);
-    const alert = writePrometheusAlert(d, { id: "a", openedAtMs: OPEN }, resolver);
-    const q = { ...input(alert), triggerService: "prometheus" as const };
-    expect(changeLane(d, q).lane.graphCorrelated).toBe(true);
+    expect(changeLane(d, input("pagerduty:x")).lane.candidates).toEqual({
+      items: [],
+      ownTotal: 0,
+      dependencyTotal: 0,
+    });
+    const ledger = serviceConfig({ serviceId: "ledger", repos: [] });
+    const both = serviceConfig({ dependsOn: ["ledger", "nobody"] });
+    writeDeployment(d, resolverFor(both, ledger), { service: "ledger" });
+    const r = changeLane(d, {
+      ...input("pagerduty:x", OPEN, both),
+      configs: configMap(both, ledger),
+    });
+    expect(r.lane.deployment).toBeNull();
+    expect(r.lane.candidates).toMatchObject({ items: [{ service: "ledger" }], dependencyTotal: 1 });
+    expect(r.gaps.map((g) => g.detail).join(" ")).toContain("`nobody`");
   });
 
   test("the SQL fallback finds the PR and the CI run when the graph has no edges", () => {
@@ -117,6 +125,9 @@ describe("lane 2, change", () => {
     const r = changeLane(d, input("pagerduty:x", OPEN));
     expect(r.lane.deployment).toBeNull();
     expect(r.gaps[0]?.detail).toContain("No deployment");
+    // Only reported deployments are read, so connecting a CI tool would not help.
+    expect(r.gaps[0]?.remediation).toContain("POST /v1/deployments");
+    expect(r.gaps[0]?.remediation).not.toContain("connector");
   });
 
   test("no deployment at all, and a non-prod deployment, give the specific gap", () => {
@@ -171,6 +182,7 @@ describe("lane 2, change", () => {
 
   test("skippedChange carries the reason", () => {
     expect(skippedChange("unbound").lane).toMatchObject({ skipped: "unbound", deployment: null });
+    expect(skippedChange("unbound").lane.candidates).toBeUndefined();
     expect(skippedChange("no_open_time").lane.skipped).toBe("no_open_time");
   });
 });

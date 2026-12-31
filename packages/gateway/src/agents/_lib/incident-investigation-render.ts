@@ -1,6 +1,8 @@
+import { CANDIDATES_HEADING } from "./incident-candidates-render.ts";
 import type { IncidentInvestigationBrief } from "./incident-types.ts";
 import {
   actions,
+  candidates,
   dataContext,
   freshnessLines,
   leads,
@@ -14,8 +16,8 @@ import { hardenedPlain, type RenderOpts, renderGaps } from "./render.ts";
  * The deterministic render of the investigation brief (Phase 10 IC9a, `--synthesize`), and its reserved blocks
  * (I31). Same sections and wording as `renderInvestigation` (it reuses its section builders), with the
  * disclosures a rewrite must not weaken held back under `omitReserved` and rebuilt by `reservedBlocksFor` from
- * the brief itself: `## What Nimbus did` (who decided what), `## Leads` (candidates with their timing, never a
- * cause), `## Gaps` and `## Data freshness`. The model rewrites the rest: the summary, the Sentry issues, the
+ * the brief itself: `## Deployments that may matter`, `## What Nimbus did` (who decided what), `## Leads` (candidates
+ * with their timing, never a cause), `## Gaps` and `## Data freshness`. The model rewrites the rest: the summary, the Sentry issues, the
  * data-quality context and the other open records.
  */
 
@@ -25,12 +27,14 @@ export const INVESTIGATION_FRESHNESS_HEADING = "## Data freshness";
 
 export type InvestigationReservedBlock = { readonly heading: string; readonly markdown: string };
 
-/** `## What Nimbus did` and `## Leads`, in the order the render prints them. */
+/** `## Deployments that may matter` (when there are any), `## What Nimbus did` and `## Leads`, in the order the render prints them. */
 export function investigationReservedBlocks(
   brief: IncidentInvestigationBrief,
 ): readonly InvestigationReservedBlock[] {
   const inv = brief.investigation;
+  const deployments = candidates(inv);
   return [
+    ...(deployments === null ? [] : [{ heading: CANDIDATES_HEADING, markdown: deployments }]),
     { heading: INVESTIGATION_ACTIONS_HEADING, markdown: actions(inv).trim() },
     { heading: INVESTIGATION_LEADS_HEADING, markdown: leads(inv.leads).trim() },
   ];
