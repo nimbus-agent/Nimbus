@@ -20,6 +20,7 @@ import {
   type MicrosoftConnectorServiceId,
   resolveMicrosoftKey,
 } from "../../connectors/oauth-service-sign-in.ts";
+import { noteSignInChanged } from "../../connectors/sign-in-generation.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -80,12 +81,13 @@ export async function signInServices(
 
 /**
  * Retires the children that read one of these services' credentials when they were spawned: after a
- * new credential, and after a removed one.
+ * new credential, and after a removed one. An action the owner is being asked about is then refused.
  */
 export function retireChildrenFor(
   mesh: LazyConnectorMesh | undefined,
   serviceIds: readonly string[],
 ): void {
+  noteSignInChanged(serviceIds);
   mesh?.restartServices(serviceIds);
 }
 

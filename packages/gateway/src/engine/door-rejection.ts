@@ -24,7 +24,7 @@ import {
   PREFLIGHT_FAILED_REASON,
   PREFLIGHT_NO_CONFIRM_REASON,
 } from "./executor.ts";
-import { PINNED_REFUSALS } from "./pinned-state.ts";
+import { PINNED_REFUSALS, SIGN_IN_CHANGED_REFUSAL } from "./pinned-state.ts";
 import { PREPARE_REFUSALS } from "./prepare-step.ts";
 
 /** The codes this classifier can give; each is a member of the capture sink's `ACTION_REJECT_CODES`. */
@@ -50,8 +50,8 @@ const FIXED_BOUND_REFUSALS: ReadonlySet<string> = new Set<string>([
 ]);
 
 /**
- * The code of a rejection the executor made before any prompt, or `undefined` for a decline.
- * In this order: the row's own before-state guard reason; a Wave 4 row's unread current state; a
+ * The code of a rejection the executor made itself, or `undefined` for a decline.
+ * In this order: a sign-in that changed while the owner was asked; the row's own before-state guard reason; a Wave 4 row's unread current state; a
  * bound row's fixed prepare, input or preflight refusal. A row of `undefined` (a user-MCP type)
  * and an absent reason never classify.
  */
@@ -60,6 +60,7 @@ export function classifyDoorRejection(
   reason: string | undefined,
 ): DoorRejectionCode | undefined {
   if (row === undefined || reason === undefined) return undefined;
+  if (reason === SIGN_IN_CHANGED_REFUSAL) return "ERR_ACTION_GUARD_REFUSED";
   if (reason === row.before?.guard?.reason) return "ERR_ACTION_GUARD_REFUSED";
   // A pinned write whose column could not be read, or had changed, was not declined by anyone.
   if (row.before?.pin !== undefined && PINNED_REFUSALS.has(reason)) {
