@@ -111,6 +111,12 @@ function addressOf(creds: AdoCreds, req: AdoRequest, what: string): string {
   return `${ADO_ORIGIN}/${parts.map(encodeURIComponent).join("/")}?${query.toString()}`;
 }
 
+/** Azure DevOps takes a token as the password of an empty user name. */
+function basicAuth(token: string): string {
+  const pair = Buffer.from(`:${token}`).toString("base64");
+  return `Basic ${pair}`;
+}
+
 function initOf(creds: AdoCreds, req: AdoRequest, signal: AbortSignal): RequestInit {
   const sent = req.body !== undefined;
   return {
@@ -119,9 +125,7 @@ function initOf(creds: AdoCreds, req: AdoRequest, signal: AbortSignal): RequestI
     signal,
     headers: {
       accept: "application/json",
-      ...(creds.token === ""
-        ? {}
-        : { authorization: `Basic ${Buffer.from(`:${creds.token}`).toString("base64")}` }),
+      ...(creds.token === "" ? {} : { authorization: basicAuth(creds.token) }),
       ...(sent ? { "content-type": "application/json" } : {}),
     },
     ...(sent ? { body: JSON.stringify(req.body) } : {}),
