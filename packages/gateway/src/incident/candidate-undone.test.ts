@@ -11,7 +11,7 @@ import {
   writeDeployment,
   writeMergedPr,
 } from "./__fixtures__/index-writers.ts";
-import { undoneOf } from "./candidate-undone.ts";
+import { revertsRead, undoneOf } from "./candidate-undone.ts";
 import type { ChangeCandidate } from "./incident-record-types.ts";
 import { candidatesOf } from "./lanes/candidates.ts";
 import {
@@ -51,7 +51,12 @@ function candidate(): ChangeCandidate {
   if (found === undefined) throw new Error("no candidate");
   return found;
 }
-const undone = () => undoneOf(db, candidate());
+/** With one search for each deployment, and out of one reading of all reverts: the same answer. */
+const undone = () => {
+  const found = undoneOf(db, candidate());
+  expect(undoneOf(db, candidate(), revertsRead(db, T0))).toEqual(found);
+  return found;
+};
 
 describe("a rollback that Nimbus ran", () => {
   const draft = (evidence: unknown = { items: [id, "argocd:pay"] }): ProposalDraft => ({

@@ -4,6 +4,7 @@ import type { Database } from "bun:sqlite";
 import type { ConfiguredRoot } from "../../debt/debt-types.ts";
 import type { GitHistoryReader } from "../../debt/git-history.ts";
 import type { IncidentEngine } from "../../incident/incident-engine.ts";
+import { resolveIncidentRef } from "../../incident/incident-id.ts";
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import type { RecordRow, VersionRow } from "../../incident/incident-store.ts";
 import type { Remediation } from "../../incident/remediation.ts";
@@ -157,4 +158,22 @@ export function notATrigger(itemId: string): IncidentRpcError {
     -32602,
     `ERR_INCIDENT_NOT_A_TRIGGER: ${itemId} is not a PagerDuty incident, Jira Service Management alert, Sentry issue, data-quality item or alert of Prometheus, Grafana, Datadog or CloudWatch`,
   );
+}
+
+export function parseVersion(method: string, v: unknown): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 1_000_000) {
+    throw new IncidentRpcError(-32602, `${method}: version must be a positive integer`);
+  }
+  return v;
+}
+
+/** The stored record that `id` names, or a typed error. */
+export function storedRecordId(db: Database, method: string, p: Record<string, unknown>): string {
+  const ref = resolveIncidentRef(db, parseId(method, p));
+  if (ref.kind === "ambiguous") throw ambiguous(ref.candidates);
+  if (ref.kind === "not_a_trigger") throw notATrigger(ref.itemId);
+  if (ref.kind !== "record") {
+    throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: no record is stored for that id");
+  }
+  return ref.recordId;
 }

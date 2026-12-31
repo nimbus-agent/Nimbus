@@ -1,19 +1,38 @@
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
+import { isCancel, select } from "@clack/prompts";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { safeText } from "../lib/safe-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { requireProfilePaths } from "../paths.ts";
+import {
+  type AskCause,
+  askCauseWith,
+  type CauseFlag,
+  howToMark,
+  type Marking,
+  markCause,
+  parseCauseFlag,
+} from "./incident-cause.ts";
 import { scanFlags } from "./incident-flag-scan.ts";
 
 /**
  * `nimbus incident postmortem <id> ...` (Phase 10 IC7a): a post-mortem draft from an incident record, and the
  * owner's push of the (edited) draft to a Notion or Confluence page.
  *
- *   nimbus incident postmortem <id> [--out <file>] [--force] [--template <file>] [--synthesize] [--json]
+ *   nimbus incident postmortem <id> [--cause <number>|none|unsure] [--out <file>] [--force] [--template <file>] [--synthesize] [--json]
  *   nimbus incident postmortem <id> --push notion --parent <page-id> [--file <file>] [--title <t>]
  *   nimbus incident postmortem <id> --push confluence --space <key> [--parent <id>] [--file <file>] [--title <t>]
  *
@@ -24,7 +43,7 @@ import { scanFlags } from "./incident-flag-scan.ts";
  */
 
 export const POSTMORTEM_USAGE =
-  "Usage: nimbus incident postmortem <id> [--out <file>] [--force] [--template <file>] [--synthesize] [--json]\n" +
+  "Usage: nimbus incident postmortem <id> [--cause <number>|none|unsure] [--out <file>] [--force] [--template <file>] [--synthesize] [--json]\n" +
   "       nimbus incident postmortem <id> --push notion --parent <page-id> [--file <file>] [--title <t>]\n" +
   "       nimbus incident postmortem <id> --push confluence --space <key> [--parent <id>] [--file <file>] [--title <t>]";
 
@@ -37,6 +56,8 @@ export type PostmortemArgs =
       readonly force: boolean;
       readonly template?: string;
       readonly synthesize: boolean;
+      /** Which listed deployment was the cause: its number in the list, none of them, or that the mark goes. */
+      readonly cause?: CauseFlag;
     }
   | {
       readonly mode: "push";
@@ -49,6 +70,7 @@ export type PostmortemArgs =
     };
 
 const VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--cause",
   "--out",
   "--template",
   "--push",
@@ -75,7 +97,10 @@ function onlyThese(f: Flags, values: readonly string[], bools: readonly string[]
 
 /** The draft form: no `--push`, only the draft flags. */
 function parseDraftArgs(f: Flags): PostmortemArgs | undefined {
-  if (!onlyThese(f, ["--out", "--template"], [...BOOL_FLAGS])) return undefined;
+  if (!onlyThese(f, ["--cause", "--out", "--template"], [...BOOL_FLAGS])) return undefined;
+  const flag = f.values.get("--cause");
+  const cause = flag === undefined ? undefined : parseCauseFlag(flag);
+  if (flag !== undefined && cause === undefined) return undefined;
   const out = f.values.get("--out");
   const template = f.values.get("--template");
   return {
@@ -84,6 +109,7 @@ function parseDraftArgs(f: Flags): PostmortemArgs | undefined {
     json: f.bools.has("--json"),
     force: f.bools.has("--force"),
     synthesize: f.bools.has("--synthesize"),
+    ...(cause === undefined ? {} : { cause }),
     ...(out === undefined ? {} : { out }),
     ...(template === undefined ? {} : { template }),
   };
@@ -119,11 +145,6 @@ function parsePushArgs(f: Flags, push: string): PostmortemArgs | undefined {
   };
 }
 
-/** Control, format (bidi, zero-width) and line or paragraph separator characters out of third-party text. */
-export function safeText(s: string): string {
-  return s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
-}
-
 export interface PostmortemSink {
   out(s: string): void;
   err(s: string): void;
@@ -132,6 +153,7 @@ export interface PostmortemSink {
 /** The file system the command touches, injected so tests use a temp directory and nothing else. */
 export interface PostmortemFs {
   readText(path: string, maxBytes: number): string;
+  exists(path: string): boolean;
   /** Creates the parent directory (0700) and writes the file (0600); `exclusive` refuses an existing path. */
   writeText(path: string, text: string, exclusive: boolean): void;
 }
@@ -148,17 +170,21 @@ export const realPostmortemFs: PostmortemFs = {
       closeSync(fd);
     }
   },
+  exists: (path) => existsSync(path),
   writeText(path, text, exclusive) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     writeFileSync(path, text, { flag: exclusive ? "wx" : "w", mode: 0o600 });
   },
 };
 
-export type PostmortemEnv = { readonly dataDir: string; readonly fs: PostmortemFs };
+export type PostmortemEnv = {
+  readonly dataDir: string;
+  readonly fs: PostmortemFs;
+  /** Only with a terminal on both sides. */
+  readonly askCause?: AskCause;
+};
 
-type DraftReply = {
-  recordId: string;
-  version: number;
+type DraftReply = Marking & {
   markdown: string;
   synthesis: { attempted: boolean; used?: boolean; reason?: string; model?: string } | null;
 };
@@ -194,19 +220,77 @@ function synthesisNote(s: DraftReply["synthesis"]): string | undefined {
   return `The model's rewrite was not used (${safeText(s.reason ?? "unknown")}); this is the deterministic draft.\n`;
 }
 
+type DraftArgs = Extract<PostmortemArgs, { mode: "draft" }>;
+
+function sayExists(path: string, r: Marking, sink: PostmortemSink): number {
+  sink.err(
+    `${safeText(path)} already exists; pass --force to overwrite it or --out to write elsewhere.\n${howToMark(r.candidates)}`,
+  );
+  return 1;
+}
+
+/** With a draft that is there already: the mark is stored, and the file stays as the owner edited it. */
+function sayLeft(path: string, marked: string | undefined, sink: PostmortemSink): number {
+  sink.out(`${marked ?? "Nothing to change."}\n`);
+  sink.out(`${safeText(path)} is left as it is; pass --force to write it again.\n`);
+  return 0;
+}
+
+type AskForDraft = (id: string, synthesize: boolean) => Promise<DraftReply>;
+
+/**
+ * The first draft is one without a model: it brings the list. A model is asked once, after the answer. The result
+ * is the draft to write, or the exit code when there is none to write.
+ */
+async function markedDraft(
+  c: Pick<IPCClient, "call">,
+  a: DraftArgs,
+  sink: PostmortemSink,
+  env: PostmortemEnv,
+  draft: AskForDraft,
+): Promise<DraftReply | number> {
+  const first = await draft(a.id, false);
+  const path = a.out ?? defaultPath(env, first.recordId);
+  const keepsFile = !a.json && !a.force && env.fs.exists(path);
+  const marks = a.cause !== undefined || (first.candidates ?? []).length > 0;
+  if (keepsFile && !marks) return sayExists(path, first, sink);
+  const marked = await markCause(c, first, { flag: a.cause, ask: env.askCause });
+  if (marked.kind === "wrong") {
+    sink.err(`${marked.text}\n`);
+    return 1;
+  }
+  const text = marked.kind === "stored" ? marked.text : undefined;
+  if (keepsFile) return sayLeft(path, text, sink);
+  if (text !== undefined && !a.json) sink.out(`${text}\n`);
+  return text !== undefined || a.synthesize ? draft(first.recordId, a.synthesize) : first;
+}
+
+async function draftOf(
+  c: Pick<IPCClient, "call">,
+  a: DraftArgs,
+  sink: PostmortemSink,
+  env: PostmortemEnv,
+): Promise<DraftReply | number> {
+  const template = a.template === undefined ? undefined : env.fs.readText(a.template, TEMPLATE_MAX);
+  await declareCliClientKind(c);
+  const draft: AskForDraft = (id, synthesize) =>
+    c.call<DraftReply>("incident.postmortem", {
+      id,
+      ...(template === undefined ? {} : { template }),
+      ...(synthesize ? { synthesize: true } : {}),
+    });
+  const mayMark = a.cause !== undefined || (!a.json && env.askCause !== undefined);
+  return mayMark ? markedDraft(c, a, sink, env, draft) : draft(a.id, a.synthesize);
+}
+
 async function runDraft(
   c: Pick<IPCClient, "call">,
-  a: Extract<PostmortemArgs, { mode: "draft" }>,
+  a: DraftArgs,
   sink: PostmortemSink,
   env: PostmortemEnv,
 ): Promise<number> {
-  const template = a.template === undefined ? undefined : env.fs.readText(a.template, TEMPLATE_MAX);
-  await declareCliClientKind(c);
-  const r = await c.call<DraftReply>("incident.postmortem", {
-    id: a.id,
-    ...(template === undefined ? {} : { template }),
-    ...(a.synthesize ? { synthesize: true } : {}),
-  });
+  const r = await draftOf(c, a, sink, env);
+  if (typeof r === "number") return r;
   if (a.json) {
     sink.out(`${JSON.stringify(r)}\n`);
     return 0;
@@ -215,13 +299,7 @@ async function runDraft(
   try {
     env.fs.writeText(path, r.markdown, !a.force);
   } catch (e) {
-    const code = (e as { code?: string }).code;
-    if (code === "EEXIST") {
-      sink.err(
-        `${safeText(path)} already exists; pass --force to overwrite it or --out to write elsewhere.\n`,
-      );
-      return 1;
-    }
+    if ((e as { code?: string }).code === "EEXIST") return sayExists(path, r, sink);
     throw e;
   }
   sink.out(
@@ -317,6 +395,7 @@ export async function runPostmortemCommand(args: string[]): Promise<void> {
     throw new CliExit(1);
   }
   const paths = requireProfilePaths();
+  const terminal = process.stdin.isTTY === true && process.stdout.isTTY === true;
   const code = await withGatewayIpc(
     (c) =>
       runPostmortemWith(
@@ -326,7 +405,11 @@ export async function runPostmortemCommand(args: string[]): Promise<void> {
           out: (s) => process.stdout.write(s),
           err: (s) => process.stderr.write(s),
         },
-        { dataDir: paths.dataDir, fs: realPostmortemFs },
+        {
+          dataDir: paths.dataDir,
+          fs: realPostmortemFs,
+          ...(terminal ? { askCause: askCauseWith(select, isCancel) } : {}),
+        },
       ),
     paths,
     // A push waits on the owner's answer, and a synthesis waits on a model.

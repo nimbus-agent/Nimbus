@@ -98,7 +98,66 @@ test("nothing found, worked out now, and what could not be read", () => {
   expect(text).toContain("worked out now, not when the incident opened");
   expect(text).toContain("_Note: NOT-READ_");
   expect(text).not.toContain("###");
-  expect(renderCandidates({ status: "unavailable" })).toContain("could not be worked out");
+  expect(renderCandidates({ status: "unavailable", mark: null })).toContain(
+    "could not be worked out",
+  );
+});
+
+describe("the owner's mark", () => {
+  const MARK = { recordVersion: 1, decidedAtMs: CANDIDATES_OPEN, olderVersion: false };
+  const marked = (deploymentId: string) =>
+    ({ ...MARK, verdict: "deployment", deploymentId }) as const;
+  const WHEN = "2026-11-10 12:00 UTC";
+  const headings = (text: string): string[] => text.split("\n").filter((l) => l.startsWith("#"));
+
+  test("stands first, and the deployment under no other heading", () => {
+    const text = renderCandidates(buildRecordCandidates({ mark: marked("deployment:first") }));
+    expect(headings(text)).toEqual([
+      "## Deployments that may matter",
+      "### Confirmed by you",
+      "### Timing only",
+      "### Services it depends on",
+    ]);
+    expect(text).toContain(
+      `prod, commit \`a1b2c3d4e5f6\`\n  - Marked as the cause by you on ${WHEN}\n  - Undone 12 min after`,
+    );
+    expect(text.split("[Deploy first]")).toHaveLength(2);
+    expect(text).toContain("2 more of this service are not listed.");
+    expect(text).toContain("_Timing only, not a proven cause.");
+  });
+
+  test("on a dependency's names its service and no longer says timing only", () => {
+    const text = renderCandidates(buildRecordCandidates({ mark: marked("deployment:other") }));
+    expect(text).toContain(
+      "of ledger, prod, commit `a1b2c3d4e5f6`\n  - Marked as the cause by you",
+    );
+    expect(headings(text)).not.toContain("### Services it depends on");
+    expect(text).not.toContain("more of the services it depends on");
+  });
+
+  test("on none of them, on an older version, and on one that is not listed", () => {
+    const none = { ...MARK, verdict: "none" } as const;
+    const show = (mark: typeof none | ReturnType<typeof marked>): string =>
+      renderCandidates(buildRecordCandidates({ mark }));
+    expect(show(none)).toContain(`_You marked none of these as the cause on ${WHEN}._`);
+    expect(show(none)).not.toContain("Confirmed by you");
+    expect(show({ ...none, olderVersion: true })).toContain(
+      `as the cause on ${WHEN}, on version 1 of this record._`,
+    );
+    expect(show({ ...marked("deployment:last"), olderVersion: true })).toContain(
+      `  - Marked as the cause by you on ${WHEN}, on version 1 of this record\n`,
+    );
+    expect(show(marked("gone`\n## x"))).toContain(
+      `_You marked a deployment that is not in this list as the cause on ${WHEN}: \``,
+    );
+    expect(headings(show(marked("gone`\n## x")))).not.toContain("## x");
+  });
+
+  test("is not lost when the list cannot be worked out", () => {
+    const text = renderCandidates({ status: "unavailable", mark: marked("argocd:dep-9") });
+    expect(text).toContain("could not be worked out");
+    expect(text).toContain("`argocd:dep-9`");
+  });
 });
 
 test("a commit and a CI run that say little", () => {

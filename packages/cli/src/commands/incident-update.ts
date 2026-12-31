@@ -2,11 +2,12 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { safeText } from "../lib/safe-text.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { scanFlags } from "./incident-flag-scan.ts";
-import { type PostmortemFs, realPostmortemFs, safeText } from "./incident-postmortem.ts";
+import { type PostmortemFs, realPostmortemFs } from "./incident-postmortem.ts";
 
 /**
  * `nimbus incident update ...` (Phase 10 IC9b): a stakeholder or engineer update drafted from an incident record,

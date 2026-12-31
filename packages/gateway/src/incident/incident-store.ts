@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { dbRun, dbTransaction } from "../db/write.ts";
+import { deleteCausesOfRecords } from "./cause-store.ts";
 import { incidentIdFor } from "./incident-id.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { OUTAGE_RECORDS } from "./outage-records.ts";
@@ -255,6 +256,7 @@ export function versionJson(db: Database, recordId: string, version: number): st
 function deleteRecordsByIds(db: Database, ids: readonly string[]): void {
   if (ids.length === 0) return;
   const json = JSON.stringify(ids);
+  deleteCausesOfRecords(db, ids);
   // Versions first: no orphan remains even with foreign keys off.
   dbRun(
     db,
