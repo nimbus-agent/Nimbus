@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798704112750,
+  "lastUpdate": 1798706775682,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2cec5b4846cbf775ccee3408f4e14597c0606d4b",
-          "message": "feat: who owns this file — CODEOWNERS and the service's team in nimbus owners and nimbus ask (Phase 8 S1d-2) (#2270)\n\nPhase 8 S1d-2: \"who owns this file?\", answered from local data.\n\n**What you can do now:**\n- `nimbus owners <file or directory>` shows a new `### CODEOWNERS`\nsection after the blame ranking: the owners the repository's CODEOWNERS\nassigns, with the rule's line, read in the forge's own dialect.\n- The `Rolls up to service` line now names that service's owners and\nwhere each came from.\n- When there is no CODEOWNERS answer it says why, never \"unowned\":\n  - no matching rule, or explicitly unowned;\n  - the repository has no CODEOWNERS;\n  - not fetched yet;\n- a repository no declared service lists, whose files are never fetched;\n  - could not be fetched;\n  - a Bitbucket repository;\n  - no repository known for the root.\n- A repository bound to several services lists them all instead of\nnaming the first (spec Q5).\n- `nimbus ask \"who owns <file>?\"` answers from the same lookup through\nthe new read-only `who_owns` tool.\n- The blame ranking is unchanged. Its note, and negotiate's disclosure,\nnow say CODEOWNERS and on-call rotations are not factored into the\nranking, instead of \"there is no CODEOWNERS\".\n\n**How:**\n- `servicecatalog/file-owner-lookup.ts` resolves path → root →\nrepository (`repoUrnForRoot`, the repo entity's `external_id`) →\neffective CODEOWNERS, via `ownersForPathWithLines`. It then finds the\nservice (`servicesForRoot`) and that service's owners from the S1d-1\nservice view.\n- `who_owns` is wrapped by `wrapToolForLlm` (I11), withheld at a point\nin time, and has no HITL type. It shortens e-mail addresses to the part\nbefore the @, as `oncall_now` does, and its note tells the model so. It\nis offered only where the Mastra agent runs, i.e. with a remote model\nvendor, again like `oncall_now`.\n- To make room in baselined files, the agents' constant instruction text\nmoved verbatim to `engine/agent-tool-guidance.ts`. `gateway-main.ts` is\nunchanged in length.\n\n**Ruling:** no `team` graph nodes yet. Nothing traverses teams; a later\nslice can add them from the same lookup.\n\n**Final review (opus), all fixed test-first:**\n- A directory was matched as a file.\n- `not_fetched` promised a fetch that would never happen for an unbound\nrepository; it is now `not_bound`.\n- `no_repo` overstated what is known.\n- The docs omitted the remote-vendor bound.\n- Two docs still said there is no CODEOWNERS.\n- (Found myself, spec Q5) a repository bound to several services picked\nthe first.\n\n**Deferred minors:**\n- A multi-section GitLab answer cites only one rule line.\n- The fetch-failed detail picks the first unreadable row in path order,\nnot search order.\n- The demo-tour capture fixture still holds the old note text; nothing\npins it.\n- A file with no blame entity is matched as a directory.\n\n**Not built yet:** the `paths = [...]` key that would resolve a monorepo\nfile to one of several services.\n\n`bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus owners` now reports matching CODEOWNERS rules and service\nowners for files and directories, including when ownership is\nunavailable or ambiguous.\n* `nimbus ask` can answer file ownership questions using the same\nlookup, with authorship information where available.\n* **Documentation**\n* Updated command guidance, architecture notes, and release\ndocumentation to describe the ownership lookup and clarify that\nauthorship-based rankings do not incorporate CODEOWNERS, review, or\non-call data.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T04:35:21Z",
-          "tree_id": "1d8f37205d0588fefbe5be0c6aa7eddfdc625f44",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2cec5b4846cbf775ccee3408f4e14597c0606d4b"
-        },
-        "date": 1796100228730,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 186.89382754999897,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.7922617500015,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 294.85425544999816,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f844b5999e105cef26441f95ab24a9a5c259107c",
+          "message": "feat(connectors): Azure DevOps pull requests (#2953)\n\n## What changes\n\nNimbus reads the pull requests of the connected Azure DevOps organization, beside its tickets: every open one, those closed since the last run, and the reviewers' votes. The first run goes back 30 days for closed ones.\n\n- **Where they count:** search, `nimbus standup`, `nimbus changelog`, `nimbus pre-review <address>`, and for a service whose settings name the repository as `azure_devops:<organization>/<project>/<repository>`: lead time, `nimbus stats pr-merges`, the merge conflicts of `nimbus deploy preflight`, and the record of an incident.\n- **Links:** a pull request is linked to the tickets Azure DevOps lists on it. Its address opens it at once, as a ticket's does.\n- **What is missing is said.** When pull requests could not all be read (no right, a project that failed or is not read, another organization, more than 1,000 open ones), the lead time, the merge count and the merge conflicts carry an optional `note`: on the command line, in `--json`, over HTTP and in the preflight Action. No number and no verdict changes because of it.\n- **Sign-in** asks through one project whether the token may read code. If not, the sign-in succeeds and says so, on the command line and in the desktop app.\n\n## How it is built\n\nA sync run has two parts, tickets and pull requests, each with its own round in the cursor; one that fails does not stop the other. The lists shorten the text and leave out the linked tickets, so a new or changed pull request is read alone, and a fingerprint of the list's entry says whether it changed. An open one that no list names is asked for by its number: only a 404 for one of that project's own removes it. Azure DevOps answers a token without Code (Read) like a dead one, so before the first answer about code one more question decides which of the two it is.\n\nA repository has one written form everywhere (`util/azure-repo-name.ts`), in settings, in the stored row and for a local clone's remote.\n\n## Stated bounds\n\n- Comments on code and changed files are not read, so `nimbus pre-review` runs no check of the areas touched. There is no list of reviews that wait for you.\n- A vote has the time at which Nimbus first saw it; Azure DevOps gives none.\n- At most 1,000 open pull requests are read; the reports say when there are more.\n- A change behind the first 400 characters of the text is seen only together with another change; linked tickets are read again only when the pull request itself changes; a closed one keeps the old name after its project or repository is renamed.\n- Scanner findings are not matched to Azure Repos.\n\n## Who must act\n\nFor pull requests the token needs a third right, Code (Read): sign in again with `nimbus connector auth azure_devops`. Without it everything else goes on as before.\n\n## How it was tested\n\nTest-first against a stand-in server built from Microsoft's API description, with a real SQLite index: interrupted runs, pauses, dead tokens, missing rights, lost cursors, more than 1,000 open ones, deleted repositories, renamed projects; the reports run on rows the real sync wrote. It then ran with a real token in a small organization made for it: a completed and an open pull request, a vote, linked tickets, a changed title. Not checked: forks, more than one page, a repository or project that is switched off. The plan was reviewed twice by Antigravity, the finished branch by a fresh reviewer; its nine findings are fixed.\n\nNo new invariant and no schema change. Every request goes through the connector's one request function, inside a sync run whose egress row is written first (I29).\n\n**Also, from a second review of #2943 (not released yet):** a sync that runs while the owner signs in again no longer brings back the old account's work or marks the new sign-in as refused, and the three stored values are read so that a token never goes with another organization's name; a corrected project name is no longer reported as missing for up to a day; a run that finds a new project reads the others too; the help of `nimbus pre-mortem` says that Azure DevOps needs an epic.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T10:37:55+02:00",
+          "tree_id": "a6e784646cc160c014f82a6eb9b27b28b86ec22d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f844b5999e105cef26441f95ab24a9a5c259107c"
+        },
+        "date": 1798706767944,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 246.2367997499994,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 243.56627694999696,
             "unit": "ms"
           }
         ]
