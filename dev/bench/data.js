@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798692206521,
+  "lastUpdate": 1798693128825,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1cee8f35658df7dbe1615e930a7bd70a3e82797e",
-          "message": "feat: stale feature flags in the briefing and nimbus flags (Phase 8 S2a) (#2263)\n\nPhase 8 (Engineering Excellence), slice S2a: stale feature flags in the\nmorning briefing, and `nimbus flags`. Owner ruling P8-6 applies.\n\n**The stale rule** (`flags/stale-flags.ts`) runs only where the index\nholds the data it needs:\n- A LaunchDarkly flag is stale when it is on in every environment\n(`env_states`) and its own `updated_at` is older than `[flags]\nstale_after_days` (default 90, valid 1–3650). It is also stale when it\nis marked `temporary` and is just as old.\n- An Unleash flag is stale when Unleash marks it `stale`.\n- Flagsmith and Split index no per-environment state yet, so their flags\nare counted as \"cannot be judged\" and never reported as fresh.\n- A LaunchDarkly flag with no change time is counted as unverifiable.\n- Archived flags are excluded.\n\n**Briefing section `flags`** is in the default list but automatic. With\nno flag connector connected it is left out of the brief, its gaps,\n`briefing.status` and `nimbus doctor`. Its notes always count the flags\nit did not judge.\n\n**`nimbus flags list [--stale] [--service <id>] [--environment <env>]\n[--limit N] [--json]` and `nimbus flags show <service:key | key>`** run\nover the new `flags.list` / `flags.show` IPC.\n- `--service` reads the `feature_flags` binding, using SQL moved to\n`flags/flag-bindings.ts` and shared with `nimbus cost why`.\n  - An unknown service is an error.\n  - A service that binds no flags returns a note.\n- A list cut by `--limit` says \"showing N of M\".\n- An empty index says no flags are indexed.\n\n**Surfaces:** CLI only. The `flags` namespace is added to\n`FORBIDDEN_OVER_LAN` with an I5 test, and it is not in the Tauri\nallowlist.\n\n**Old briefing rows:** a stored count row with no `staleFlags` reads it\nas 0. Every other missing key still rejects the row.\n\n**File-size ratchet** (pure moves, so no baselined file grows):\n- `agents/_lib/briefing-section-kit.ts`\n- `agents/_lib/briefing-sources.ts`\n- `config/config-explain-fleet.ts`\n\nThere is no schema change, invariant, HITL type, egress or model.\n\n**Review:**\n- Antigravity approved the plan in round 2.\n- A fresh whole-branch review found two Important issues, both fixed\nwith tests that failed first:\n- With `flags` on by default, every user without a flag connector got a\nnew doctor `[warn]` (exit 1).\n  - Two docs still listed seven sections.\n- Two honesty findings it filed as minor are also fixed: the cut list,\nand the empty-index message.\n- Deferred minors:\n  - `flags.show` scans every flag row.\n  - The briefing note names \"Flagsmith/Split\" literally.\n- A malformed `[ci.service]` block reads as an unknown service in\n`--service`.\n  - A duplicated `unquote` helper.\n\n**Tests:** gateway `flags`, `briefing`, `agents/_lib` and `config` plus\nCLI `commands`: 7728 pass, 0 fail. bun exited 2 on Windows with no\nfailing test, so CI is authoritative. `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus flags list` and `nimbus flags show` to browse indexed\nfeature flags, filter results, and view individual flags.\n* Morning briefings can now report stale flags, show why flags could not\nbe assessed, and include stale-flag counts.\n  * Added a configurable stale-age threshold, defaulting to 90 days.\n* **Documentation**\n* Updated the CLI reference, user guide, architecture documentation, and\nchangelog with the new commands and briefing section.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-30T19:56:15Z",
-          "tree_id": "446611ef7f61236dd9b9743ec57c3ddddb310f92",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1cee8f35658df7dbe1615e930a7bd70a3e82797e"
-        },
-        "date": 1796069017386,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.68755144999813,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.71202470000026,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 296.8771531000013,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8c10bd3956e7b95486a4aeca098571e49253951b",
+          "message": "docs(changelog): collect entries (#2945)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-31T04:38:39Z",
+          "tree_id": "9d05609857385d49f709ab3f88707fd57ae71156",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8c10bd3956e7b95486a4aeca098571e49253951b"
+        },
+        "date": 1798693119463,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 290.9989573000021,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 290.9442238500036,
             "unit": "ms"
           }
         ]
