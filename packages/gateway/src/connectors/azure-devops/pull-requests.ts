@@ -262,8 +262,8 @@ async function tryProject(
     if (!(await readProject(run, project))) return "unfinished";
     prs.trouble = undefined;
     return null;
-  } catch (caught) {
-    const err = await tellRefusal(run, project, caught);
+  } catch (error_) {
+    const err = await tellRefusal(run, project, error_);
     if (err instanceof AdoNotAllowed) prs.trouble = "not_allowed";
     else if (err instanceof SyncRequestFailedError) prs.trouble = "failed";
     else throw err;

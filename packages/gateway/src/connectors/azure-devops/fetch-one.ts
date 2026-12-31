@@ -115,11 +115,9 @@ async function readPullRequest(
   { ctx, org, ask, options }: Reading,
   wanted: PullRequestAddress,
 ): Promise<FetchOneResult> {
+  const repository = [wanted.project, "_apis", "git", "repositories", wanted.repo];
   const { data } = await ask(WHAT, {
-    path: [
-      ...[wanted.project, "_apis", "git", "repositories", wanted.repo],
-      ...["pullrequests", String(wanted.id)],
-    ],
+    path: [...repository, "pullrequests", String(wanted.id)],
     query: { includeWorkItemRefs: "true" },
   });
   if (options.removed()) return missed("no_credential");
