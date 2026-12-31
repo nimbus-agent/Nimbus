@@ -2,6 +2,31 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.30.0](https://github.com/nimbus-agent/Nimbus/compare/v12.29.1...v12.30.0) (2026-12-31)
+
+
+### Features
+
+* **incident:** a severe GuardDuty threat opens an incident record by itself ([#2933](https://github.com/nimbus-agent/Nimbus/issues/2933)) ([8d87976](https://github.com/nimbus-agent/Nimbus/commit/8d8797637b66db7ade15e2a82d0012e65ed96c6e))
+* **outlook:** read the Sent and Archive folders too ([#2921](https://github.com/nimbus-agent/Nimbus/issues/2921)) ([a870712](https://github.com/nimbus-agent/Nimbus/commit/a8707123f91fa7f127bd419b5d8cdd1596574aaa))
+* **packs:** a role pack for security teams ([#2942](https://github.com/nimbus-agent/Nimbus/issues/2942)) ([e571ed1](https://github.com/nimbus-agent/Nimbus/commit/e571ed18fc10388774b76ff094abf392889b9cd2))
+* **security:** Amazon GuardDuty's threats in both security reports ([#2916](https://github.com/nimbus-agent/Nimbus/issues/2916)) ([1c45780](https://github.com/nimbus-agent/Nimbus/commit/1c45780e1d8b5b00f00f2711b59b6b9c41eafd0d))
+* **security:** AWS Security Hub's findings in both security reports ([#2935](https://github.com/nimbus-agent/Nimbus/issues/2935)) ([dade995](https://github.com/nimbus-agent/Nimbus/commit/dade995fa757c5f1769160e55bf7ba4ff6a3bf88))
+
+
+### Bug Fixes
+
+* **ask:** the ticket list no longer answers a question it did not understand ([#2920](https://github.com/nimbus-agent/Nimbus/issues/2920)) ([4059df7](https://github.com/nimbus-agent/Nimbus/commit/4059df7ccde64be08e959536de4e198789c7d66d))
+* **aws:** a stored AWS profile works for the tools, not only for the sync ([#2931](https://github.com/nimbus-agent/Nimbus/issues/2931)) ([164b605](https://github.com/nimbus-agent/Nimbus/commit/164b6059a694d0d964b9639ee65520dbf91ad152))
+* **cost:** cost syncs start at sign-in, and one failing Bitbucket repository no longer stops the others ([#2928](https://github.com/nimbus-agent/Nimbus/issues/2928)) ([7a79ac0](https://github.com/nimbus-agent/Nimbus/commit/7a79ac0b8bbffe7878414ad3c9eaa9b24868018b))
+* **deps:** ws, js-yaml and glob past the notices of 2026-12-30 ([#2939](https://github.com/nimbus-agent/Nimbus/issues/2939)) ([2a46c6a](https://github.com/nimbus-agent/Nimbus/commit/2a46c6a49497988c238468d805d8274195e488dc))
+* **gmail:** the index follows what happens to a mail ([#2922](https://github.com/nimbus-agent/Nimbus/issues/2922)) ([59debba](https://github.com/nimbus-agent/Nimbus/commit/59debba0bd2a95f20528d4385679b9321a2077ad))
+* impact finds packages, search takes --json, and a skipped package.json is reported ([#2925](https://github.com/nimbus-agent/Nimbus/issues/2925)) ([8175911](https://github.com/nimbus-agent/Nimbus/commit/8175911c8ff8e99eb298db613dacdb74762e2cac))
+* **lan:** the status page shows which paired computers were in contact ([#2926](https://github.com/nimbus-agent/Nimbus/issues/2926)) ([453df52](https://github.com/nimbus-agent/Nimbus/commit/453df52ea404eadacb618fa76d654a048930d728))
+* **scripts:** mutation:diff judges a changed file by its own tests ([#2927](https://github.com/nimbus-agent/Nimbus/issues/2927)) ([eaf834a](https://github.com/nimbus-agent/Nimbus/commit/eaf834a8df8198bda2459a65a0f4caf28b352139))
+* **sync:** say when a sync did not read everything ([#2918](https://github.com/nimbus-agent/Nimbus/issues/2918)) ([054daad](https://github.com/nimbus-agent/Nimbus/commit/054daad90ddbde00df40562f852afc116d02f95d))
+* **ui:** ask before a delete, and say why an action failed ([#2924](https://github.com/nimbus-agent/Nimbus/issues/2924)) ([ef80df7](https://github.com/nimbus-agent/Nimbus/commit/ef80df7ce7cc3c9cbb696c1d734f9af2da222790))
+
 ## [12.29.1](https://github.com/nimbus-agent/Nimbus/compare/v12.29.0...v12.29.1) (2026-12-30)
 
 
