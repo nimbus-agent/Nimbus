@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798713442935,
+  "lastUpdate": 1798717887068,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0a29cb0be4ab095dd8e15d2d9667142cf0a339a8",
-          "message": "feat(gateway): which dbt model, Airflow task or user ran your BigQuery spend (Phase 8 S4a) (#2275)\n\nPhase 8, Engineering Excellence, slice S4a: which dbt model, Airflow\ntask or user ran your BigQuery query spend.\n\n## What you can do now\n\nSet `[cost.bigquery] projects` (and optionally `region`,\n`price_per_tib`, `max_bytes_billed`). Once a day the new companion sync\n`bigquery_jobs` (same `gcp.*` credentials as the GCP connector) reads\neach listed project's `INFORMATION_SCHEMA.JOBS` for the month and stores\nonly aggregates per day and attribution key: TiB billed (on demand) or\nslot-hours (reservation). No query text, job id or table name.\n\n`nimbus cost why <target>` then adds, for the target's BigQuery cost, a\nblock: the share of its query bytes billed run by a dbt model or Airflow\ntask, only by a user, and unattributed (named, never dropped), the\nlargest keys, and an estimate at the on-demand price that is **never\nadded to the totals** (the bill is already on the GCP billing lines).\nAttribution order: dbt model (`node_id` label with\n`query-comment.job-label`), Airflow task (`airflow-dag`/`airflow-task`),\ndbt run (`dbt_invocation_id`), user, none.\n\n## How double counting is prevented\n\nThe jobs are quantity-only cost lines (`priced: false`, `billedCost` 0),\nand `ATTRIBUTION_SOURCES` drops them at the one boundary every cost view\nreads through (`gatherCostViewInput`: lines, freshness, currencies,\nsource gaps). `cost-view-attribution-isolation.test.ts` pins that every\nview is identical with and without them, including a non-USD account.\n\n## Stated bounds\n\nBigQuery only (Snowflake S4b and Databricks S4c are next); one region\nfor all listed projects; no notebook or job tier (a BigQuery query is\nitself the job); the estimate uses the list price you set; reservation\njobs are slot-time shares, never priced; not added to the cost series;\nwhen cost rules split one project across targets, each target shows the\nwhole project's attribution (the heading names it).\nDocumentation-verified only (no live BigQuery run).\n\nAlso: the BigQuery query runner moved from `gcp-billing-query.ts` to\n`connectors/_lib/bq-query.ts`; `gcp_billing`'s requests and messages are\nunchanged (its tests are untouched). No schema change, IPC method,\ninvariant or HITL type.\n\n## Review fixes (final whole-branch review)\n\n- The FinOps registration test listed 12 syncables; `bigquery_jobs` is\nthe 13th.\n- `cost why` now shows the sync's own reason (no project id, a refused\nread, the byte cap, an unreadable month) instead of guessing the region.\n- The largest keys sort by real size (not a rounded value); shares use\nlargest remainder and sum to 100%; amounts under 1 TiB show in GiB.\n- The cursor is pruned to the listed projects; a second-run back-off\ntest; the D24 list in SECURITY-INVARIANTS; docs wording.\n\n## Rulings\n\n- A month with zero jobs is written (it replaces the month with\nnothing): JOBS is authoritative for the project.\n- The heading names only projects whose jobs were read; a listed project\nwith none gets its own Gap line.\n- Project ids follow GCP's 6..30 lowercase rule; domain-scoped ids are\nrefused (closed SQL alphabet).\n\n## Deferred minors\n\n- `IFNULL(labels, [])` and the lowercase `location` value are\ndocumentation-verified, not run against live BigQuery.\n\n## Verification\n\n`bun run preflight:fast` passes. `bun test packages/gateway/src\npackages/cli/src packages/gateway/test/unit`: 46082 pass, 2 fail\n(`eval-role-listing`, `statement-finalization`, both known and\nunrelated). `bun test scripts`: 3247 pass, 5 fail (local PowerShell/gpg\ninstaller tests, failing identically without this change).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T10:38:52Z",
-          "tree_id": "62a828b32ddcb04d2c16a420ac76c35fd44c4ccb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0a29cb0be4ab095dd8e15d2d9667142cf0a339a8"
-        },
-        "date": 1796122203597,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 279.14898639999956,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 281.6416170999968,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 283.8813398000035,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "baae8ffdc5165d4e9d75f0e2ae2701c6bd923172",
+          "message": "chore(nix): nimbus 12.31.0 (#2959)\n\nThe Nix flake now fetches v12.31.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-31T13:38:42+02:00",
+          "tree_id": "38ca2f36cba3d7db31d247c5d3bbf8fdb9ffbf28",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/baae8ffdc5165d4e9d75f0e2ae2701c6bd923172"
+        },
+        "date": 1798717879303,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 302.7333464499978,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 303.1674403999965,
             "unit": "ms"
           }
         ]
