@@ -161,12 +161,16 @@ function checkPanel(out: string, panelAt: number, hintAt: number): string[] {
 /** The final `## ` heading of a brief, or undefined when it has none (reported as a missing anchor). */
 /**
  * The sections a brief may print after `## Gaps`, in this order, each optional: the freshness
- * block, which `agents/_lib/reserved-sections.ts` always puts last in a rendered brief, and the
- * `## Proposed remediation` block that `oncall-push/push-runner.ts` appends to a PUSHED copy when
- * the incident has an open proposal (IC5b). Anything else after `## Gaps` means the brief no
+ * block, which `agents/_lib/reserved-sections.ts` always puts last in a rendered brief, and the two
+ * blocks a PUSHED copy carries after it: `## Deployments that may matter` (its reasons, 12.31.0) and
+ * `## Proposed remediation` when the incident has an open proposal (IC5b). Anything else after `## Gaps` means the brief no
  * longer closes with its gaps.
  */
-const GAPS_TAIL: readonly string[] = ["## Data freshness", "## Proposed remediation"];
+const GAPS_TAIL: readonly string[] = [
+  "## Data freshness",
+  "## Deployments that may matter",
+  "## Proposed remediation",
+];
 
 /** The level-two headings after the brief's last `## Gaps`, trimmed. */
 function headingsAfterGaps(body: string): string[] {

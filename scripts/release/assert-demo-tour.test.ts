@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { CANDIDATES_HEADING } from "../../packages/gateway/src/agents/_lib/incident-candidates-render.ts";
 import { checkDemoTour, checkEgressReport, main, stripAnsi } from "./assert-demo-tour.ts";
 
 // A REAL `nimbus demo` stdout capture (Windows, non-TTY, spinner frames included), with only the
@@ -113,11 +114,14 @@ describe("checkDemoTour", () => {
     ]);
   });
 
-  test("premise: the on-call capture closes with Gaps, then Data freshness, then the pushed proposal", () => {
+  test("premise: the on-call capture closes with Gaps, Data freshness, the deployments, then the pushed proposal", () => {
     const oncall = GOOD.slice(GOOD.indexOf("── [1/4]"), GOOD.indexOf("── [2/4]"));
-    const order = ["## Gaps", "## Data freshness", "## Proposed remediation"].map((h) =>
-      oncall.indexOf(h),
-    );
+    const order = [
+      "## Gaps",
+      "## Data freshness",
+      CANDIDATES_HEADING,
+      "## Proposed remediation",
+    ].map((h) => oncall.indexOf(h));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
   });
