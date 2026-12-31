@@ -175,9 +175,10 @@ export async function runCausesWith(
     sink.out(a.json ? `${JSON.stringify(r)}\n` : reportText(r, sinceDays ?? DEFAULT_DAYS));
     return 0;
   } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
     const why = isMethodNotFound(e)
       ? "The running gateway is older than this command; restart it (nimbus stop, then nimbus start)."
-      : safeText(e instanceof Error ? e.message : String(e));
+      : safeText(detail);
     sink.err(`${why}\n`);
     return 1;
   }
