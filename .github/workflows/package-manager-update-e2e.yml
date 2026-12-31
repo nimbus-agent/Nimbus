@@ -1,0 +1,199 @@
+name: Package manager update end to end
+
+# Proves on disposable runners that `nimbus update` updates a Homebrew and a Scoop copy. The copy is
+# this branch's CLI built as version 1.0.0, around the gateway of the release BEFORE the latest one,
+# installed by the real package manager from our real tap and bucket with that one definition swapped
+# in. It is put back before the update, which then installs the latest published release.
+#
+# Not a required check: it installs real software and depends on Homebrew, Scoop and GitHub.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packages/cli/src/update/managed-install.ts"
+      - "packages/cli/src/update/manager-update.ts"
+      - "packages/cli/src/update/scoop-handover.ts"
+      - "packages/cli/src/commands/update-manager.ts"
+      - ".github/workflows/package-manager-update-e2e.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  update:
+    name: nimbus update (${{ matrix.manager }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - manager: Homebrew
+            runner: macos-15
+            headless: nimbus-headless-macos-arm64.tar.gz
+          - manager: Scoop
+            runner: windows-2025
+            headless: nimbus-headless-windows-x64.zip
+    env:
+      OLD_VERSION: 1.0.0
+      NIMBUS_QUIET: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Download the previous release's headless archive
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEADLESS: ${{ matrix.headless }}
+        run: |
+          set -euo pipefail
+          re='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          LATEST="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          PREVIOUS="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq "[.[].tagName | select(. != \"$LATEST\")][0]")"
+          for t in "$LATEST" "$PREVIOUS"; do
+            [[ "$t" =~ $re ]] || { echo "::error::'$t' is not vMAJOR.MINOR.PATCH"; exit 1; }
+          done
+          mkdir -p dist/previous dist/old
+          gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern "$HEADLESS" --dir dist/previous
+          case "$HEADLESS" in
+            *.zip) unzip -q "dist/previous/$HEADLESS" -d dist/old ;;
+            *) tar -xzf "dist/previous/$HEADLESS" -C dist/old ;;
+          esac
+          ls -la dist/old
+          echo "gateway from $PREVIOUS; the update is $LATEST"
+          echo "latest=${LATEST#v}" >> "$GITHUB_OUTPUT"
+
+      # The CLI compiles the root package.json's version in.
+      - name: Put this branch's CLI into it, as an old version
+        run: |
+          set -euo pipefail
+          jq --arg v "$OLD_VERSION" '.version = $v' package.json > package.json.old && mv package.json.old package.json
+          ext=""
+          [ "$RUNNER_OS" != Windows ] || ext=".exe"
+          (cd packages/cli && bun run build --outfile "../../dist/old/nimbus$ext")
+          [ "$("dist/old/nimbus$ext" --version | tr -d '\r')" = "$OLD_VERSION" ]
+
+      - name: Homebrew
+        if: matrix.manager == 'Homebrew'
+        env:
+          LATEST: ${{ steps.release.outputs.latest }}
+        run: |
+          set -euo pipefail
+          unset NIMBUS_SQLITE_PATH
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          tar -czf dist/old.tar.gz -C dist/old .
+          brew tap nimbus-agent/tap
+          tap="$(brew --repository nimbus-agent/tap)"
+          {
+            echo 'class Nimbus < Formula'
+            echo '  desc "Local-first AI agent framework"'
+            echo '  homepage "https://github.com/nimbus-agent/Nimbus"'
+            echo "  url \"file://$PWD/dist/old.tar.gz\""
+            echo "  version \"$OLD_VERSION\""
+            echo "  sha256 \"$(shasum -a 256 dist/old.tar.gz | cut -d' ' -f1)\""
+            echo '  def install'
+            echo '    bin.install "nimbus", "nimbus-gateway"'
+            echo '  end'
+            echo 'end'
+          } > "$tap/Formula/nimbus.rb"
+          brew install nimbus-agent/tap/nimbus
+          git -C "$tap" checkout -- Formula/nimbus.rb
+          unset HOMEBREW_NO_AUTO_UPDATE
+
+          nimbus="$(brew --prefix)/bin/nimbus"
+          [ "$("$nimbus" --version)" = "$OLD_VERSION" ]
+          "$nimbus" start --no-wizard
+          before="$("$nimbus" status --json | jq -r .version)"
+          [ "$before" != "$LATEST" ] || { echo "::error::the old gateway is already $LATEST"; exit 1; }
+          code=0; "$nimbus" update --check || code=$?
+          [ "$code" = 1 ] || { echo "::error::--check exited $code, not 1"; exit 1; }
+          "$nimbus" update --yes
+          [ "$("$nimbus" --version)" = "$LATEST" ] || { echo "::error::the command is not $LATEST"; exit 1; }
+          after="$("$nimbus" status --json | jq -r .version)"
+          [ "$after" = "$LATEST" ] || { echo "::error::the gateway is '$after', not $LATEST"; exit 1; }
+          echo "Homebrew: $OLD_VERSION -> $LATEST, gateway $before -> $after"
+
+      - name: Scoop
+        if: matrix.manager == 'Scoop'
+        shell: pwsh
+        env:
+          LATEST: ${{ steps.release.outputs.latest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/ScoopInstaller/Install/master/install.ps1 -OutFile dist/scoop-install.ps1
+          ./dist/scoop-install.ps1 -RunAsAdmin
+          $root = Join-Path $env:USERPROFILE 'scoop'
+          $env:PATH = "$root\shims;$env:PATH"
+          scoop bucket add nimbus https://github.com/nimbus-agent/scoop-bucket
+          $bucket = Join-Path $root 'buckets\nimbus'
+          $manifest = Join-Path $bucket 'bucket\nimbus.json'
+
+          Compress-Archive -Path dist/old/* -DestinationPath dist/nimbus-old.zip
+          $server = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', 'dist' -PassThru
+          Start-Sleep -Seconds 3
+          $m = Get-Content -Raw $manifest | ConvertFrom-Json
+          $m.version = $env:OLD_VERSION
+          $m.architecture.'64bit'.url = 'http://127.0.0.1:8765/nimbus-old.zip'
+          $m.architecture.'64bit'.hash = (Get-FileHash dist/nimbus-old.zip -Algorithm SHA256).Hash.ToLower()
+          $m | ConvertTo-Json -Depth 10 | Set-Content $manifest
+          scoop install nimbus/nimbus
+          git -C $bucket checkout -- bucket/nimbus.json
+          Stop-Process -Id $server.Id
+
+          $nimbus = Join-Path $root 'shims\nimbus.exe'
+          function Get-Cli { return ((& $nimbus --version 2>$null) | Out-String).Trim() }
+          function Get-Gateway {
+            try { return (((& $nimbus status --json 2>$null) | Out-String) | ConvertFrom-Json).version } catch { return '' }
+          }
+          if ((Get-Cli) -ne $env:OLD_VERSION) { throw "the installed command is '$(Get-Cli)'" }
+          & $nimbus start --no-wizard
+          $before = Get-Gateway
+          if (-not $before -or $before -eq $env:LATEST) { throw "the old gateway is '$before'" }
+          & $nimbus update --check
+          if ($LASTEXITCODE -ne 1) { throw "--check exited $LASTEXITCODE, not 1" }
+          # Not a terminal here: refused, and the gateway is left alone.
+          & $nimbus update --yes | Out-String | Write-Host
+          if ($LASTEXITCODE -ne 1) { throw "update without a terminal exited $LASTEXITCODE, not 1" }
+          if ((Get-Gateway) -ne $before) { throw 'the refused update touched the gateway' }
+
+          # Its own console window is a terminal, as a user's is.
+          $p = Start-Process -FilePath $nimbus -ArgumentList 'update', '--yes' -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { throw 'nimbus update did not end' }
+          if ($p.ExitCode -ne 0) { throw "nimbus update exited $($p.ExitCode)" }
+          # Read from the folder first: running the command would make Scoop refuse.
+          $installed = Join-Path $root "apps\nimbus\$($env:LATEST)\install.json"
+          $end = (Get-Date).AddMinutes(6)
+          while (-not (Test-Path $installed)) {
+            if ((Get-Date) -gt $end) { Get-ChildItem "$root\apps\nimbus"; throw "Scoop did not install $($env:LATEST)" }
+            Start-Sleep -Seconds 3
+          }
+          while ((Get-Gateway) -ne $env:LATEST) {
+            if ((Get-Date) -gt $end) { throw "the gateway is '$(Get-Gateway)', not $($env:LATEST)" }
+            Start-Sleep -Seconds 3
+          }
+          if ((Get-Cli) -ne $env:LATEST) { throw "the command is '$(Get-Cli)'" }
+          Write-Host "Scoop: $($env:OLD_VERSION) -> $($env:LATEST), gateway $before -> $($env:LATEST)"
+          & $nimbus stop
+          exit 0

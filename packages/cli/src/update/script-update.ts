@@ -91,6 +91,26 @@ function withoutKeys(
 
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/**
+ * Windows PowerShell 5.1 by its full path, and the environment to run it with: a pwsh terminal's
+ * PSModulePath shadows 5.1's own modules.
+ */
+export function windowsPowerShell(env: Readonly<Record<string, string | undefined>>): {
+  command: string;
+  env: Record<string, string | undefined>;
+} {
+  const systemRoot =
+    envLookup(env, "SystemRoot") ?? envLookup(env, "windir") ?? String.raw`C:\Windows`;
+  const psHome = win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0");
+  return {
+    command: win32.join(psHome, "powershell.exe"),
+    env: {
+      ...withoutKeys(env, ["PSModulePath", "NIMBUS_INSTALL_PARENT_PID", PASSPHRASE_FD_ENV]),
+      PSModulePath: win32.join(psHome, "Modules"),
+    },
+  };
+}
+
 /** The command line that runs the downloaded script. */
 export function scriptCommand(
   shape: InstallShape,
@@ -100,11 +120,9 @@ export function scriptCommand(
   env: Readonly<Record<string, string | undefined>>,
 ): { command: string; args: string[]; env: Record<string, string | undefined> } {
   if (shape.platform === "win32") {
-    const systemRoot =
-      envLookup(env, "SystemRoot") ?? envLookup(env, "windir") ?? String.raw`C:\Windows`;
-    const psHome = win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0");
+    const ps = windowsPowerShell(env);
     return {
-      command: win32.join(psHome, "powershell.exe"),
+      command: ps.command,
       args: [
         "-NoProfile",
         "-NonInteractive",
@@ -118,12 +136,7 @@ export function scriptCommand(
         "-ChecksumsFile",
         sumsPath,
       ],
-      // A pwsh terminal's PSModulePath shadows Windows PowerShell 5.1's own modules.
-      env: {
-        ...withoutKeys(env, ["PSModulePath", "NIMBUS_INSTALL_PARENT_PID"]),
-        PSModulePath: win32.join(psHome, "Modules"),
-        NIMBUS_INSTALL_PARENT_PID: String(process.pid),
-      },
+      env: { ...ps.env, NIMBUS_INSTALL_PARENT_PID: String(process.pid) },
     };
   }
   return {
@@ -168,8 +181,16 @@ async function downloadAndVerifyScript(
   return { sumsPath, scriptPath };
 }
 
-async function stopGatewayForUpdate(
-  deps: ScriptUpdateDeps,
+/** What stopping the gateway before an update needs. */
+export interface StopForUpdateDeps {
+  readonly gateway: GatewayControl;
+  readonly log: (line: string) => void;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly stopWaitMs?: number;
+}
+
+export async function stopGatewayForUpdate(
+  deps: StopForUpdateDeps,
 ): Promise<{ readonly stopped: boolean; readonly pid: number | undefined }> {
   const pid = await deps.gateway.runningPid();
   if (pid === undefined) return { stopped: true, pid: undefined };
