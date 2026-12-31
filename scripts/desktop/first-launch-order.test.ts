@@ -118,7 +118,19 @@ describe("lib.rs setup runs the first-launch step before everything that needs i
   });
 
   test("the login item is registered only when the outcome allows it", () => {
-    expect(SPAWNED).toMatch(/if login_item \{\s*autostart::first_run\(&handle\);?\s*\}/);
+    // Nor when `nimbus update` started the app: that is no wish to have it at every login.
+    expect(SPAWNED).toMatch(
+      /if login_item && !std::env::args\(\)\.any\(\|a\| a == UPDATE_REQUESTED_FLAG\) \{\s*autostart::first_run\(&handle\);?\s*\}/,
+    );
+  });
+
+  test("a waiting update request is followed after boot, and answered when the step quits", () => {
+    expect(SPAWNED).toMatch(
+      /supervisor_run::boot\(&handle\);\s*update_request_run::at_startup\(&handle\);/,
+    );
+    expect(SPAWNED).toMatch(
+      /FirstLaunch::Quit => \{\s*update_request_run::refuse_at_first_launch_quit\(&handle\);\s*handle\.exit\(0\);/,
+    );
   });
 
   test("setup has no other focus_main and the file no other first_run", () => {

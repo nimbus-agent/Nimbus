@@ -20,12 +20,15 @@ use crate::desktop_update::{
 };
 use crate::gateway_endpoint::{current_os, runtime_dir, Os};
 use crate::supervisor_run::UpdateStopError;
+use crate::update_request_run::Reporter;
 
 pub const PROGRESS_EVENT: &str = "desktop-update://progress";
 pub const AVAILABLE_EVENT: &str = "desktop-update://available";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// The whole download (the AppImage is the largest artifact, ~150 MB).
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Between telling a waiting `nimbus update` that the installer starts and starting it.
+const TERMINAL_EXIT_PAUSE: Duration = Duration::from_secs(1);
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(60);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -34,17 +37,6 @@ const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub struct DesktopUpdate {
     pending: Mutex<Option<Update>>,
     installing: AtomicBool,
-    /// A check `nimbus update` asked for is running (slice 4c-1): later requests join it.
-    requested_check: AtomicBool,
-}
-
-/// Clears `requested_check` however the requested check ends.
-struct RequestedCheckGuard<'a>(&'a AtomicBool);
-
-impl Drop for RequestedCheckGuard<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
 }
 
 /// Clears `installing` when an install (or a rollback, slice 4c-2b) fails before the gateway is
@@ -209,7 +201,7 @@ fn view(app: &AppHandle, state: &DesktopUpdate) -> UpdateView {
 }
 
 /// Checks the release's `desktop-latest.json`; offers only a newer stable release.
-async fn check_now(app: &AppHandle) -> Result<Option<Update>, String> {
+pub(crate) async fn check_now(app: &AppHandle) -> Result<Option<Update>, String> {
     let for_exit = app.clone();
     app.updater_builder()
         .timeout(CHECK_TIMEOUT)
@@ -231,9 +223,8 @@ async fn check_now(app: &AppHandle) -> Result<Option<Update>, String> {
 /// a check finds nothing any more (the panel must drop its Install button). Never while an install
 /// runs: the install owns the update it took.
 ///
-/// The pending lock is held until the tray and the event are published: the background check, the
-/// panel's check and a requested check (slice 4c-1) can overlap, and publishing outside the lock
-/// could leave the tray offering one version while Settings offers another. The install flag is
+/// The pending lock is held until the tray and the event are published: the background check and
+/// the panel's check can overlap, and publishing outside the lock could leave the tray offering one version while Settings offers another. The install flag is
 /// read under the same lock, and the install sets it under that lock too, so a check that ends as
 /// an install starts can never withdraw the offer the install took.
 fn record_check(app: &AppHandle, state: &DesktopUpdate, found: Option<Update>) {
@@ -273,10 +264,7 @@ pub async fn desktop_update_check(
     Ok(view(&app, &state))
 }
 
-/// Downloads and verifies the update, records the version being left, stops the gateway,
-/// installs, and restarts. Windows never returns from the install (the NSIS installer takes
-/// over). Any failure after the stop restarts the app on the version it runs, with the error
-/// kept for the Updates panel.
+/// The Updates panel's Install button: installs the update the last check found.
 #[tauri::command]
 pub async fn desktop_update_install(
     app: AppHandle,
@@ -301,10 +289,23 @@ pub async fn desktop_update_install(
         };
         (guard, pending)
     };
-    let Some(mut update) = pending else {
+    let Some(update) = pending else {
         return Err("no update is waiting".into());
     };
+    install_offer(&app, guard, update, None).await
+}
 
+/// Downloads and verifies the update, records the version being left, stops the gateway,
+/// installs, and restarts. Windows never returns from the install (the NSIS installer takes
+/// over). Any failure after the stop restarts the app on the version it runs, with the error
+/// kept for the Updates panel. The caller holds the install slot and passes the exact `update`; the
+/// panel and `nimbus update` (`update_request_run.rs`, with a `reporter`) both end here.
+pub(crate) async fn install_offer(
+    app: &AppHandle,
+    guard: InstallingGuard<'_>,
+    mut update: Update,
+    reporter: Option<&Reporter>,
+) -> Result<(), String> {
     // 1. Nothing is touched until the update is downloaded and its signature verified.
     if update.download_url.scheme() != "https" {
         return Err(format!(
@@ -325,6 +326,9 @@ pub async fn desktop_update_install(
                 let pct = progress_percent(done, total);
                 if pct != last_pct || pct.is_none() {
                     last_pct = pct;
+                    if let Some(r) = reporter {
+                        r.downloading(pct);
+                    }
                     let _ = progress_app.emit(
                         PROGRESS_EVENT,
                         serde_json::json!({ "downloaded": done, "total": total }),
@@ -337,27 +341,42 @@ pub async fn desktop_update_install(
         .map_err(|e| format!("the download failed: {e}"))?;
 
     // 2. The rollback record (slice 4c), before anything stops: Windows never comes back.
-    let prior = read_state(&app);
-    write_state(&app, &state_before_install(record))?;
+    let prior = read_state(app);
+    write_state(app, &state_before_install(record))?;
 
     // 3. From here the quit flag is set: every outcome ends in an exit or a restart.
     std::mem::forget(guard);
     let target = update.version.clone();
-    let result = match crate::supervisor_run::stop_for_update(&app).await {
-        Ok(()) => tauri::async_runtime::spawn_blocking(move || update.install(bytes))
-            .await
-            .map_err(|e| format!("the installer did not run: {e}"))
-            .and_then(|r| r.map_err(|e| format!("the install failed: {e}"))),
+    let result = match crate::supervisor_run::stop_for_update(app).await {
+        Ok(()) => {
+            if let Some(r) = reporter {
+                r.installing();
+                if cfg!(windows) {
+                    // The terminal's `nimbus.exe` is one of the files about to be replaced.
+                    tokio::time::sleep(TERMINAL_EXIT_PAUSE).await;
+                }
+            }
+            tauri::async_runtime::spawn_blocking(move || update.install(bytes))
+                .await
+                .map_err(|e| format!("the installer did not run: {e}"))
+                .and_then(|r| r.map_err(|e| format!("the install failed: {e}")))
+        }
         // The owner quit while the update downloaded: record why, and let the quit finish.
         Err(UpdateStopError::Quitting) => {
             let e = "Nimbus was quitting, so the update was not installed".to_string();
-            fail(&app, prior, &target, &e);
+            fail(app, prior, &target, &e);
             return Err(e);
         }
         Err(UpdateStopError::Failed(e)) => Err(format!("the update was not installed: {e}")),
     };
     if let Err(e) = &result {
-        fail(&app, prior, &target, e);
+        fail(app, prior, &target, e);
+    }
+    // Before the restart, which may end this process at once.
+    match (reporter, &result) {
+        (Some(r), Ok(())) => r.installed(),
+        (Some(r), Err(e)) => r.failed(e),
+        (None, _) => {}
     }
     app.request_restart();
     result
@@ -369,36 +388,6 @@ fn fail(app: &AppHandle, prior: Option<UpdateState>, target: &str, e: &str) {
     if let Err(w) = write_state(app, &state_after_failure(prior, target, e, now())) {
         log::error!("desktop update: cannot record the failure: {w}");
     }
-}
-
-/// Phase 9 slice 4c-1: `nimbus update` in a desktop install asked the gateway, which sent
-/// `updater.desktopCheckRequested` to this app. Checks once, as the Updates panel's button does, and
-/// shows the result in the tray. Nothing installs. Ignored where the app does not update itself,
-/// while an install runs, and while an earlier request's check is still running (the bridge may
-/// hold more than one gateway connection, and each gets the notification).
-pub fn check_on_request(app: &AppHandle) {
-    if channel(app) != UpdateChannel::Managed {
-        log::info!("desktop update: check requested, but this install does not update itself");
-        return;
-    }
-    let state = app.state::<DesktopUpdate>();
-    if state.installing.load(Ordering::SeqCst)
-        || state
-            .requested_check
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-    {
-        return;
-    }
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let state = app.state::<DesktopUpdate>();
-        let _guard = RequestedCheckGuard(&state.requested_check);
-        match check_now(&app).await {
-            Ok(found) => record_check(&app, &state, found),
-            Err(e) => log::warn!("desktop update: requested check failed: {e}"),
-        }
-    });
 }
 
 /// The background check: once a minute after boot, then daily. It only finds and shows an update;

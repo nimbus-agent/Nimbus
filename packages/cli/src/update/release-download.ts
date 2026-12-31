@@ -42,17 +42,34 @@ export async function resolveLatestTag(source: ReleaseSource): Promise<string> {
 }
 
 /** One release file, read in full but never past 1 MiB. */
-export async function downloadReleaseFile(
+export function downloadReleaseFile(
   source: ReleaseSource,
   tag: string,
   name: string,
 ): Promise<Uint8Array> {
+  return downloadBounded(source, `download/${tag}`, name, tag);
+}
+
+/** The same, from whichever release is the latest. */
+export function downloadLatestReleaseFile(
+  source: ReleaseSource,
+  name: string,
+): Promise<Uint8Array> {
+  return downloadBounded(source, "latest/download", name, "the latest release");
+}
+
+async function downloadBounded(
+  source: ReleaseSource,
+  folder: string,
+  name: string,
+  from: string,
+): Promise<Uint8Array> {
   checkBase(source);
-  const res = await source.fetch(`${source.base}/releases/download/${tag}/${name}`, {
+  const res = await source.fetch(`${source.base}/releases/${folder}/${name}`, {
     signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
   });
   if (!res.ok || res.body === null) {
-    throw new Error(`could not download ${name} from ${tag} (HTTP ${res.status})`);
+    throw new Error(`could not download ${name} from ${from} (HTTP ${res.status})`);
   }
   const chunks: Uint8Array[] = [];
   let total = 0;

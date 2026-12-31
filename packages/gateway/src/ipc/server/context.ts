@@ -20,11 +20,6 @@ export interface ServerCtx {
    * test context that never sends one need not fake it.
    */
   notifyClient?(clientId: string, method: string, params: Record<string, unknown>): boolean;
-  /**
-   * Sends one notification to every connection that declared `kind`; returns how many got it.
-   * Optional so a test context that never sends one need not fake it.
-   */
-  notifyClientsOfKind?(kind: ClientKind, method: string, params: Record<string, unknown>): number;
   /** Open connections that declared `kind`. Optional for test contexts, as above. */
   countClientsOfKind?(kind: ClientKind): number;
   /** The requests being answered now (`gateway.restartCheck`). Optional for test contexts. */

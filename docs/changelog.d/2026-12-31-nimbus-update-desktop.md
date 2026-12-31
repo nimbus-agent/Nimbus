@@ -1,0 +1,5 @@
+- **2026-12-31: `nimbus update` updates a desktop install too: the app, the gateway and the command (IPC: `updater.requestDesktopCheck` and `updater.desktopCheckRequested` removed).**
+  What changed: in a desktop install `nimbus update` only asked the running app to look for a release. It now shows both versions, asks, and hands the update to the app, which it starts in the tray when it is closed; the terminal shows the progress and the result. The app installs it with the function behind its own button: same signature check, rollback record and gateway stop, and only the version that was agreed to. A copy installed with the install script still updates the gateway and the command only.
+  `--check` exits 1 when a newer release exists and 2 when the release cannot be read; it always exited 0 in a desktop install.
+  Stated bounds: on Windows the command ends when the installer starts, because it is one of the files being replaced. Linux needs a desktop session. It works from the first update after this release on: the app of an older release does not know the request.
+  Who must act: nobody.

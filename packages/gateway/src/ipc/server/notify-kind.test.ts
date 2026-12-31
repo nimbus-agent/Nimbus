@@ -1,10 +1,6 @@
 /**
- * desktop-check-kind.test.ts
- *
- * Phase 9 slice 4c-1, end to end through the real IPC server: `updater.requestDesktopCheck` sends
- * `updater.desktopCheckRequested` to the connections that declared `ui` (the desktop app) and to no
- * other, and answers how many got it. Driven over the real transport (a unix socket on POSIX, a
- * named pipe on Windows) by `LineClient`.
+ * `notifyKind`, end to end through the real IPC server: a notification for one kind reaches each
+ * connection that declared it and no other. The approval prompts rely on it.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -27,25 +23,22 @@ afterEach(async () => {
 });
 
 function listenPath(): string {
-  if (platform() === "win32") return String.raw`\\.\pipe\nimbus-desktop-check-` + randomUUID();
-  const dir = mkdtempSync(join(tmpdir(), "nimbus-desktop-check-"));
+  if (platform() === "win32") return String.raw`\\.\pipe\nimbus-notify-kind-` + randomUUID();
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-notify-kind-"));
   dirs.push(dir);
   return join(dir, "s.sock");
 }
 
-async function boot(): Promise<string> {
+async function boot(): Promise<{ path: string; server: IPCServer }> {
   const path = listenPath();
-  // No updater, as in a desktop install: the request must still be answered.
   const server = createIpcServer({
     listenPath: path,
     vault: createMockVault(),
     version: "0.0.0-test",
-    updaterUnavailableReason:
-      "Installed with the Nimbus desktop app — updates come through the app.",
   });
   servers.push(server);
   await server.start();
-  return path;
+  return { path, server };
 }
 
 async function rpc(
@@ -58,11 +51,12 @@ async function rpc(
   return await client.next((m) => m["id"] === id);
 }
 
-const isCheck = (m: Record<string, unknown>) => m["method"] === "updater.desktopCheckRequested";
+const METHOD = "test.forTheApp";
+const isIt = (m: Record<string, unknown>) => m["method"] === METHOD;
 
-describe("updater.requestDesktopCheck through the real IPC server", () => {
-  test("reaches each connection that declared ui, and only those", async () => {
-    const path = await boot();
+describe("notifyKind through the real IPC server", () => {
+  test("reaches each connection that declared the kind, and only those", async () => {
+    const { path, server } = await boot();
     const app = await LineClient.connect(path);
     const editor = await LineClient.connect(path);
     const cli = await LineClient.connect(path);
@@ -70,23 +64,20 @@ describe("updater.requestDesktopCheck through the real IPC server", () => {
     await rpc(editor, "session.declareKind", { kind: "editor" });
     await rpc(cli, "session.declareKind", { kind: "cli" });
 
-    const reply = await rpc(cli, "updater.requestDesktopCheck", {});
-    expect(reply["result"]).toEqual({ delivered: 1 });
-    expect((await app.next(isCheck))["params"]).toEqual({});
+    expect(server.notifyKind("ui", METHOD, { n: 1 })).toBe(1);
+    expect((await app.next(isIt))["params"]).toEqual({ n: 1 });
 
-    // A round trip on each after the request: anything sent to them would have arrived first.
+    // A round trip on each after it: anything sent to them would have arrived first.
     await rpc(editor, "session.declareKind", { kind: "editor" });
     await rpc(cli, "session.declareKind", { kind: "cli" });
-    expect(editor.seen(isCheck)).toEqual([]);
-    expect(cli.seen(isCheck)).toEqual([]);
+    expect(editor.seen(isIt)).toEqual([]);
+    expect(cli.seen(isIt)).toEqual([]);
   });
 
-  test("answers 0 when no desktop app is connected", async () => {
-    const path = await boot();
+  test("answers 0 when no connection has that kind", async () => {
+    const { path, server } = await boot();
     const cli = await LineClient.connect(path);
     await rpc(cli, "session.declareKind", { kind: "cli" });
-    expect((await rpc(cli, "updater.requestDesktopCheck", {}))["result"]).toEqual({
-      delivered: 0,
-    });
+    expect(server.notifyKind("ui", METHOD, {})).toBe(0);
   });
 });

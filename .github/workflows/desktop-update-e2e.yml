@@ -1,0 +1,178 @@
+name: Desktop update end to end
+
+# Proves on disposable runners that `nimbus update` updates a desktop install: the app, its gateway
+# and the command. The app and the CLI are built from THIS ref with the version 1.0.0, around the
+# gateway of the release BEFORE the latest one; the update is the latest published release, with its
+# real manifest and signature. So the asking side is this branch's, and what it installs is what a
+# user gets. The steps and assertions live in scripts/desktop/update-e2e.sh.
+#
+# Not a required check: it installs real software on the runner and takes a full Tauri build.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packages/cli/src/update/desktop-*.ts"
+      - "packages/cli/src/commands/update-desktop.ts"
+      - "packages/ui/src-tauri/src/update_request*.rs"
+      - "packages/ui/src-tauri/src/desktop_update*.rs"
+      - "scripts/desktop/update-e2e.sh"
+      - ".github/workflows/desktop-update-e2e.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  update:
+    name: nimbus update (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: Windows
+            runner: windows-2025
+            triple: x86_64-pc-windows-msvc
+            headless: nimbus-headless-windows-x64.zip
+            bundles: nsis
+          - os: macOS
+            runner: macos-15
+            triple: aarch64-apple-darwin
+            headless: nimbus-headless-macos-arm64.tar.gz
+            bundles: app
+          - os: Linux
+            runner: ubuntu-24.04
+            triple: x86_64-unknown-linux-gnu
+            headless: nimbus-headless-linux-amd64-TAG.tar.gz
+            bundles: appimage
+    env:
+      TRIPLE: ${{ matrix.triple }}
+      OLD_VERSION: 1.0.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Setup Rust + Tauri
+        uses: ./.github/actions/setup-rust-tauri
+        with:
+          run-checks: "false"
+          # Restore only, as in release-desktop.yml: a release-profile target/ must not be saved
+          # into the cache key ci-rust and pr-quality-rust share.
+          cache-save: "false"
+
+      # libfuse2t64 mounts the AppImage; the rest is a session bus, a keyring and a display.
+      - name: Install Linux packaging and session tools
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y patchelf file xdg-utils libfuse2t64 xvfb dbus-x11 gnome-keyring libsecret-tools
+
+      # The gateway of the release before the latest: older than what the update installs, and with
+      # no newer index than it could open.
+      - name: Download the previous release's headless archive
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEADLESS: ${{ matrix.headless }}
+        run: |
+          set -euo pipefail
+          re='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          LATEST="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          PREVIOUS="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq "[.[].tagName | select(. != \"$LATEST\")][0]")"
+          for t in "$LATEST" "$PREVIOUS"; do
+            [[ "$t" =~ $re ]] || { echo "::error::'$t' is not vMAJOR.MINOR.PATCH"; exit 1; }
+          done
+          mkdir -p dist/previous dist/previous-extracted
+          name="${HEADLESS/TAG/$PREVIOUS}"
+          gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir dist/previous
+          case "$name" in
+            *.zip) 7z x -y "-odist/previous-extracted" "dist/previous/$name" > /dev/null ;;
+            *) tar -xzf "dist/previous/$name" -C dist/previous-extracted ;;
+          esac
+          find dist/previous-extracted -maxdepth 3
+          echo "gateway from $PREVIOUS; the update is $LATEST"
+          echo "latest=${LATEST#v}" >> "$GITHUB_OUTPUT"
+
+      # The CLI compiles the root package.json's version in; the app takes tauri.conf.json's.
+      - name: Build this branch's CLI as an old version
+        run: |
+          set -euo pipefail
+          jq --arg v "$OLD_VERSION" '.version = $v' package.json > package.json.old && mv package.json.old package.json
+          jq --arg v "$OLD_VERSION" '.version = $v' packages/ui/src-tauri/tauri.conf.json > conf.old && mv conf.old packages/ui/src-tauri/tauri.conf.json
+          mkdir -p dist/branch-cli
+          ext=""
+          [ "$RUNNER_OS" != Windows ] || ext=".exe"
+          (cd packages/cli && bun run build --outfile "../../dist/branch-cli/nimbus$ext")
+          [ "$("dist/branch-cli/nimbus$ext" --version | tr -d '\r')" = "$OLD_VERSION" ]
+
+      - name: Stage the desktop sidecars
+        run: |
+          set -euo pipefail
+          ext=""
+          [ "$RUNNER_OS" != Windows ] || ext=".exe"
+          gateway="$(find dist/previous-extracted -type f -name "nimbus-gateway$ext" | head -n 1)"
+          [ -n "$gateway" ] || { echo "::error::no gateway in the previous release's archive"; exit 1; }
+          bun run desktop:stage -- --gateway "$gateway" --cli "dist/branch-cli/nimbus$ext" --sidecar-dir "$(dirname "$gateway")" --target-triple "$TRIPLE"
+          bun run desktop:stage -- --verify --target-triple "$TRIPLE"
+
+      # setup-rust-tauri restores target/ from cache; an earlier run's bundle must not be the one
+      # this job tests.
+      - name: Clear stale bundles
+        run: rm -rf "packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+
+      - name: Fetch the pinned AppImage build tools
+        if: runner.os == 'Linux'
+        run: bash scripts/desktop/fetch-appimage-tools.sh --triple "$TRIPLE"
+
+      # NO_STRIP: linuxdeploy would cut off the Bun-compiled programs (as in release-desktop.yml).
+      - name: Build the desktop app
+        working-directory: packages/ui
+        env:
+          NO_STRIP: "true"
+          BUNDLES: ${{ matrix.bundles }}
+        run: bunx tauri build --bundles "$BUNDLES" --target "$TRIPLE"
+
+      - name: Put the staged binaries back into the AppImage
+        if: runner.os == 'Linux'
+        run: bash scripts/desktop/repack-appimage.sh --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" --staged packages/ui/src-tauri/binaries --triple "$TRIPLE"
+
+      - name: Update it from the terminal
+        env:
+          NEW_VERSION: ${{ steps.release.outputs.latest }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          BUNDLE="packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+          case "$RUNNER_OS" in
+            Windows) found=("$BUNDLE"/nsis/*-setup.exe) ;;
+            macOS) found=("$BUNDLE"/macos/Nimbus.app) ;;
+            Linux) found=("$BUNDLE"/appimage/*.AppImage) ;;
+          esac
+          [ "${#found[@]}" = 1 ] || { echo "::error::expected one bundle, found: ${found[*]}"; exit 1; }
+          test=(bash scripts/desktop/update-e2e.sh --artifact "$PWD/${found[0]}" --old "$OLD_VERSION" --new "$NEW_VERSION")
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a bash scripts/ci/run-with-optional-dbus.sh "${test[@]}"
+          else
+            "${test[@]}"
+          fi

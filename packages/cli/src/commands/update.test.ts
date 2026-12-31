@@ -441,7 +441,7 @@ describe("runUpdate dispatcher", () => {
   });
 });
 
-describe("runUpdate in a desktop install (Phase 9 slice 4c-1)", () => {
+describe("runUpdate in a desktop install", () => {
   let origExitCode: typeof process.exitCode;
 
   beforeEach(() => {
@@ -454,37 +454,33 @@ describe("runUpdate in a desktop install (Phase 9 slice 4c-1)", () => {
     clearFixture();
   });
 
-  it("says where updates come from, then asks the running app to check", async () => {
-    const mock = createMockIpcClient([{ delivered: 1 }]);
-    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
-    await runUpdate(["--check"], { channel: "desktop" });
-    expect(mock.calls).toEqual([{ method: "updater.requestDesktopCheck", params: {} }]);
-    expect(out.stdout).toContain("updates come through the app");
-    expect(out.stdout).toContain("Asked the Nimbus app to check now");
-    expect(process.exitCode).toBe(0);
-  });
+  it.each([
+    [["--check"], { mode: "check", yes: false }],
+    [["--yes"], { mode: "apply", yes: true }],
+  ])(
+    "hands %j to the desktop update, opens no connection and takes its exit code",
+    async (argv, args) => {
+      const mock = createMockIpcClient([]);
+      setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+      const handed: unknown[] = [];
+      await runUpdate(argv, {
+        channel: "desktop",
+        desktopUpdate: async (a) => {
+          handed.push(a);
+          return 1;
+        },
+      });
+      expect(handed).toEqual([args]);
+      expect(mock.calls).toEqual([]);
+      expect(process.exitCode).toBe(1);
+    },
+  );
 
-  it("names the app when no app is connected", async () => {
-    const mock = createMockIpcClient([{ delivered: 0 }]);
-    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
-    await runUpdate([], { channel: "desktop" });
-    expect(out.stdout).toContain("The Nimbus app is not connected to the gateway");
-    expect(process.exitCode).toBe(0);
-  });
-
-  it("with no gateway running, opens nothing and says the app is not running", async () => {
-    setFixture({});
-    await runUpdate([], { channel: "desktop" });
-    expect(out.stdout).toContain("The Nimbus app is not running");
-    expect(process.exitCode).toBe(0);
-  });
-
-  it("an older gateway that refuses the request still leaves the way to update", async () => {
-    const mock = createMockIpcClient([new Error("ERR_UPDATER_NOT_CONFIGURED: desktop")]);
-    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
-    await runUpdate([], { channel: "desktop" });
-    expect(out.stdout).toContain("Open the Nimbus app to check for updates");
-    expect(process.exitCode).toBe(0);
+  it("an unknown flag is refused before the desktop update is reached", async () => {
+    const reached = () => Promise.reject(new Error("reached"));
+    await expect(
+      runUpdate(["--bogus"], { channel: "desktop", desktopUpdate: reached }),
+    ).rejects.toThrow("unknown flag");
   });
 
   it("other package-manager channels still open no connection", async () => {

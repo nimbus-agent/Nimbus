@@ -1,7 +1,7 @@
 import { channelUpgradeHint, type DistributionChannel } from "@nimbus-dev/sdk";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
-import { GatewayNotRunningError, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import {
   currentInstallShape,
   type InstallShape,
@@ -11,6 +11,7 @@ import {
 } from "../update/install-shape.ts";
 import { readStdinLine } from "./read-stdin-line.ts";
 import { resolveUpdateChannel } from "./update-channel.ts";
+import { runDesktopUpdateCommand } from "./update-desktop.ts";
 import { runScriptUpdateCommand } from "./update-script.ts";
 
 export type { InstallShape } from "../update/install-shape.ts";
@@ -131,43 +132,11 @@ export async function runUpdateApply(
   console.log("Update installed.");
 }
 
-/**
- * Phase 9 slice 4c-1: in a desktop install the app updates everything, gateway and CLI included, so
- * `nimbus update` asks the running app to check now. The gateway passes the request on to each
- * connected app (`updater.requestDesktopCheck`); it never starts one, and neither does this.
- * Whatever happens, the command has already said where updates come from, so it exits 0.
- */
-export async function askDesktopAppToCheck(): Promise<void> {
-  const open = "Open the Nimbus app to check for updates (Settings → Updates).";
-  let delivered: number;
-  try {
-    const reply = await withGatewayIpc((c) =>
-      c.call<{ delivered?: unknown }>("updater.requestDesktopCheck", {}),
-    );
-    delivered = typeof reply.delivered === "number" ? reply.delivered : 0;
-  } catch (err) {
-    // No gateway means no app: the app is what runs the gateway in a desktop install.
-    if (err instanceof GatewayNotRunningError) {
-      console.log(`The Nimbus app is not running. ${open}`);
-      return;
-    }
-    // A gateway older than this request refuses it; the app's own check still works.
-    console.log(open);
-    return;
-  }
-  if (delivered > 0) {
-    console.log(
-      "Asked the Nimbus app to check now. A newer release shows in its tray menu and in Settings → Updates.",
-    );
-  } else {
-    console.log(`The Nimbus app is not connected to the gateway. ${open}`);
-  }
-}
-
 export interface RunUpdateOptions {
   channel?: DistributionChannel | null;
   shape?: InstallShape;
   msiInstalled?: () => boolean;
+  desktopUpdate?: typeof runDesktopUpdateCommand;
 }
 
 export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Promise<void> {
@@ -177,9 +146,12 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
   const args = parseUpdateArgs(argv);
 
   const channel = opts.channel === undefined ? resolveUpdateChannel() : opts.channel;
+  if (channel === "desktop") {
+    process.exitCode = await (opts.desktopUpdate ?? runDesktopUpdateCommand)(args, readStdinLine);
+    return;
+  }
   if (channel !== null) {
     console.log(channelUpgradeHint(channel));
-    if (channel === "desktop") await askDesktopAppToCheck();
     process.exitCode = 0;
     return;
   }

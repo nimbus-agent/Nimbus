@@ -184,7 +184,6 @@ export function createIpcServer(
     streamRegistry,
     broadcastNotification,
     notifyClient,
-    notifyClientsOfKind,
     countClientsOfKind: (kind) => clientKinds.count(kind),
     runningRequests,
     getAgentInvokeHandler: () => agentInvokeHandler,
