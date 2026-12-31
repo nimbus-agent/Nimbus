@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798701819064,
+  "lastUpdate": 1798704112750,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0e2695012ddc56a86bac4efc6e05c909aaf2f01e",
-          "message": "feat: nimbus services — declared and catalog-info services with their owners (Phase 8 S1d-1) (#2268)\n\nPhase 8 S1d-1 adds `nimbus services list` and `nimbus services show\n<id>`, the read-time service view.\n\n**What you can do now:** `nimbus services list` shows every service\ndeclared in `nimbus.toml`, plus every Backstage Component found in a\n`catalog-info.yaml` in its repositories. Each owner is printed with the\nsource it came from:\n- a `catalog-info` Component's `spec.owner`, or\n- the catch-all rules of the repository's CODEOWNERS, read in the\nforge's own dialect.\n\nWhen there is no owner, the reason is shown instead of \"none\":\n- `CODEOWNERS not fetched`\n- `repo files could not be fetched`\n- `CODEOWNERS is read only from GitHub and GitLab`\n\nFilters:\n- `--owned-by` compares Backstage refs by kind, namespace and name (so\n`payments-team` means `group:default/payments-team`).\n- `--declared` shows only `nimbus.toml` services.\n- `--source` filters by where a field came from.\n- `--limit` caps the list.\n\n`show` prints every field with its source.\n\n**Surface:** new IPC `services.list` and `services.show`. They are\nCLI-only: the `services` namespace is LAN-forbidden (I5, with a test)\nand absent from the Tauri allowlist (I7). No schema change, invariant or\nHITL type.\n\n**Review fixes (opus final review, each test-first):**\n- A failed fetch read as \"none\".\n- Bitbucket-only services were \"not fetched\" forever.\n- A mixed-case declared id split into two services.\n- Backstage ref matching in `--owned-by` was inconsistent.\n- `show` left the not-fetched reason off the owner line.\n\nAfter S1b's review changed the parser, an unreadable top-priority\nCODEOWNERS now also reads as \"fetch failed\".\n\n**Deferred minors:**\n- A parse error in a repository no declared service binds produces no\nnote.\n- An unbound same-named Component's owner takes precedence over the\nCODEOWNERS of the service's own repositories.\n- The not-fetched count line has a grammar slip (\"N declared\nservice's\").\n- The CLI accepts `--limit` above 1000, so the user gets a gateway error\ninstead of the usage message.\n- Every call re-parses every fetched repository's files.\n\n`bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus services list` and `nimbus services show` to view\ndeclared and catalog services, including ownership and where owner\ninformation comes from.\n* Filter service lists by owner, declaration status, or source, set a\nresult limit, and request JSON output.\n* Service details include available catalog metadata and notes when\nrepository files have not been fetched.\n* **Documentation**\n* Updated the CLI reference and help information with the new commands\nand filters.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T03:51:03Z",
-          "tree_id": "1b0541d1dc3badde6e2e04e43d224698d6accf04",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0e2695012ddc56a86bac4efc6e05c909aaf2f01e"
-        },
-        "date": 1796097696491,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 189.9511380500002,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 190.66124775000026,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 201.411319299999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "158879ffeddf56bfdc65b9089f3bd3d48b5d0cd9",
+          "message": "feat(cli): nimbus update updates a desktop install too (#2951)\n\n`nimbus update` now works on every install made by us. With the desktop app it updates the app, the gateway and the command, which are one package; a copy from the install script still updates the gateway and the command only.\n\n**How it works in a desktop install**\n\n- The command shows both versions and asks. After a yes it writes a small request file beside `gateway.json` and starts the app with `--hidden --update-requested`; a running app gets the flags through the single-instance plugin.\n- The app takes the request, checks for a release itself, and installs only when its own updater offers exactly the version that was agreed to. It uses the function behind **Install and restart**, so the signature check, the rollback record and the gateway stop are the same. The file can name neither an address nor a key.\n- The terminal shows the progress. On macOS and Linux it waits for the result; on Windows it ends when the installer starts, because it is one of the files being replaced.\n- `NIMBUS_*`, `NODE_OPTIONS` and `BUN_OPTIONS` of the terminal are not passed to the app it starts.\n- `--check` in a desktop install now exits 1 when a newer release exists and 2 when it cannot tell. It always exited 0 there.\n\n**Removed:** `updater.requestDesktopCheck` and the `updater.desktopCheckRequested` notification, with nothing left that uses them. An older app ignores the new flags, so this works from the first update after the release that carries it.\n\n**Stated bounds:** any program of the same user can ask for the newest signed release this way. Linux needs a desktop session. An app that uses another data folder than the terminal does not see the request, and the command says the app did not answer.\n\n**Rule list:** `commands/update-desktop.ts` is added to `PROFILE_FOLDER_READERS`: one app and one update serve every profile.\n\n**Tests:** new unit tests on both sides, a contract test that holds the file names, fields, phases and flags equal in TypeScript and Rust, and a new workflow, `desktop-update-e2e.yml`. That workflow builds this branch's app as version 1.0.0 on Windows, macOS and Linux and lets `nimbus update --yes` install the latest published release, with the app closed and then open.\n\nThe design was reviewed twice by Antigravity (approved with changes, all worked in).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-31T09:51:16+02:00",
+          "tree_id": "8d043d94516a159a0ae6eecc0ff8f98a34f37d41",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/158879ffeddf56bfdc65b9089f3bd3d48b5d0cd9"
+        },
+        "date": 1798704105465,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 295.2951734500046,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 294.85425544999816,
             "unit": "ms"
           }
         ]
