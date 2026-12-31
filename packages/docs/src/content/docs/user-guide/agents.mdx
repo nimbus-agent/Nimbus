@@ -1,31 +1,34 @@
 ---
 title: Built-in agents
-description: The built-in agents that ship inside the Gateway — expert, impact, catchup, why, glossary, decisions, ownership, ghost, conflicts, huddle, janitor, preflight, and security.
+description: The built-in agents that ship inside the Gateway — expert, impact, catchup, changelog, negotiate, why, glossary, decisions, ownership, ghost, conflicts, huddle, janitor, preflight, pre-mortem, and security.
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Built-in agents are first-party, read-only multi-agent flows that ship inside
+Built-in agents are first-party multi-agent flows that ship inside
 the Gateway. Each one decomposes a query into sub-agents over your local index
 and returns a structured Markdown brief.
 
 Three properties hold for every built-in agent:
 
-- **Read-only.** No write tools in scope. The HITL consent gate is never
-  triggered.
+- **Mostly read-only.** Agents generally read from the index.
+  `pre-mortem` is an exception: it can create paused local watchers,
+  but never activates them automatically.
 - **Parallel where possible.** The coordinator runs independent sub-tasks
   concurrently against isolated tool scopes — typically 3–6 at a time — so a
   brief assembles in seconds rather than the sum of every sub-step.
 - **Local-first.** Every sub-agent reads from the local SQLite index. No live
   API call is made unless a connector explicitly resolves a missing reference.
 
-Twenty-four ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
+Twenty-four ship today; this table lists sixteen of them (the others have their own sections or CLI reference entries):
 
 | Agent | Answers | Needs |
 |---|---|---|
 | [`nimbus expert`](#nimbus-expert-topic-or-file) | Who has the most context on this? | Local index |
 | [`nimbus impact`](#nimbus-impact-file-or-pr-url) | If I change this, what breaks? | Local index |
 | [`nimbus catchup`](#nimbus-catchup---since-duration) | What changed while I was away that matters to me? | Local index |
+| [`nimbus changelog`](#nimbus-changelog) | What changed across services in this time window? | Local index |
+| [`nimbus negotiate`](#nimbus-negotiate) | What have I contributed? | Local index |
 | [`nimbus why`](#nimbus-why-ref) | Why is this line the way it is? | Local index (+ local `git blame`) |
 | [`nimbus glossary`](#nimbus-glossary-term) | What does this term mean on this team? | Local index (+ optional local LLM) |
 | [`nimbus decisions`](#nimbus-decisions) | What did we decide, and why? | Local index (+ optional local LLM) |
@@ -35,8 +38,9 @@ Twenty-four ship today; this table lists thirteen of them (the others have their
 | [`nimbus huddle`](#nimbus-huddle) | What did the team do yesterday? | Paired peers |
 | [`nimbus janitor`](#nimbus-janitor-resource-ref) | Is this cloud resource still in use? | Paired peers |
 | [`nimbus preflight`](#nimbus-preflight-ref---namespace-ns) | Will this change break a downstream owner? | Paired peers |
+| [`nimbus pre-mortem`](#nimbus-pre-mortem-epic) | What could go wrong with this planned work? | Local index |
 | [`nimbus security`](#nimbus-security-target) | What is open and exploitable, and who owns it? | Local index (+ scanner connectors) |
-
+---
 The five peer-backed agents return an honest gap note rather than a wrong
 answer when you have no paired peers — see
 [Cross-colleague agents](#cross-colleague-agents) below.
@@ -137,11 +141,63 @@ round-trips through `JSON.parse`.
 **Notification:** `catchup.briefReady { sessionId, brief, findings }`.
 
 ---
+## `nimbus changelog`
+
+Answers *what changed across my services in this time window?* — assembles
+merged pull requests, deployments, opened incidents and resolved incidents
+into a Markdown brief using the local index.
+
+```bash
+nimbus changelog --since 14d
+nimbus changelog --service payments --format slack
+```
+
+Default window: `7d`. Maximum `--since`: `90d`.
+`--service` scopes the brief to one configured service.
+`--format` accepts `markdown` (default), `slack` or `plain`.
+Use `--json` for structured findings.
+
+**Limits:** dependency updates and configuration changes are not indexed
+as separate item types. Missing merge timestamps and unknown service
+mappings are reported under Gaps. Each category lists up to 50 entries,
+while JSON output retains the full counts.
+
+**Read-only.** No live connector API calls.
+
+---
+## `nimbus negotiate`
+
+Answers *what have I contributed?* — builds a cited contribution brief from
+indexed pull requests, reviews, tickets, ownership, decisions, written
+artifacts and incident or error-issue attribution.
+
+```bash
+nimbus negotiate
+nimbus negotiate --since 180d
+```
+
+Default window: `90d`. Maximum `--since`: `365d`.
+`--person <id>` briefs another already-indexed person instead of yourself,
+using their `person.id`. Use `--json` for machine-readable output.
+
+**Limits:** most item-backed counts use the last-modified date rather than
+the creation date. Ownership is an all-time, authorship-derived snapshot,
+not formal accountability. On-call shifts and triggered deployments are
+not available. Missing attribution and incomplete evidence are reported
+as gaps.
+
+Personal document sources are excluded unless explicitly configured
+through `[negotiate] personal_sources` in `nimbus.toml`.
+
+**Read-only.** Available through the local CLI and desktop, not the HTTP API
+or MCP tools. Nothing is fetched live.
+
+---
 
 ## Implicit-knowledge agents
 
 Three agents recover knowledge nobody ever wrote down, from content already in
-your index. They are read-only like every other built-in agent, but two of
+your index. They are read-only, but two of
 them (`glossary` and `decisions`) own a **persisted extraction pass** with its
 own place in the index: the brief you read is a materialised table, and the mining
 happens in the background, debounced after a successful connector sync.
@@ -614,6 +670,35 @@ pre-deploy checks for a service.
 **Notification:** `preflight.briefReady`.
 
 ---
+### `nimbus pre-mortem <epic>`
+
+Answers *what could go wrong with this planned work?* — compares a Jira
+epic, Linear project or monday.com parent item against similar completed
+work from the same tracker.
+
+The brief examines cycle-time overruns, size overruns, review drag,
+incident coupling, abandonment and recurring blocker themes.
+
+```bash
+nimbus pre-mortem PROJ-120
+nimbus pre-mortem PROJ-120 --service billing-api --service payments-api
+```
+
+The epic reference is required. Repeat `--service` to override the
+derived affected-service set. `--refresh` runs the theme extraction pass
+before generating the brief. `--repropose` recreates previously deleted
+watcher proposals. Use `--json` for structured output.
+
+**Limits:** risks depend on comparable indexed history. Jira service
+derivation is limited to team-managed projects unless services are
+specified explicitly. Review drag requires both opened and merged PR
+timestamps. Deploy-failure risk is not computed.
+
+**Not strictly read-only.** The agent can write paused incident and
+deploy-failure watchers for affected services with the appropriate
+configuration. These watchers cannot fire until you manually activate
+them. The agent never activates them itself.
+
 
 ## Implementation reference
 
