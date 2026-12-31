@@ -166,7 +166,7 @@ fn progress_is_written_whole_and_replaced() {
     write_progress(&dir.0, &progress(Phase::Accepted)).expect("first");
     write_progress(&dir.0, &progress(Phase::Downloading)).expect("second");
     let name = format!("update-progress.{ID}.json");
-    assert_eq!(dir.names(), [name.clone()]);
+    assert_eq!(dir.names(), std::slice::from_ref(&name));
     assert_eq!(
         std::fs::read_to_string(dir.0.join(name)).expect("read"),
         format!(r#"{{"id":"{ID}","phase":"downloading","percent":42,"at":{NOW}}}"#)

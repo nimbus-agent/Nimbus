@@ -30,6 +30,8 @@ const POLL_MS = 250;
 const ACCEPT_WAIT_MS = 90_000;
 /** The app writes a sign of life every 5 s while it works. */
 const SILENCE_MS = 60_000;
+/** The signs of life go on while an install hangs, so the install has its own end. */
+const INSTALL_WAIT_MS = 600_000;
 
 export const EXIT_FAILED = 1;
 /** `--check` answers 1 for "a newer release exists", so an unreadable release needs its own code. */
@@ -129,15 +131,20 @@ async function follow(
 ): Promise<number> {
   let last: UpdateProgress | undefined;
   let heardAt = deps.now();
+  let installingAt: number | undefined;
   for (;;) {
     const next = readProgress(deps.dir, id);
-    if (next !== undefined && next.at !== last?.at) {
+    // The phase too: a refusal can follow `accepted` within the same millisecond.
+    if (next !== undefined && (next.at !== last?.at || next.phase !== last.phase)) {
       last = next;
       heardAt = deps.now();
+      if (next.phase === "installing") installingAt ??= heardAt;
       const done = report(deps, next, version);
       if (done !== undefined) return done;
     }
-    const ended = endOfWait(deps, app, last !== undefined, deps.now() - heardAt);
+    const hung = installingAt !== undefined && deps.now() - installingAt >= INSTALL_WAIT_MS;
+    const silentMs = hung ? SILENCE_MS : deps.now() - heardAt;
+    const ended = endOfWait(deps, app, last !== undefined, silentMs);
     if (ended !== undefined) return ended;
     await deps.sleep(POLL_MS);
   }
@@ -185,7 +192,7 @@ function endOfWait(
   }
   if (accepted) {
     if (silentMs < SILENCE_MS) return undefined;
-    deps.log(`The Nimbus app stopped answering. Look at Settings → Updates in the app.`);
+    deps.log("The Nimbus app does not finish. Look at Settings → Updates in the app.");
     return EXIT_FAILED;
   }
   const failure = app.failure();
