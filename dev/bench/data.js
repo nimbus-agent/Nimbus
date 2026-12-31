@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798675407833,
+  "lastUpdate": 1798678507146,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "67bc1dcaeadcb4ebc668410193fad33ddedc5cb2",
-          "message": "chore: release main (#2256)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.24.0</summary>\n\n##\n[11.24.0](https://github.com/nimbus-agent/Nimbus/compare/v11.23.2...v11.24.0)\n(2026-11-30)\n\n\n### Features\n\n* flag change times for Unleash, Split and Flagsmith in nimbus cost why\n(Phase 7) ([#2255](https://github.com/nimbus-agent/Nimbus/issues/2255))\n([0602feb](https://github.com/nimbus-agent/Nimbus/commit/0602feb1bedaf61a0909b5e73abbb6e262d994a4))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-30T09:57:42Z",
-          "tree_id": "addd13d21838c7c1edfbaee77d13e85687aab585",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/67bc1dcaeadcb4ebc668410193fad33ddedc5cb2"
-        },
-        "date": 1796033179787,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 206.87196465000343,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 206.56208260000275,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 303.4701983000039,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a46c6a49497988c238468d805d8274195e488dc",
+          "message": "fix(deps): ws, js-yaml and glob past the notices of 2026-12-30 (#2939)\n\nSecurity notices published on 2026-12-30 turned \"Dependency audit\" red for every pull request.\n\n- `ws` 8.23.1 → 8.23.4 and 7.5.14 → 7.5.16, `js-yaml` 3.15.2 → 3.15.3: within the ranges already allowed, so only the lock file changes.\n- `glob` 10.5.0 → 15.0.17 by an override. The notice GHSA-ph72-6qx5-m2gq is repaired from 15.0.5 on only, and `test-exclude`, its one user here (through the coverage instrumenter), still asks for version 10. The instrumenter asks `test-exclude` only whether a file counts, which does not call `glob`; its two calls that do were tried and list the same files.\n- The accepted exception for the older `glob` notice (GHSA-3g3m-2fjr-6pw4) goes, as its row asks. Three exceptions are left. No new one is added.\n\nChecked: `bun audit`, `audit:advisories`, `audit:js-licenses`, a coverage run, all versions at least three days old.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T02:44:10+02:00",
+          "tree_id": "62c3395ae112b0b080e1021417ad9531e803f4ef",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2a46c6a49497988c238468d805d8274195e488dc"
+        },
+        "date": 1798678499500,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 304.7677219000008,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 302.0358573000136,
             "unit": "ms"
           }
         ]
