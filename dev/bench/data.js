@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798706775682,
+  "lastUpdate": 1798707958988,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "dc32ffa39dd6359e34061369777d4f5c5f0dcf0c",
-          "message": "fix(deps): pin cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, critical) (#2272)\n\n`Dependency audit` now fails on every PR because of a new **critical**\nadvisory,\n[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m):\ncross-spawn command injection on Windows when spawning batch files. It\naffects `>= 7.0.0, < 7.1.0`, and `7.1.0` is the first patched version.\nWe had `7.0.6`.\n\ncross-spawn reaches us through `@modelcontextprotocol/client` and `/sdk`\n(`^7.0.5`) and `execa` (`^7.0.6`). Those are the MCP client the gateway\nuses to spawn connectors, and `@mastra/core`. Every dependent range\nalready admits 7.1.x, so the fix is a root `overrides` pin to `7.1.2`,\nthe latest patch.\n\n**Provenance check, since 7.1.0–7.1.2 were published 2026-11-28:**\n- All three were published by the package's long-time publisher\n(`satazor`, the same account that published 7.0.6).\n- The dependency list is identical (`which`, `path-key`,\n`shebang-command`).\n- There are no install scripts.\n\n**Lockfile:**\n- Only the override line and the cross-spawn entry change.\n- I first ran `bun install --force`, which also re-resolved and\ndeduplicated tailwindcss. I discarded that run and applied the two lines\nby hand onto `main`'s lockfile.\n- `bun install --frozen-lockfile` is clean.\n\n**Results:**\n- `bun audit` shows only the three accepted dev-tool advisories.\n- `audit:advisories` passes.\n- `bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated internal project configuration. There are no user-facing\nchanges in this update.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T05:15:21Z",
-          "tree_id": "1680673c72adedc921e0ebb636fb5739737b7fb6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/dc32ffa39dd6359e34061369777d4f5c5f0dcf0c"
-        },
-        "date": 1796102808979,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 288.06603264999575,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 290.2427404500064,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 243.56627694999696,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7791138af272ff534888ae3d49e5888872e5a5a2",
+          "message": "feat(cli): nimbus update updates Homebrew and Scoop copies (#2952)\n\nSecond half of the owner's ruling of 2026-12-31: `nimbus update` also updates Homebrew and Scoop copies. The desktop part was #2951.\n\n- It shows both versions and asks (`--yes` skips the question), stops a running gateway, runs the package manager's own command, and starts the gateway again, also when the package manager failed.\n- **Homebrew:** `brew update`, then `brew upgrade nimbus`, in the same terminal. An unchanged version is reported as \"does not have the new version yet\", never as success.\n- **Scoop** refuses to update while a program runs from the app's folder (`test_running_process` in its `lib/install.ps1`), and this command is one. So the update is handed to a Windows PowerShell in the same console that waits for the command to end. It has to be started by a second PowerShell: a direct child is killed together with the command on Windows, which I measured. Both scripts are fixed text; their inputs are environment variables.\n- `--check` exits 1 when a newer release exists, 0 when not, 2 when it cannot tell.\n- winget, MSI, apt, dnf, Nix and `.pkg` copies still get the command printed. So does a layout where the package manager is not where it belongs, and `NIMBUS_UPDATER_DISABLE=1`.\n\n**Also fixed here, for the desktop part:** on Windows the message told the owner to run `nimbus --version` while the installer was replacing that very file. A `nimbus.exe` that runs then cannot be replaced and the installer stops to ask. The end-to-end run hit this. The message now says to wait for the app, and the test reads the installed version from the registry.\n\n**Stated bounds:** the exit code of a Scoop update says \"handed over\", not \"updated\". Another running `nimbus` makes Scoop skip the update; Scoop says so.\n\n**Tests:** unit tests for the order of steps and every way it can end; on Windows one test runs the real hand-over with a stand-in Scoop. The new workflow `package-manager-update-e2e.yml` installs an old copy with the real Homebrew and Scoop and lets `nimbus update` bring it to the published release.\n\nThe design was reviewed twice by Antigravity (approved with changes, all worked in).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-31T10:54:27+02:00",
+          "tree_id": "6d51bc030b7ff239a1b9d0b7b54bbda332a57994",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7791138af272ff534888ae3d49e5888872e5a5a2"
+        },
+        "date": 1798707950800,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 303.10097520000073,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 304.1435201999942,
             "unit": "ms"
           }
         ]
