@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798693751185,
+  "lastUpdate": 1798695255320,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "74aa4d5995ac34af6b1cc6765f363a75e7894dff",
-          "message": "chore(deps): recheck the three accepted dev-tool advisories (2026-12-01) (#2267)\n\n`Dependency audit` went red on every PR on 2026-12-01: the glob\n(GHSA-3g3m-2fjr-6pw4) and minimatch (GHSA-g3hv-75wg-m249) acceptances\nreached their `recheckBy` of 2026-11-30, and katex (GHSA-238p-pmpm-9mq7)\nreaches its recheck date today.\n\nI re-judged all three against the npm registry today. In each case the\nunblock condition is still unmet:\n\n- **glob:** test-exclude 8.0.0 takes glob ^13.0.6, but\nbabel-plugin-istanbul 8.0.0 (latest) still requires test-exclude ^7.0.1.\n- **minimatch:** @stryker-mutator/core 10.1.1 (latest) still pins\n~10.2.4, and test-exclude 8.0.0 still requires ^10.2.2.\n- **katex:** micromark-extension-math 3.1.0 is still the latest and\nrequires katex ^0.16.0; markdownlint 0.42.2 and markdownlint-cli2 0.24.2\nstill pin it.\n\nReachability is unchanged: all three are reached only through dev\ntooling, and nothing that ships contains any of them. Each row records\ntoday's check, and every `recheckBy` moves to 2026-12-31.\n\n`bun run audit:advisories`: OK (3 live advisories, all accounted for).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T00:25:08Z",
-          "tree_id": "5195211624e86302e9ce69df272cf3510d4de3bb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/74aa4d5995ac34af6b1cc6765f363a75e7894dff"
-        },
-        "date": 1796085360963,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 262.96070055000035,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 262.5918069499974,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 203.91621695000248,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0f707b8c4c4dbd95aa23467b790685d76be541ce",
+          "message": "fix(data): importing a backup asks for approval first (#2949)\n\nImporting a backup replaced stored credentials, and could stage another\nindex, with no approval and no audit row. Export and delete already\nasked. The import now asks too.\n\n**What changes**\n- `data.import` joins the consent gate's frozen set (I2). The approval\nis asked before the bundle is opened. It names the file, whether a\npassphrase or a recovery seed opens it, and what it replaces; never the\npassphrase or seed.\n- Only the local owner can answer it, never a delegate (I20).\n- A declined export, import or deletion is reported as declined. Before,\nthe terminal printed \"wrote bundle to undefined\" for a declined export\nand exited 0, and the desktop app said \"unexpected shape\".\n- In the desktop app a declined import restarts nothing and keeps the\nchosen file, so it can be tried again.\n\n**Who must act**\nA script that runs `nimbus data import --passphrase` without a terminal\nadds `--yes`, as `nimbus data export` already needs. A piped passphrase\nneeded it already.\n\n**Stated bound**\nThe approval does not list which credentials the backup holds; that is\nknown only once it is opened.\n\n**Tested locally (Windows)**\nThe gateway security-invariant, IPC, engine and unit suites, the CLI\ncommand suites, the desktop interface tests, all 457 Rust tests of the\ndesktop app, `typecheck:tests` and `preflight:fast`. The desktop\napproval was not clicked through in a real window.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-31T07:26:51+02:00",
+          "tree_id": "0f00e58c7d641e20a631cb5d82285728276c8c07",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0f707b8c4c4dbd95aa23467b790685d76be541ce"
+        },
+        "date": 1798695249233,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.0366767499956,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.970476050003,
             "unit": "ms"
           }
         ]
