@@ -24,6 +24,10 @@ import {
   INCIDENT_ALERT_DECISION_V127_DESCRIPTION,
   INCIDENT_ALERT_DECISION_V127_SQL,
 } from "../incident-alert-decision-v127-sql.ts";
+import {
+  INCIDENT_CAUSE_V130_DESCRIPTION,
+  INCIDENT_CAUSE_V130_SQL,
+} from "../incident-cause-v130-sql.ts";
 import { ITEM_AUTHOR_V120_DESCRIPTION, ITEM_AUTHOR_V120_SQL } from "../item-author-v120-sql.ts";
 import {
   SECURITY_FINDING_V116_DESCRIPTION,
@@ -61,4 +65,5 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   simpleStep(127, 128, CLOUDWATCH_INTERVAL_V128_DESCRIPTION, CLOUDWATCH_INTERVAL_V128_SQL),
   // An added column, probed.
   { fromVersion: 128, toVersion: 129, apply: migrateIndexedV128ToV129 },
+  simpleStep(129, 130, INCIDENT_CAUSE_V130_DESCRIPTION, INCIDENT_CAUSE_V130_SQL),
 ];

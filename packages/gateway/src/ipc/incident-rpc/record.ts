@@ -26,9 +26,11 @@ import {
   IncidentRpcError,
   notATrigger,
   parseId,
+  parseVersion,
   readServiceConfigs,
   requireKeys,
   storedRecord,
+  storedRecordId,
   summaryOf,
 } from "./context.ts";
 import { openRiskFor } from "./open-risk.ts";
@@ -59,10 +61,7 @@ function candidatesFor(ctx: IncidentRpcCtx, row: RecordRow): unknown {
   try {
     const record = JSON.parse(row.record_json) as IncidentRecordV1;
     const read = recordCandidates(ctx.db, record, readServiceConfigs(ctx));
-    if (read === null) return null;
-    return read.status === "unavailable"
-      ? read
-      : { status: "ok", markdown: renderCandidates(read) };
+    return read === null ? null : { status: "ok", markdown: renderCandidates(read) };
   } catch {
     return { status: "unavailable" };
   }
@@ -93,24 +92,11 @@ export function get(ctx: IncidentRpcCtx, raw: unknown, kind: ClientKind): unknow
 
 export function timeline(ctx: IncidentRpcCtx, raw: unknown): unknown {
   const p = requireKeys("incident.timeline", raw, ["id", "version"]);
-  const version = p["version"];
-  if (
-    version !== undefined &&
-    (typeof version !== "number" ||
-      !Number.isInteger(version) ||
-      version < 1 ||
-      version > 1_000_000)
-  ) {
-    throw new IncidentRpcError(-32602, "incident.timeline: version must be a positive integer");
-  }
-  const ref = resolveIncidentRef(ctx.db, parseId("incident.timeline", p));
-  if (ref.kind === "ambiguous") throw ambiguous(ref.candidates);
-  if (ref.kind === "not_a_trigger") throw notATrigger(ref.itemId);
-  if (ref.kind !== "record") {
-    throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: no record is stored for that id");
-  }
+  const version =
+    p["version"] === undefined ? undefined : parseVersion("incident.timeline", p["version"]);
+  const recordId = storedRecordId(ctx.db, "incident.timeline", p);
   try {
-    const out = readTimeline(ctx.db, ref.recordId, version);
+    const out = readTimeline(ctx.db, recordId, version);
     return {
       recordId: out.recordId,
       version: out.version,

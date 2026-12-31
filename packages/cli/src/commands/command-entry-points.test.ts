@@ -8,6 +8,7 @@ const { runIacCmd } = await import("./iac.ts");
 const { runTeamSchedule } = await import("./team-schedule.ts");
 const { runSecurityTriageCommand, TRIAGE_TTY_REFUSAL } = await import("./security-triage.ts");
 const { runFlagsCommand } = await import("./flags.ts");
+const { runCausesCommand } = await import("./incident-causes.ts");
 const { runPostmortemCommand } = await import("./incident-postmortem.ts");
 const { runRunbookCommand } = await import("./incident-runbook.ts");
 const { runUpdateCommand } = await import("./incident-update.ts");
@@ -60,6 +61,13 @@ const ENTRY_POINTS: readonly EntryPoint[] = [
     run: runFlagsCommand,
     argv: ["list"],
     badArgv: ["nope"],
+    usageExit: 1,
+  },
+  {
+    name: "nimbus incident causes",
+    run: runCausesCommand,
+    argv: [],
+    badArgv: ["--nope"],
     usageExit: 1,
   },
   {

@@ -237,6 +237,14 @@ describe("D46(d) - the incident record tables are written only by their store (P
     expect(rules(withBad(path, read))).toEqual([]);
   });
 
+  test("the owner's mark on a cause is written only by its store", () => {
+    const write = 'dbRun(db, "DELETE FROM incident_cause");\n';
+    expect(rules(withBad(`${SRC}ipc/x.ts`, write))).toEqual(["incident-record-confined"]);
+    expect(rules(withBad(`${SRC}incident/cause-store.ts`, write))).toEqual([]);
+    const read = 'db.query("SELECT * FROM incident_cause");\n';
+    expect(rules(withBad(`${SRC}ipc/x.ts`, read))).toEqual([]);
+  });
+
   test("each guarded identifier is refused outside its allowed files", () => {
     const cases: [string, string[]][] = [
       ["upsertIncidentRecord(db, i);", [ENGINE, ERASURE, RETENTION, LOCAL_INDEX]],

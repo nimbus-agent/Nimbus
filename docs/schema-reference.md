@@ -87,6 +87,7 @@ A new table goes on the page of its topic, under a heading with its name or in a
 | `honeytoken_value` | [security.md](./schema/security.md#v121--honeytokens-phase-12-wave-4-2026-12-23) |  |
 | `identity_event` | [security.md](./schema/security.md#v124--identity-events-phase-12-wave-3-2026-12-23) |  |
 | `incident_alert_decision` | [briefings-and-incidents.md](./schema/briefings-and-incidents.md#v127--what-was-decided-about-each-monitoring-alert-2026-12-30) |  |
+| `incident_cause` | [briefings-and-incidents.md](./schema/briefings-and-incidents.md#v130--which-deployment-the-owner-marked-as-the-cause-2026-12-30) |  |
 | `incident_engine_state` | [briefings-and-incidents.md](./schema/briefings-and-incidents.md#v102--the-incident-remediation-proposals-phase-10-ic5a-2026-11-17) |  |
 | `incident_proposal` | [briefings-and-incidents.md](./schema/briefings-and-incidents.md#v102--the-incident-remediation-proposals-phase-10-ic5a-2026-11-17) |  |
 | `incident_record` | [briefings-and-incidents.md](./schema/briefings-and-incidents.md#v100--incident-records-and-their-versions-phase-10-ic3-2026-11-16) |  |
@@ -148,6 +149,7 @@ A new table goes on the page of its topic, under a heading with its name or in a
 
 | Version | What |
 | --- | --- |
+| V130 | [which deployment the owner marked as the cause (2026-12-30)](./schema/briefings-and-incidents.md#v130--which-deployment-the-owner-marked-as-the-cause-2026-12-30) |
 | V129 | [a person's Azure DevOps account (2026-12-30)](./schema/sync-and-connectors.md#v129--a-persons-azure-devops-account-2026-12-30) |
 | V128 | [CloudWatch is asked every 2 minutes (2026-12-30)](./schema/sync-and-connectors.md#v128--cloudwatch-is-asked-every-2-minutes-2026-12-30) |
 | V127 | [what was decided about each monitoring alert (2026-12-30)](./schema/briefings-and-incidents.md#v127--what-was-decided-about-each-monitoring-alert-2026-12-30) |

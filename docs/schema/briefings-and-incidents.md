@@ -230,3 +230,22 @@ CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_due
   ON incident_alert_decision(record_item_id, opened_at_ms)
   WHERE record_item_id IS NOT NULL AND record_made_at_ms IS NULL;
 ```
+
+## V130 — which deployment the owner marked as the cause (2026-12-30)
+
+Authoritative source: `packages/gateway/src/index/incident-cause-v130-sql.ts`. One row per incident the owner answered for: one listed deployment, or `none` of them. "Not sure" has no row. Written only by `incident/cause-store.ts` (static D46(d)).
+
+- `record_version` is the version the owner looked at. A new version keeps the mark, and the text then names the marked version.
+- `deployment_id` has no foreign key: a deployment that leaves the index does not take the mark with it. Erasing the service that reported it does, as long as the deployment is still in the index then.
+- The row goes with its record. The store deletes it itself, because foreign keys may be off and a record made again for the same alert has the same id.
+
+```sql
+CREATE TABLE IF NOT EXISTS incident_cause (
+  record_id      TEXT PRIMARY KEY REFERENCES incident_record(id) ON DELETE CASCADE,
+  record_version INTEGER NOT NULL,
+  verdict        TEXT NOT NULL CHECK (verdict IN ('deployment', 'none')),
+  deployment_id  TEXT,
+  decided_at_ms  INTEGER NOT NULL,
+  CHECK ((verdict = 'deployment') = (deployment_id IS NOT NULL))
+);
+```

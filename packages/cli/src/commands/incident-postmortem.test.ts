@@ -5,13 +5,13 @@ import { join } from "node:path";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
+import { safeText } from "../lib/safe-text.ts";
 import {
   type PostmortemFs,
   parsePostmortemArgs,
   realPostmortemFs,
   runPostmortemCommand,
   runPostmortemWith,
-  safeText,
 } from "./incident-postmortem.ts";
 
 const dirs: string[] = [];
@@ -49,6 +49,7 @@ function memFs(files: Record<string, string> = {}) {
       if (t === undefined) throw new Error("ENOENT");
       return t;
     },
+    exists: (path) => Object.hasOwn(files, path),
     writeText: (path, text, exclusive) => {
       if (exclusive && Object.hasOwn(files, path)) {
         throw Object.assign(new Error("exists"), { code: "EEXIST" });
@@ -251,6 +252,7 @@ describe("the draft", () => {
     const h = harness({ "incident.postmortem": DRAFT });
     const fs: PostmortemFs = {
       readText: () => "",
+      exists: () => false,
       writeText: () => {
         throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
       },

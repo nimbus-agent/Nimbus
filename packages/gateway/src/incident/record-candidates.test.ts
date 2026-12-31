@@ -11,7 +11,9 @@ import {
   writeDeployment,
 } from "./__fixtures__/index-writers.ts";
 import { buildRecord } from "./__fixtures__/record-builder.ts";
+import { setCause } from "./cause-store.ts";
 import type { CandidateList, IncidentRecordV1 } from "./incident-record-types.ts";
+import { upsertIncidentRecord } from "./incident-store.ts";
 import { candidatesOf } from "./lanes/candidates.ts";
 import { recordCandidates } from "./record-candidates.ts";
 
@@ -78,7 +80,32 @@ test.each([
   ["the settings cannot be read", null],
   ["its service is no longer configured", configMap()],
 ])("such a record says so when %s", (_name, settings) => {
-  expect(recordCandidates(db, old, settings)).toEqual({ status: "unavailable" });
+  expect(recordCandidates(db, old, settings)).toEqual({ status: "unavailable", mark: null });
+});
+
+test("the owner's mark comes with every form of the list, and says when the record moved on", () => {
+  const store = (record: IncidentRecordV1, sha: string): string =>
+    upsertIncidentRecord(db, {
+      record,
+      markdown: "md",
+      recordSha256: sha,
+      citedServices: ["pagerduty"],
+      nowMs: OPEN,
+    }).recordId;
+  const listed = withList(old, EMPTY);
+  const recordId = store(listed, "h1");
+  const mark = { verdict: "none", recordVersion: 1, decidedAtMs: 5 } as const;
+  expect(recordCandidates(db, listed, null)?.mark).toBeNull();
+  setCause(db, recordId, mark);
+  for (const [record, settings] of [
+    [listed, null],
+    [old, configs],
+    [old, null],
+  ] as const) {
+    expect(recordCandidates(db, record, settings)?.mark).toEqual({ ...mark, olderVersion: false });
+  }
+  store(listed, "h2");
+  expect(recordCandidates(db, listed, null)?.mark).toEqual({ ...mark, olderVersion: true });
 });
 
 test.each<[string, IncidentRecordV1]>([

@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
 
 import { renderIncidentPostmortem } from "../agents/_lib/incident-postmortem-render.ts";
-import type { PostmortemTemplate } from "../agents/_lib/incident-postmortem-types.ts";
+import type {
+  IncidentPostmortemBrief,
+  PostmortemTemplate,
+} from "../agents/_lib/incident-postmortem-types.ts";
 import type { SynthesisRunner } from "../agents/_lib/synthesis-llm.ts";
 import { type SynthesisProvenance, synthesize } from "../agents/_lib/synthesize.ts";
 import { buildPostmortemBrief } from "../incident/postmortem-brief.ts";
@@ -21,6 +24,8 @@ export type PostmortemDraft = {
   readonly markdown: string;
   /** null when no model was asked for; otherwise why the rewrite was or was not used. */
   readonly synthesis: SynthesisProvenance | null;
+  /** The deployments the draft lists, for the question which one was the cause. */
+  readonly candidates: IncidentPostmortemBrief["candidates"];
 };
 
 export type DraftDeps = {
@@ -48,6 +53,7 @@ export async function draftPostmortem(deps: DraftDeps): Promise<PostmortemDraft>
       version: brief.record.version,
       markdown: `${renderIncidentPostmortem(brief)}\n`,
       synthesis: null,
+      candidates: brief.candidates,
     };
   }
   const out = await synthesize(brief, { runner: deps.runner });
@@ -56,5 +62,6 @@ export async function draftPostmortem(deps: DraftDeps): Promise<PostmortemDraft>
     version: brief.record.version,
     markdown: out.markdown,
     synthesis: out.provenance,
+    candidates: brief.candidates,
   };
 }
