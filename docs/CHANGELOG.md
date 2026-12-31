@@ -18,6 +18,95 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-31: an approval counts only for the account that was signed in when Nimbus asked.**
+  Until now, a change approved while you signed in to another account of the same connector was sent to the new
+  account. Now a new sign-in, a changed credential or the removal of the connector refuses what is being asked:
+  nothing is sent, the refusal is recorded, and Nimbus says to ask again. This holds for every connector, extension and
+  own MCP server. A Terraform run also watches the AWS, Azure, Google Cloud and HashiCorp Vault sign-ins it uses, and
+  importing a backup refuses every open question.
+  **Stated bounds:** signing in again with a new token of the same account refuses too. A sign-in after your answer,
+  while the call is already on its way, does not stop it. The cloud command lines' own sign-ins are not seen.
+  **Who must act:** nobody.
+- **2026-12-31: importing a backup asks for approval first (HITL type `data.import`, I2, I20).**
+  What changed: `data.import` replaced stored credentials with no approval and no audit row, while export and delete asked. It now asks before the backup is opened, and the prompt names the file, what opens it and what it replaces. Only the local owner can answer, never a delegate. Declined, nothing is read or changed.
+  A declined export, import or deletion is now said as that: the terminal exits 1 with the reason (a declined export printed "wrote bundle to undefined" and exited 0), and the desktop app shows the reason in place of "unexpected shape". A declined import in the desktop app keeps the chosen file for another try.
+  Stated bounds: the approval does not list which credentials the backup holds; that is known only once it is opened.
+  Who must act: a script that runs `nimbus data import --passphrase` without a terminal adds `--yes`, as for `nimbus data export`. A piped passphrase needed it already.
+- **2026-12-31: `nimbus update` updates Homebrew and Scoop copies.**
+  What changed: it only printed the package manager's command. It now shows both versions, asks, stops the gateway, runs `brew upgrade nimbus` or `scoop update nimbus`, and starts the gateway again. `--check` exits 1 when a newer release exists and 2 when it cannot tell. The other package managers need an administrator password or the owner's own configuration, so their command is still printed.
+  Stated bounds: Scoop updates nothing while this command runs, so the update happens right after it ended, in the same window, and the exit code cannot say how it went.
+  Who must act: nobody.
+- **2026-12-31: `nimbus update` updates a desktop install too: the app, the gateway and the command (IPC: `updater.requestDesktopCheck` and `updater.desktopCheckRequested` removed).**
+  What changed: in a desktop install `nimbus update` only asked the running app to look for a release. It now shows both versions, asks, and hands the update to the app, which it starts in the tray when it is closed; the terminal shows the progress and the result. The app installs it with the function behind its own button: same signature check, rollback record and gateway stop, and only the version that was agreed to. A copy installed with the install script still updates the gateway and the command only.
+  `--check` exits 1 when a newer release exists and 2 when the release cannot be read; it always exited 0 in a desktop install.
+  Stated bounds: on Windows the command ends when the installer starts, because it is one of the files being replaced. Linux needs a desktop session. It works from the first update after this release on: the app of an older release does not know the request.
+  Who must act: nobody.
+- **2026-12-30: Azure DevOps pull requests are in the index, in the delivery metrics and in the checks.**
+  The sync reads every open pull request, those closed since the last run, and the reviewers' votes. They are in
+  search, `nimbus standup`, `nimbus changelog`, `nimbus pre-review <address>`, and, for a service whose settings name
+  the repository as `azure_devops:<organization>/<project>/<repository>`, in lead time, `nimbus stats pr-merges`, the
+  merge conflicts of `nimbus deploy preflight` and the incident records. A pull request links to the tickets Azure
+  DevOps lists on it. Its address opens it at once, as a ticket's does. Tickets and pull requests are read apart: one
+  that fails does not stop the other. When pull requests could not all be read, the reports say why; the lead time,
+  the merge count and the merge conflicts carry it as an optional `note`, also over HTTP and in the preflight Action,
+  and the page of `nimbus statuspage` says that a lead time may be incomplete.
+  **Stated bounds:** comments on code and changed files are not read, so `nimbus pre-review` runs no check of the
+  areas touched. There is no list of reviews that wait for you. A vote has the time at which Nimbus first saw it. At
+  most 1,000 open pull requests are read. A change behind the first 400 characters of the text is seen only together
+  with another change, and linked tickets are read again only when the pull request itself changes. A closed one keeps
+  the old name after its project or repository is renamed. Scanner findings are not matched to Azure Repos. Checked
+  with a real token in a small organization made for it; not checked: forks, more than one page of pull requests, and
+  a repository or project that is switched off.
+  **Who must act:** for pull requests the token needs a third right, Code (Read): sign in again with
+  `nimbus connector auth azure_devops`. Without it everything else goes on as before, and the reports say that no
+  pull requests are read.
+- **2026-12-30: Azure DevOps tickets are in the index and in the reports, like Jira's and Linear's (V129).**
+  `nimbus connector auth azure_devops --org <organization> --token <token>`, or the desktop app, connects one
+  organization on `dev.azure.com`. It is read-only; the token needs the rights Work Items (Read) and Project and Team
+  (Read). Tickets are in search, `nimbus ask`, the morning briefing with its deadline notices, `nimbus standup`,
+  `nimbus pre-mortem "AB#123"` and the on-call handoff. `[azure_devops] projects` limits which projects are read. When
+  a project could not be read, the briefing, the stand-up and the pre-mortem say so. A pull request that says `AB#123`
+  links to that ticket; before, GitHub's `AB#123` was read as the repository's own `#123`.
+  **Stated bounds:** pull requests and builds of Azure DevOps are not read yet, and nothing is changed there. Azure
+  DevOps Server is not supported. One organization at a time. Comments and custom fields are not read. The first sync
+  reads the last 30 days and the open tickets assigned to you, at most 200 in each project. A due day set by somebody
+  more than 12 hours ahead of UTC can be shown a day early. Neither commits nor a ticket's address link tickets. As
+  with the other trackers, with `[embedding] provider = "hybrid"` and an OpenAI key the text of tickets is embedded at
+  OpenAI. Azure DevOps does not report a change of nothing but a ticket's parent: a ticket assigned to you gets its
+  new parent within a day, any other one with its next change. Finish dates are not read as due dates. Checked with a
+  real token in a small organization made for it, which showed that the change stream leaves out a ticket's parent;
+  Nimbus now asks for it. Not checked: large organizations, and tickets that move between projects.
+  **Who must act:** nobody. Links that were made wrongly from `AB#123` go away with `nimbus index regraph`. A team
+  whose policy lists the allowed connectors adds `azure_devops` to use it.
+- **2026-12-30: You can mark which deployment caused an incident, and see how often the listed order was right (V130).**
+  **What changed:** `nimbus incident postmortem` asks in a terminal which of the listed deployments was the cause: one
+  of them, none of these, or not sure yet. `--cause <number>`, `none` or `unsure` answers without the question. The mark
+  stands in the draft, in `nimbus incident show` and in `investigate` under "Confirmed by you"; running the command
+  again changes or removes it and leaves an edited draft alone, and each change is a line in the audit log. `nimbus
+  incident causes` counts over closed incidents how often the last deployment was the one, an earlier one, one of a
+  service it depends on, or none. It keeps apart what you marked, what people undid before the incident closed, and what
+  a rollback by Nimbus undid, and from 10 usable incidents on it tries two other orders on the same incidents. **Stated
+  bounds:** the report changes no order by itself; Nimbus offers a rollback only for the last deployment, and you mark
+  after seeing the list in its present order, so both favour that one; it reads the 2,000 newest incidents of the
+  period; records of security threats are not in it; the desktop app shows a mark and cannot set one. **Who must act:**
+  nobody. With no mark yet, Enter at the question stores nothing.
+- **2026-12-30: An incident lists every deployment that may matter, with the reasons for and against each.** **What
+  changed:** a record named one deployment, the last before the alert. It now lists those of the service, and of the
+  services it directly depends on, that started in the window before the alert (`incident_window_minutes`), at most five
+  of each, and counts the rest. Under each stand the facts: how long before the alert it started, an alert during its
+  rollout, new Sentry errors between its start and the alert, a failed CI run; and what speaks against it, an
+  unsuccessful report or the same commit as before. One that was undone after the alert (a rollback Nimbus ran, an
+  earlier commit deployed again, a merged revert) stands first, under "More than timing". The list is in `nimbus
+  incident show`, `investigate` and `postmortem`, in the pushed on-call brief and on the Incidents page of the desktop
+  app. A model never sees or rewrites it. **The confidence number is gone:** a remediation proposal gives the same
+  reasons instead (`confidence` stays in the JSON and is always null), and a pushed brief carries a rollback before a
+  repeated action. Also fixed: update drafts and on-call headlines count a deployment's minutes from its start, and
+  `nimbus why` names the newest of several deployments close to an incident. **Stated bounds:** everything listed is
+  timing, not a proven cause, and undoing a deployment is often a precaution; only services in `nimbus.toml` count; a
+  deployment reported without a run id is replaced by the next report of the same commit, so Nimbus cannot see that it
+  was undone, and the list says so; new errors need `sentry_projects`; a revert is recognised by its title; briefs
+  pushed before this keep their old text. **Who must act:** nobody. Open records get one new version when they are next
+  assembled. Send the run id with a deployment report to have undone deployments recognised.
 - **2026-12-30: a stored AWS profile works for the tools, not only for the sync (#2738).** With
   `nimbus connector auth aws --aws-profile <name>` the tools of `aws`, `athena`, `cloudwatch` and
   `sagemaker` failed: they run in a sandbox that cannot read `~/.aws`. The same happened with access
