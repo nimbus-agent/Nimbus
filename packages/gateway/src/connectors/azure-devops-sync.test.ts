@@ -199,6 +199,27 @@ describe("which projects", () => {
     expect(w.ids()).toEqual(["1"]);
   });
 
+  test("a mistyped name that was corrected is not reported any longer", async () => {
+    const w = world();
+    w.config = { kind: "ok", config: { projects: ["Payments"] } };
+    await w.run();
+    w.config = { kind: "ok", config: { projects: ["Paymnets"] } };
+    await w.failure();
+    w.config = { kind: "ok", config: { projects: ["Payments"] } };
+    await w.run();
+    expect(w.report()?.missing).toEqual([]);
+  });
+
+  test("the run that finds a new project reads the others too", async () => {
+    const w = world([PAY]);
+    await w.run();
+    w.azure.projects.push(WEB);
+    w.azure.put(1, PAY.id);
+    w.azure.put(2, WEB.id);
+    await w.run({ forced: true });
+    expect(w.ids()).toEqual(["1", "2"]);
+  });
+
   test("none of the listed names exists: a failure that says so, and nothing goes", async () => {
     const w = world();
     w.azure.put(1, PAY.id);

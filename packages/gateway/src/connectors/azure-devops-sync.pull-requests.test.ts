@@ -43,6 +43,16 @@ function listsAsked(w: World) {
 }
 
 describe("reading pull requests", () => {
+  test("the run that finds a new project reads the others' too", async () => {
+    const w = world([PAY, WEB], ["Payments"]);
+    await w.run();
+    w.config = { kind: "ok", config: { projects: null } };
+    w.azure.pull(1, PAY.id);
+    w.azure.pull(2, WEB.id);
+    await w.run();
+    expect(stored(w)).toEqual(["1 open", "2 open"]);
+  });
+
   test("the first run reads the open ones and 30 days of closed ones, the next what changed since", async () => {
     const w = world([PAY]);
     w.azure.pull(1, PAY.id, { creationDate: iso(NOW - 90 * DAY), workItemRefs: [{ id: "7" }] });

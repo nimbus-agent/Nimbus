@@ -30,8 +30,9 @@ import { fetchOne } from "./azure-devops/fetch-one.ts";
 import { askMine, MINE_PER_PROJECT, replaceMyWork } from "./azure-devops/mine.ts";
 import { refreshProjects } from "./azure-devops/projects.ts";
 import { MAX_OPEN, readPullRequests } from "./azure-devops/pull-requests.ts";
-import { type AdoCreds, type AdoFetch, AdoNotAllowed } from "./azure-devops/request.ts";
+import { type AdoFetch, AdoNotAllowed } from "./azure-devops/request.ts";
 import { AdoRun, type TypesMemory } from "./azure-devops/run.ts";
+import { accountOf, readSignIn } from "./azure-devops/signed-in.ts";
 import { defaultSyncIntervalMsForService } from "./connector-catalog.ts";
 
 export { type AzureDevopsReport, azureDevopsReport } from "./azure-devops/cursor.ts";
@@ -52,17 +53,6 @@ export type AzureDevopsSyncDeps = {
   readonly fetch?: AdoFetch;
   readonly now?: () => number;
 };
-
-type SignedIn = AdoCreds & { readonly userId: string };
-
-async function readSignIn(ctx: SyncContext): Promise<SignedIn | null> {
-  const [org, token, userId] = await Promise.all([
-    ctx.getSecret("org"),
-    ctx.getSecret("token"),
-    ctx.getSecret("user_id"),
-  ]);
-  return org && token && userId ? { org, token, userId } : null;
-}
 
 function floorOf(ctx: SyncContext, now: number): number {
   const asked = ctx.historyFloorMs;
@@ -148,7 +138,7 @@ export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
     const signedIn = await readSignIn(ctx);
     if (signedIn === null) return syncNoopResult(cursor, t0);
 
-    const account = `${signedIn.userId}@${signedIn.org}`;
+    const account = accountOf(signedIn);
     const stored = decodeCursor(cursor);
     const state = stored?.account === account ? stored : freshCursor(account, floorOf(ctx, now()));
     const setting = config();
@@ -162,18 +152,34 @@ export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
     }
     if (ctx.forced === true) memory.clear();
     const run = new AdoRun({ ctx, creds: signedIn, state, now, memory, fetch, signal });
-    const finished = await readRound(run, setting.config.projects).catch((err: unknown) => {
-      throw stopped(err, state);
-    });
-    replaceMyWork(run, signedIn.userId);
-    return {
-      cursor: encodeCursor(state),
+    const ended = (place: string | null, hasMore: boolean): SyncResult => ({
+      cursor: place,
       itemsUpserted: run.upserted,
       itemsDeleted: run.deleted,
-      hasMore: !finished,
+      hasMore,
       durationMs: Math.round(performance.now() - t0),
       ...truncatedBy(state),
-    };
+    });
+    let finished = false;
+    let failure: unknown;
+    try {
+      finished = await readRound(run, setting.config.projects);
+    } catch (err) {
+      failure = err;
+    }
+    signal.throwIfAborted();
+    const why = failure === undefined ? undefined : stopped(failure, state);
+    // Not an answer of Azure DevOps: a new sign-in does not explain it.
+    if (why !== undefined && why === failure) throw failure;
+    const current = await readSignIn(ctx);
+    // Somebody signed in with another account meanwhile: what this run knows of the old one must not come back.
+    if (current === null || accountOf(current) !== account) return ended(null, true);
+    if (failure instanceof UnauthenticatedError && current.token !== signedIn.token) {
+      return ended(encodeCursor(state), true);
+    }
+    if (why !== undefined) throw why;
+    replaceMyWork(run, signedIn.userId);
+    return ended(encodeCursor(state), !finished);
   };
 
   const { sync: run, abortForRemoval } = stoppableSync(sync);

@@ -32,6 +32,7 @@ import {
 } from "./request.ts";
 import { storeReviews } from "./reviews.ts";
 import { type TypesMemory, typesOf } from "./run.ts";
+import { readSignIn } from "./signed-in.ts";
 
 const SERVICE_ID = "azure_devops";
 const WHAT = "Azure DevOps ticket or pull request";
@@ -136,12 +137,9 @@ export async function fetchOne(
   url: string,
   options: FetchOneOptions,
 ): Promise<FetchOneResult> {
-  const [org, token, userId] = await Promise.all([
-    ctx.getSecret("org"),
-    ctx.getSecret("token"),
-    ctx.getSecret("user_id"),
-  ]);
-  if (!org || !token || !userId) return missed("no_credential");
+  const signedIn = await readSignIn(ctx);
+  if (signedIn === null) return missed("no_credential");
+  const { org, token } = signedIn;
   const ticket = ticketAddress(url, org);
   const pullRequest = pullRequestAddress(url, org);
   const wanted = ticket ?? pullRequest;

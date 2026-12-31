@@ -68,7 +68,9 @@ export async function refreshProjects(
   const due =
     ctx.forced === true ||
     run.now() - state.projectsAt > PROJECTS_MAX_AGE_MS ||
-    !sameNames(state.wanted, wanted);
+    !sameNames(state.wanted, wanted) ||
+    // The list may have been corrected, or the project made, since a name was not found.
+    state.missing.length > 0;
   if (!due) return;
 
   const all = await listProjects(run.ask);
@@ -86,8 +88,12 @@ export async function refreshProjects(
     );
   }
   const before = new Map(state.projects.map((p) => [p.id, p]));
+  // Between two rounds a new project joins the next one. Not done, it would look like the rest of a round, and the
+  // others would wait.
+  const done = state.projects.every((p) => p.done);
+  const prsDone = state.projects.every((p) => p.prs.done);
   state.projects = chosen.map(({ id, name }) => ({
-    ...(before.get(id) ?? { id, done: false, prs: freshProjectPrs() }),
+    ...(before.get(id) ?? { id, done, prs: { ...freshProjectPrs(), done: prsDone } }),
     name,
   }));
   state.wanted = wanted;
