@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798688142289,
+  "lastUpdate": 1798692206521,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "be43971a3a4f31586a6d37a1cafb1d593964ee67",
-          "message": "feat(gateway): pre-review and incident records over HTTP for the browser extension (Phase 8 S3) (#2260)\n\nPhase 8 (Engineering Excellence), slice S3 (Wave 7): pre-review and\nincident records over HTTP for the browser extension.\n\n- **`POST /v1/prereview`** with body `{ \"url\": \"<PR URL>\" }` returns `{\nmarkdown, brief }`, the same deterministic pre-review `nimbus\npre-review` prints.\n- It needs a **new clip scope, `prereview`**. That scope is absent from\n`LEGACY_SCOPES`, so a token gains it only when the owner grants it. The\nreason is that the brief quotes the owner's own past review text, which\nthe IPC `prreview.run` serves only to the owner's CLI and desktop.\n- It is a read over POST like `/v1/clips/related`. It is routed after\nthe I45 host guard and before the I13 write dispatcher, and it is not on\n`WRITE_ROUTE_ALLOWLIST`.\n- Misses map to `404 not_indexed`, `409 ambiguous`, `422 not_a_pr` and\n`400 unresolvable_url`. Any method other than POST gets `405`.\n- **`GET /v1/incidents?url=<alert page URL>`** returns the assembled\nincident record, under the existing `data` scope. A record summarises\nindex rows that `data` already reaches.\n- The URL goes through the shared `resolveItemByUrl` ladder, so an\nambiguous URL answers `409` with candidates rather than a guess.\n- Other outcomes: `404 not_a_trigger`, `404 not_assembled`, a JSON `500\nrecord_unreadable` on a corrupt stored record, and `405` for any method\nother than GET.\n- Neither route writes (both use the read-only `query_only` handle),\nappends an egress row or reaches a model. The IPC owner gates on\n`prreview.run` and `incident.get` are unchanged.\n- The `SCOPED_ROUTES` gate table moved to\n`ipc/__fixtures__/scoped-read-routes.ts`. `http-read-gates.test.ts` is\nbaselined over 500 lines and may not grow; its baseline is lowered from\n881 to 693.\n- Docs updated: `SECURITY-INVARIANTS` (I13 read-POST list, pipeline\norder), architecture (HTTP API row), `cli-reference` (route table, eight\nscopes), roadmap (both Wave 7 rows ✅), CHANGELOG, `nimbus clip` help,\nand the `nimbus-http-write-surface` skill.\n\nThe spec placed the pre-review route at `/v1/agents/prereview` under the\n`agents` scope. It moved because the `agents.*` names also reach the MCP\nagent tools and ChatOps. Antigravity review found this.\n\nReview:\n- The plan was approved by Antigravity.\n- A fresh whole-branch review found two Important issues: one shared 404\nreason, and scope-list drift. Both are fixed, and so are three findings\nit filed as minor: the JSON.parse guard, the architecture row, and the\n409 test.\n- Deferred minors:\n  - the response lacks `triggerItemId` / `matchKind` / `checkedAtMs`\n  - there is no rate limit on pre-review (matches `/v1/clips/related`)\n  - a duplicated `data_disabled` responder\n\nTests: `ipc`, `clips`, `security-invariants` and `cli/commands` pass\n11342, 0 fail, and `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an HTTP endpoint for generating a pre-review brief from a URL.\nAccess requires a token with the `prereview` scope.\n* Added an HTTP endpoint for retrieving an incident record by URL.\nAccess requires the `data` scope; ambiguous matches return candidate\nresults.\n* **Documentation**\n* Updated the CLI reference and product documentation with the new\nendpoints, access requirements, and response behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-30T18:50:51Z",
-          "tree_id": "107521e9ba008836256f50b669d943fbae33d80b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/be43971a3a4f31586a6d37a1cafb1d593964ee67"
-        },
-        "date": 1796065138920,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 195.20400900000277,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 194.74497505000326,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 251.31161745001046,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "66e2c030297c2578e6df3550bde3bb9e43f9ffc7",
+          "message": "feat(connectors): Azure DevOps tickets (#2943)\n\nNimbus knew Jira, Linear and monday.com. Teams that plan their work in Azure DevOps got nothing from the briefing, the stand-up or the pre-mortem. This is the first of five parts of the Azure DevOps connector: sign-in and tickets, read-only.\n\n**What it does**\n- `nimbus connector auth azure_devops --org <organization> --token <token>`, or two fields in the desktop app. The token needs the rights Work Items (Read) and Project and Team (Read). Azure DevOps is asked whose the token is and whether it has both before anything is stored.\n- Tickets are `issue` rows of the shared tracker shape, so they are in search, `nimbus ask`, the briefing with its deadline notices, the stand-up, the pre-mortem (`\"AB#123\"`) and the on-call handoff.\n- `[azure_devops] projects` limits which projects are read. A mistake in it reads nothing and removes nothing.\n- When a project could not be read, the briefing, the stand-up and the pre-mortem name it, also while the first reading is still going on.\n- `POST /v1/items/fetch` opens one ticket by its address, only in the connected organization.\n- `AB#123` in a pull request links to the ticket. Until now GitHub's `AB#123` was read as the repository's own `#123`, which was a wrong link.\n\n**How the token is kept in place.** One function makes every request: the host is fixed to `dev.azure.com`, path parts are encoded, no redirect is followed. Azure DevOps answers a bad token with a redirect to its sign-in page, so a redirect counts as \"sign in again\". At a new sign-in the old token is deleted first and the new one stored last, so an interruption never leaves one organization's token beside another's name.\n\n**Bounds.** No pull requests, builds or changes yet. Azure DevOps Server is not supported. One organization at a time. Comments and custom fields are not read. Azure DevOps does not report a change of nothing but a ticket's parent: an own ticket gets its new parent within a day, any other one with its next change. The first sync reads 30 days and the open tickets assigned to the owner, at most 200 in each project. Schema V129 adds `person.azure_devops_id`.\n\n**How it was checked.** Each part was written against a test that failed first, with a stand-in server built from Microsoft's API description. Reading ticket types and refusing an anonymous user were also run against Microsoft's public organization. It then ran with a real token in a small organization made for it. That showed one fault, now fixed: the change stream leaves out a ticket's parent, so Nimbus asks for it once a page. Not checked: large organizations, and tickets that move between projects.\n\nWho must act: nobody. `nimbus index regraph` removes the wrong links that `AB#123` made. A team whose policy lists the allowed connectors adds `azure_devops` to use it.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T06:29:28+02:00",
+          "tree_id": "834636acc253b251373875b2445c838ffbdabfea",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/66e2c030297c2578e6df3550bde3bb9e43f9ffc7"
+        },
+        "date": 1798692197536,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 294.6854066000018,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 296.8771531000013,
             "unit": "ms"
           }
         ]
