@@ -59,7 +59,6 @@ function run(
     toolId,
     input: {},
     evidence: {},
-    confidence: null,
     reversibility: "reversible",
   };
   syncProposals(db, { recordId: REC, version: 1, drafts: [draft], nowMs: 1, revive: false });
@@ -126,7 +125,6 @@ describe("latestUndoableActionId", () => {
           toolId: "rev_tool",
           input: {},
           evidence: {},
-          confidence: null,
           reversibility: "reversible",
         },
       ],

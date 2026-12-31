@@ -98,15 +98,9 @@ function skippedLine(skipped: LaneSkipped): string {
 function deploymentLines(c: ChangeLane): string[] {
   const d = c.deployment;
   if (d === null) return ["_No change candidate within the window._"];
-  const lines = [
+  return [
     `- Change candidate, the last deployment before the alert: ${hardenedTitleLink(d.title, d.url)} - ${String(d.minutesBeforeOpen)} min before, ${plain(d.environment)}, ${plain(d.conclusion)}, commit \`${plain(d.sha.slice(0, 12))}\` (timing only, not a proven cause; rule: ${d.rule})`,
   ];
-  if (c.graphCorrelated !== null) {
-    lines.push(
-      `- Graph correlation: ${c.graphCorrelated ? "the graph also links this deployment to the alert" : "no graph link between this deployment and the alert"}`,
-    );
-  }
-  return lines;
 }
 
 function prLine(p: NonNullable<ChangeLane["pr"]>): string {

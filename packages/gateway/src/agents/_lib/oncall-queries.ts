@@ -1,4 +1,5 @@
 export {
+  selectDeploymentsBetween,
   selectLastDeploymentBefore,
   selectPriorIncidents,
   selectServiceMessages,

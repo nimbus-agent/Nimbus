@@ -8,10 +8,12 @@ import type {
   PostmortemImpact,
   PostmortemTemplate,
 } from "../agents/_lib/incident-postmortem-types.ts";
+import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { eventKindOf, groupSteps, readLinkedActions } from "./action-links.ts";
 import { IncidentError } from "./assemble.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { getById } from "./incident-store.ts";
+import { recordCandidates } from "./record-candidates.ts";
 import { readTimeline } from "./timeline-read.ts";
 import { isClosedStatusWord } from "./trigger-facts.ts";
 import { isTriggerService } from "./trigger-sources.ts";
@@ -140,12 +142,13 @@ function actionsOf(
   return { actions, truncated: linked.truncated };
 }
 
-/** Builds the brief for `recordId`. Throws {@link IncidentError} (no record) or {@link PostmortemError}. */
+/** Builds the brief for `recordId`; `serviceConfigs` is null when the settings cannot be read. Throws {@link IncidentError} (no record) or {@link PostmortemError}. */
 export function buildPostmortemBrief(
   db: Database,
   recordId: string,
   nowMs: number,
   template: PostmortemTemplate | null,
+  serviceConfigs: ReadonlyMap<string, ServiceConfig> | null,
 ): IncidentPostmortemBrief {
   const row = getById(db, recordId);
   if (row === null) {
@@ -175,6 +178,7 @@ export function buildPostmortemBrief(
     gaps,
     record,
     recordId,
+    candidates: recordCandidates(db, record, serviceConfigs),
     impact: impactOf(db, record),
     timeline: timeline.timeline,
     actions,

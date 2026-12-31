@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import { buildCandidate, buildRecordCandidates } from "../../incident/__fixtures__/candidates.ts";
 import { buildPostmortemFixture } from "../../incident/__fixtures__/postmortem-brief.ts";
 import {
+  POSTMORTEM_CANDIDATES_HEADING,
   POSTMORTEM_DECISION_LOG_HEADING,
   POSTMORTEM_TIMELINE_HEADING,
   PostmortemTemplateError,
@@ -61,6 +63,28 @@ describe("renderIncidentPostmortem", () => {
     expect(md).toContain("None is a proven cause");
     const hits = md.split("\n").filter((l) => /root cause/i.test(l));
     expect(hits).toEqual(["- Root cause: _To be completed by the owner._"]);
+  });
+
+  test("an older record's own deployment is named when the list cannot hold it", () => {
+    const base = buildPostmortemFixture();
+    const deployment = buildCandidate("gone", 12).deployment;
+    const change = {
+      ...base.record.change,
+      deployment: { ...deployment, title: "STORED", rule: "last_deployment_before_open" as const },
+    };
+    const md = (candidates: typeof base.candidates): string =>
+      renderIncidentPostmortem({ ...base, record: { ...base.record, change }, candidates });
+    const list = { items: [], ownTotal: 0, dependencyTotal: 0 };
+    const unread = md({ status: "unavailable" });
+    expect(unread).toContain("STORED");
+    expect(unread).toContain("could not be worked out");
+    expect(md(buildRecordCandidates({ status: "worked_out_now", list }))).toContain("STORED");
+    // On the list, or stored without it: named once, or not at all.
+    const item = { ...buildCandidate("gone", 12), deployment: change.deployment };
+    const listed = { items: [item], ownTotal: 1, dependencyTotal: 0 };
+    const named = md(buildRecordCandidates({ status: "worked_out_now", list: listed }));
+    expect(named.split("STORED")).toHaveLength(2);
+    expect(md(buildRecordCandidates({ list }))).not.toContain("STORED");
   });
 
   test("the impact window states open, resolution and duration, and says so when the resolution is unknown", () => {
@@ -201,10 +225,11 @@ describe("the template", () => {
 });
 
 describe("I31 reserved blocks", () => {
-  test("the four headings are reserved and disclosure-only (a rewrite can neither drop nor droppably shrink them)", () => {
+  test("the headings are reserved and disclosure-only (a rewrite can neither drop nor droppably shrink them)", () => {
     const b = buildPostmortemFixture();
     expect(reservedHeadingsFor(b)).toEqual([
       POSTMORTEM_TIMELINE_HEADING,
+      POSTMORTEM_CANDIDATES_HEADING,
       POSTMORTEM_DECISION_LOG_HEADING,
       "## Gaps",
       "## Data freshness",
@@ -217,6 +242,7 @@ describe("I31 reserved blocks", () => {
     const body = renderIncidentPostmortem(b, { omitReserved: true });
     for (const h of [
       POSTMORTEM_TIMELINE_HEADING,
+      POSTMORTEM_CANDIDATES_HEADING,
       POSTMORTEM_DECISION_LOG_HEADING,
       "## Gaps",
       "## Data freshness",
@@ -226,11 +252,12 @@ describe("I31 reserved blocks", () => {
     expect(body).toContain("## Summary");
     expect(postmortemReservedBlocks(b).map((x) => x.heading)).toEqual([
       POSTMORTEM_TIMELINE_HEADING,
+      POSTMORTEM_CANDIDATES_HEADING,
       POSTMORTEM_DECISION_LOG_HEADING,
     ]);
   });
 
-  test("a template that omits the timeline and the log reserves neither", () => {
+  test("a template that omits them reserves none", () => {
     const b = buildPostmortemFixture({ template: parsePostmortemTemplate("{{summary}}") });
     expect(postmortemReservedBlocks(b)).toEqual([]);
   });

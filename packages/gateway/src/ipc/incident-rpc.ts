@@ -33,6 +33,7 @@ export {
   type IncidentRpcCtx,
   IncidentRpcError,
   type IncidentSummary,
+  readServiceConfigs,
   summaryOf,
 } from "./incident-rpc/context.ts";
 export { FINDINGS_LIST_DEFAULT, FINDINGS_LIST_MAX } from "./incident-rpc/scans.ts";

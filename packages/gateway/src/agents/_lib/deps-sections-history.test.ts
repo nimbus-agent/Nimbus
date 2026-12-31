@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-
+import { isRevertTitle } from "../../util/revert-title.ts";
 import {
   bump,
   ciRun,
@@ -14,7 +14,7 @@ import {
 } from "./__fixtures__/deps-seed.ts";
 import { type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
 import { depsRiskFactors } from "./deps-score.ts";
-import { ciSummary, historySection, isRevertTitle, prCiSection } from "./deps-sections-history.ts";
+import { ciSummary, historySection, prCiSection } from "./deps-sections-history.ts";
 import type { DepsBump } from "./deps-types.ts";
 
 const readers = (db: Database): DepsReaders => sqlDepsReaders(db, { projectRepos: {} });

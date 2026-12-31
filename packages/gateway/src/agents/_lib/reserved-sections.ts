@@ -1,5 +1,6 @@
 import type { SynthInput } from "./brief-kinds.ts";
 import { BRIEFING_FRESHNESS_HEADING, renderBriefingFreshness } from "./briefing-render.ts";
+import { CANDIDATES_HEADING } from "./incident-candidates-render.ts";
 import {
   INVESTIGATION_ACTIONS_HEADING,
   INVESTIGATION_FRESHNESS_HEADING,
@@ -8,6 +9,7 @@ import {
   investigationReservedBlocks,
 } from "./incident-investigation-render.ts";
 import {
+  POSTMORTEM_CANDIDATES_HEADING,
   POSTMORTEM_DECISION_LOG_HEADING,
   POSTMORTEM_TIMELINE_HEADING,
   postmortemReservedBlocks,
@@ -136,15 +138,17 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
     // IC9b: the update text (facts and the disclosure footer) is reserved; the model writes only the lead.
     incident_update: [UPDATE_TEXT_HEADING, GAPS_HEADING],
     incident_investigation: [
+      CANDIDATES_HEADING,
       INVESTIGATION_ACTIONS_HEADING,
       INVESTIGATION_LEADS_HEADING,
       GAPS_HEADING,
       INVESTIGATION_FRESHNESS_HEADING,
     ],
-    // IC7a: the timeline and the decision log are the record of what happened and who decided; a rewrite
-    // keeps neither's wording, so both are withheld and re-attached verbatim.
+    // IC7a: the timeline and the decision log are the record of what happened and who decided, and the candidate
+    // causes say how little is proven; a rewrite keeps no wording, so all three are re-attached verbatim.
     incident_postmortem: [
       POSTMORTEM_TIMELINE_HEADING,
+      POSTMORTEM_CANDIDATES_HEADING,
       POSTMORTEM_DECISION_LOG_HEADING,
       GAPS_HEADING,
       INCIDENT_FRESHNESS_HEADING,

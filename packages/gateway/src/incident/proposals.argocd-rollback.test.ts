@@ -1,26 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
+import { buildCandidate } from "./__fixtures__/candidates.ts";
 import { buildRecord } from "./__fixtures__/record-builder.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { upsertIncidentRecord } from "./incident-store.ts";
 import { claimProposal, finishProposal, syncProposals } from "./proposal-store.ts";
-import {
-  CONFIDENCE_WEIGHTS,
-  type DeriveInput,
-  deriveProposals,
-  RECENCY_WINDOW_MS,
-  sameRevision,
-} from "./proposals.ts";
-import {
-  input,
-  must,
-  NOW,
-  putApp,
-  record,
-  SHA,
-  withDeploy,
-} from "./testing/proposals.test-helpers.ts";
+import { type DeriveInput, deriveProposals } from "./proposals.ts";
+import { input, putApp, record, SHA, withDeploy } from "./testing/proposals.test-helpers.ts";
 
 const dbs: Database[] = [];
 afterEach(() => {
@@ -33,7 +20,7 @@ function db(): Database {
 }
 
 describe("rollback of the correlated deploy (Argo CD)", () => {
-  test("rolls back to the history entry before the one the deploy created, with printed confidence", () => {
+  test("rolls back to the history entry before the one the deploy created, with its evidence", () => {
     const d = db();
     putApp(d, "pay-app", [
       { id: 7, revision: `${SHA}` },
@@ -46,23 +33,12 @@ describe("rollback of the correlated deploy (Argo CD)", () => {
       toolId: "argocd_app_rollback",
       input: { name: "pay-app", id: 6 },
       reversibility: "reversible",
-      confidence: 40 + 20 + 15,
     });
     expect(rb?.evidence).toMatchObject({
       rule: "deploy_before_open:argocd_history",
       items: ["deployment:d1", "argocd:pay-app"],
       target: "pay-app",
     });
-    const terms = (must(rb).evidence as { confidence: { terms: unknown[]; total: number } })
-      .confidence;
-    expect(terms.terms).toEqual([
-      { name: "deploy_in_window", weight: 40, met: true },
-      { name: "deploy_env_bound", weight: 20, met: true },
-      { name: "prior_success", weight: 25, met: false },
-      { name: "recency", weight: 15, met: true },
-    ]);
-    expect(terms.total).toBe(75);
-    expect(Object.values(CONFIDENCE_WEIGHTS).reduce((a, b) => a + b, 0)).toBe(100);
   });
 
   test("an abbreviated revision matches, and the deploy entry itself is never the target", () => {
@@ -75,26 +51,49 @@ describe("rollback of the correlated deploy (Argo CD)", () => {
     expect(out.drafts[0]?.input).toEqual({ name: "pay-app", id: 2 });
   });
 
-  test("environment not bound and an old record lower the score; a prior success on the service raises it", () => {
+  test("the reasons are those of the deployment it rolls back, without a number", () => {
     const d = db();
     putApp(d, "pay-app", [
       { id: 2, revision: SHA },
       { id: 1, revision: "e".repeat(40) },
     ]);
-    const old = withDeploy();
-    const stale = {
-      ...old,
-      trigger: {
-        ...old.trigger,
-        opened: { ms: NOW - RECENCY_WINDOW_MS - 1, basis: "provider" as const },
-      },
+    const base = withDeploy();
+    const item = buildCandidate("d1", 5, {
+      reasons: [
+        { code: "last_before_alert", minutes: 5 },
+        { code: "same_commit_as_before", deploymentId: "deployment:d0" },
+      ],
+    });
+    const candidates = {
+      items: [buildCandidate("other", 9), item],
+      ownTotal: 2,
+      dependencyTotal: 0,
     };
-    const out = deriveProposals(
-      d,
-      input(stale, { bindings: { argocdApps: ["pay-app"], deployEnvironments: ["staging"] } }),
-    );
-    expect(out.drafts[0]?.confidence).toBe(40);
-    // A prior executed rollback of another record of the same service.
+    const evidence = (r: IncidentRecordV1): unknown =>
+      deriveProposals(d, input(r)).drafts[0]?.evidence;
+    expect(evidence({ ...base, change: { ...base.change, candidates } })).toMatchObject({
+      reasons: [
+        "The last deployment of its service before the alert, 5 min before it",
+        "Against: it shipped the same commit as the deployment before it",
+      ],
+      confidence: null,
+    });
+    // A record from before the list, and a list that does not hold the deployment.
+    expect(evidence(base)).not.toHaveProperty("reasons");
+    const without = { ...candidates, items: [buildCandidate("other", 9)] };
+    expect(
+      evidence({ ...base, change: { ...base.change, candidates: without } }),
+    ).not.toHaveProperty("reasons");
+  });
+
+  test("ran before: only a rollback of the same application for another incident", () => {
+    const d = db();
+    for (const app of ["pay-app", "pay-jobs"]) {
+      putApp(d, app, [
+        { id: 2, revision: SHA },
+        { id: 1, revision: "e".repeat(40) },
+      ]);
+    }
     const other = upsertIncidentRecord(d, {
       record: buildRecord({ itemId: "pagerduty:OLD", boundService: "payments", openedAtMs: 1 }),
       markdown: "m",
@@ -102,6 +101,7 @@ describe("rollback of the correlated deploy (Argo CD)", () => {
       citedServices: [],
       nowMs: 1,
     });
+    const id = "prp_aaaaaaaaaaaaaaaa";
     syncProposals(d, {
       recordId: other.recordId,
       version: 1,
@@ -109,19 +109,34 @@ describe("rollback of the correlated deploy (Argo CD)", () => {
       revive: false,
       drafts: [
         {
-          id: "prp_aaaaaaaaaaaaaaaa",
+          id,
           kind: "rollback_deploy",
           toolId: "argocd_app_rollback",
-          input: { name: "x", id: 1 },
+          input: { name: "pay-jobs", id: 1 },
           evidence: {},
-          confidence: 50,
           reversibility: "reversible",
         },
       ],
     });
-    claimProposal(d, "prp_aaaaaaaaaaaaaaaa", "act_1", 6);
-    finishProposal(d, "prp_aaaaaaaaaaaaaaaa", "executed", 7);
-    expect(deriveProposals(d, input(withDeploy())).drafts[0]?.confidence).toBe(100);
+    const ran = (): unknown[] =>
+      deriveProposals(
+        d,
+        input(withDeploy(), {
+          bindings: { argocdApps: ["pay-app", "pay-jobs"], deployEnvironments: ["prod"] },
+        }),
+      )
+        .drafts.filter((x) => x.kind === "rollback_deploy")
+        .map((x) => (x.evidence as { ranBefore?: boolean }).ranBefore);
+    expect(ran()).toEqual([undefined, undefined]);
+    claimProposal(d, id, "act_1", 6);
+    finishProposal(d, id, "executed", 7);
+    expect(ran()).toEqual([undefined, true]);
+    d.run("UPDATE incident_proposal SET undo_status = 'undone' WHERE id = ?", [id]);
+    expect(ran()).toEqual([undefined, undefined]);
+    d.run("UPDATE incident_proposal SET undo_status = NULL WHERE id = ?", [id]);
+    expect(ran()).toEqual([undefined, true]);
+    d.run("UPDATE incident_proposal SET input_json = 'damaged' WHERE id = ?", [id]);
+    expect(ran()).toEqual([undefined, undefined]);
   });
 
   test("each unavailable reason is listed with its code", () => {
@@ -181,13 +196,5 @@ describe("rollback of the correlated deploy (Argo CD)", () => {
     expect(
       out.drafts.filter((x) => x.kind === "rollback_deploy").map((x) => x.input["name"]),
     ).toEqual(["a1", "a2", "a3"]);
-  });
-
-  test("sameRevision: exact, abbreviated either way, and never a short or different one", () => {
-    expect(sameRevision(SHA, SHA.toUpperCase())).toBe(true);
-    expect(sameRevision(SHA, SHA.slice(0, 7))).toBe(true);
-    expect(sameRevision(SHA.slice(0, 7), SHA)).toBe(true);
-    expect(sameRevision(SHA, SHA.slice(0, 6))).toBe(false);
-    expect(sameRevision(SHA, "b".repeat(40))).toBe(false);
   });
 });

@@ -57,6 +57,11 @@ export interface IncidentGetResult {
     readonly triggerStillIndexed: boolean;
     /** `null`: the record is in no open group. */
     readonly cascade: IncidentCascade | null;
+    /** The deployments that may matter; absent on an older gateway, `null` when the record can have none. */
+    readonly candidates?:
+      | { readonly status: "ok"; readonly markdown: string }
+      | { readonly status: "unavailable" }
+      | null;
     /** What belongs to a security threat; only such a record has it. */
     readonly related?: { readonly markdown: string } | null;
   } | null;
@@ -96,18 +101,13 @@ export interface IncidentProposal {
       readonly dependents: readonly string[];
       readonly dependentsTruncated: boolean;
     };
-    readonly confidence: {
-      readonly terms: ReadonlyArray<{
-        readonly name: string;
-        readonly weight: number;
-        readonly met: boolean;
-      }>;
-      readonly total: number;
-    } | null;
+    /** Why the deployment it rolls back may matter; absent from an older gateway. */
+    readonly reasons?: readonly string[];
+    /** Nimbus ran a rollback of this application for another incident. */
+    readonly ranBefore?: boolean;
     readonly dryRun: string;
     readonly target: string;
   } | null;
-  readonly confidence: number | null;
   readonly reversibility: string;
   /** The condition a conditionally reversible row's undo rests on (the Unleash toggle); absent otherwise. */
   readonly reversibleIf?: string;

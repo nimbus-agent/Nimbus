@@ -1,5 +1,6 @@
 import type { Investigation, Lead, SentryIssueRow } from "../../incident/investigate.ts";
 import type { LiveIssueRow } from "../../incident/investigate-live-types.ts";
+import { renderCandidates } from "./incident-candidates-render.ts";
 import { utcLabel } from "./incident-render.ts";
 import { hardenedPlain, hardenedTitleLink } from "./render.ts";
 
@@ -170,6 +171,11 @@ export function freshnessLines(inv: Investigation): string[] {
   return fresh;
 }
 
+/** Null for a record that has no such list. */
+export function candidates(inv: Investigation): string | null {
+  return inv.candidates === null ? null : renderCandidates(inv.candidates);
+}
+
 function tail(inv: Investigation): string[] {
   const gaps = inv.gaps.map((g) => `- ${g.detail}`);
   return [section("Gaps", gaps), section("Data freshness", freshnessLines(inv))];
@@ -182,6 +188,7 @@ export function renderInvestigation(inv: Investigation): string {
     sentry(inv),
     dataContext(inv),
     related(inv),
+    candidates(inv),
     actions(inv),
     leads(inv.leads),
     ...tail(inv),

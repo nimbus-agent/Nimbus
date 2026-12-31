@@ -18,6 +18,7 @@ import {
   type ProposalDraft,
   STALE_EXECUTING_MS,
   setAdvisory,
+  storedEvidence,
   supersedeProposal,
   syncProposals,
 } from "./proposal-store.ts";
@@ -34,7 +35,6 @@ const draft = (n: number, over: Partial<ProposalDraft> = {}): ProposalDraft => (
   toolId: "pd_incident_acknowledge",
   input: { incidentId: `P${String(n)}` },
   evidence: { rule: "open" },
-  confidence: null,
   reversibility: "irreversible",
   ...over,
 });
@@ -54,6 +54,14 @@ const sync = (
     nowMs: over.now ?? T0,
     revive: over.revive ?? false,
   });
+
+test("evidence is read without the score of an earlier version; damaged or odd text is none", () => {
+  expect(storedEvidence('{"rule":"open","confidence":{"total":80}}')).toEqual({
+    rule: "open",
+    confidence: null,
+  });
+  for (const text of ["", "{", "[1]", '"x"']) expect(storedEvidence(text)).toBeNull();
+});
 
 describe("syncProposals", () => {
   test("inserts proposed rows with the TTL, the input and the evidence as JSON", () => {
@@ -80,7 +88,9 @@ describe("syncProposals", () => {
   test("re-deriving the same proposal keeps its expiry and updates the record version and evidence", () => {
     const db = freshDb();
     sync(db, [draft(1)]);
-    sync(db, [draft(1, { evidence: { rule: "newer" }, confidence: 60 })], {
+    // As an older version of Nimbus stored it.
+    db.run("UPDATE incident_proposal SET confidence = 80");
+    sync(db, [draft(1, { evidence: { rule: "newer" } })], {
       now: T0 + 1000,
       version: 2,
     });
@@ -89,7 +99,7 @@ describe("syncProposals", () => {
       record_version: 2,
       status: "proposed",
       expires_at_ms: T0 + PROPOSAL_TTL_MS,
-      confidence: 60,
+      confidence: null,
     });
     expect(listProposals(db, REC)).toHaveLength(1);
   });

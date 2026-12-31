@@ -174,10 +174,11 @@ function oncallServiceLabel(brief: OncallBrief): string {
  * The heading is "Last deployment before the alert", never "the deployment that caused it".
  *
  * The roadmap row asked for "the last deployment before the alert fired" and then for "the
- * triggering PR", and only the first is answerable: nothing in the index links a deployment to
- * an incident. The heading states the temporal claim and the preamble disclosure states its
- * limit; naming it a cause in either place would be the brief asserting a relationship it
- * derived from two timestamps.
+ * triggering PR", and only the first is answerable: the index links a deployment to an incident
+ * only because they are close in time on one service (`correlates_with`), never because one led to
+ * the other. The heading states the temporal claim and the preamble disclosure states its limit;
+ * naming it a cause in either place would be the brief asserting a relationship it derived from
+ * two timestamps.
  */
 function renderOncallDeploymentSection(brief: OncallBrief): string {
   const d = brief.deployment;

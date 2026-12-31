@@ -13,7 +13,8 @@ export type DerivedProposalView = {
   readonly kind: string;
   readonly toolId: string;
   readonly input: Readonly<Record<string, unknown>>;
-  readonly confidence: number | null;
+  /** Always null; older apps read the key. */
+  readonly confidence: null;
   readonly evidence: unknown;
 };
 
@@ -30,7 +31,7 @@ export type ProposalsPreviewOf<V> = ProposalsResultOf<V> & {
   readonly derived: readonly DerivedProposalView[];
 };
 
-/** What a push carries of its record's top proposal (IC5b): labels and ids only, never the input. */
+/** What a push carries of its record's top proposal (IC5b): labels, ids and its reasons, never the input. */
 export type TopProposal = {
   readonly recordId: string;
   readonly id: string;
@@ -38,7 +39,10 @@ export type TopProposal = {
   readonly toolId: string;
   readonly reversibility: string;
   readonly reversibleIf?: string;
-  readonly confidence: number | null;
+  /** Always null; older apps read the key. */
+  readonly confidence: null;
+  readonly reasons?: readonly string[];
+  readonly ranBefore?: true;
   readonly expiresAtMs: number;
 };
 
@@ -78,12 +82,12 @@ export function splitPreview<
     ),
     derived: drafts
       .filter((d) => !ids.has(d.id))
-      .map(({ id, kind, toolId, input, confidence, evidence }) => ({
+      .map(({ id, kind, toolId, input, evidence }) => ({
         id,
         kind,
         toolId,
         input,
-        confidence,
+        confidence: null,
         evidence,
       })),
   };

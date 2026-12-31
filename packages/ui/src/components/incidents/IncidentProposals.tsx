@@ -26,8 +26,12 @@ export function reversibilityText(p: IncidentProposal): string {
     : safeText(p.reversibility, 40);
 }
 
-function confidenceText(c: number | null): string {
-  return c === null ? "not scored" : String(c);
+function reasonsOf(ev: NonNullable<IncidentProposal["evidence"]>): string[] {
+  const ran =
+    ev.ranBefore === true ? ["Nimbus ran a rollback of this application here before"] : [];
+  const reasons = (ev.reasons ?? []).map((r) => safeText(r, 200));
+  const limit = reasons.length === 0 ? [] : ["Timing only, not a proven cause."];
+  return [...ran, ...reasons, ...limit];
 }
 
 function inputText(input: unknown): string {
@@ -86,6 +90,7 @@ function Proposal({
   readonly advisory: boolean;
 }): ReactNode {
   const ev = p.evidence;
+  const reasons = ev === null ? [] : reasonsOf(ev);
   return (
     <li className="border border-[var(--color-border)] rounded-md p-3 space-y-1 text-xs">
       {p.irreversibleReason !== null && (
@@ -95,19 +100,17 @@ function Proposal({
         {`${safeText(p.kind, 40)} - ${safeText(p.toolId, 80)} - ${safeText(p.status, 20)}`}
       </p>
       <p className="text-[var(--color-fg-muted)]">
-        {`Reversibility: ${reversibilityText(p)} - confidence ${confidenceText(p.confidence)} - expires ${stamp(p.expiresAtMs)}`}
+        {`Reversibility: ${reversibilityText(p)} - expires ${stamp(p.expiresAtMs)}`}
       </p>
       {ev !== null && (
         <>
           <p>{`Rule: ${safeText(ev.rule, 80)} - target: ${safeText(ev.target, 200)}`}</p>
           <p>{blastText(ev.blast)}</p>
           <p>{`Dry run: ${safeText(ev.dryRun, 300)}`}</p>
-          {ev.confidence !== null && (
-            <ul aria-label="Confidence terms">
-              {ev.confidence.terms.map((t) => (
-                <li key={t.name}>
-                  {`${t.met ? "met" : "not met"}: ${safeText(t.name, 80)} (${String(t.weight)})`}
-                </li>
+          {reasons.length > 0 && (
+            <ul aria-label="Reasons">
+              {reasons.map((r) => (
+                <li key={r}>{r}</li>
               ))}
             </ul>
           )}

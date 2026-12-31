@@ -168,8 +168,8 @@ CREATE TABLE IF NOT EXISTS incident_proposal (
   kind            TEXT NOT NULL,      -- rollback_deploy | repeat_last | acknowledge | close
   tool_id         TEXT NOT NULL,      -- the connector write tool (a row of the write table)
   input_json      TEXT NOT NULL CHECK (length(CAST(input_json AS BLOB)) <= 8192),    -- the exact tool input the action is built from
-  evidence_json   TEXT NOT NULL CHECK (length(CAST(evidence_json AS BLOB)) <= 16384), -- item ids, the rule, blast radius, confidence terms, dry-run line
-  confidence      INTEGER CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 100)),  -- NULL: not scored (acknowledge, close)
+  evidence_json   TEXT NOT NULL CHECK (length(CAST(evidence_json AS BLOB)) <= 16384), -- item ids, the rule, blast radius, reasons, dry-run line
+  confidence      INTEGER CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 100)),  -- always NULL since 2026-12-30: proposals give reasons, no number
   reversibility   TEXT NOT NULL CHECK (reversibility IN ('reversible', 'irreversible', 'unknown')), -- the DECLARED class
   status          TEXT NOT NULL CHECK (status IN ('proposed', 'executing', 'executed', 'failed', 'denied', 'expired', 'superseded')),
   created_at_ms   INTEGER NOT NULL,

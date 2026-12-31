@@ -41,7 +41,7 @@ describe("remediation.preview", () => {
     expect(rb).toMatchObject({
       toolId: "argocd_app_rollback",
       input: { name: "pay-app", id: 6 },
-      confidence: 75,
+      confidence: null,
     });
     expect(Object.keys(rb ?? {}).sort()).toEqual([
       "confidence",

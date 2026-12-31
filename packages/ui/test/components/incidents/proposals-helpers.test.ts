@@ -32,7 +32,6 @@ describe("reversibilityText", () => {
     toolId: "split_kill",
     input: {},
     evidence: null,
-    confidence: null,
     reversibility: "reversible",
     irreversibleReason: null,
     status: "proposed",

@@ -24,54 +24,28 @@ export type Window = {
   readonly toMs: number;
 };
 
-/**
- * The deployment that most recently STARTED before `beforeMs`, on this service and environments.
- *
- * **Strictly before**, not `<=`. A deploy whose recorded start equals the incident's open instant
- * to the millisecond did not precede it in any useful sense, and including it would let a brief
- * assert a deploy "before the alert" that a reader comparing the two printed timestamps can see
- * is simultaneous.
- *
- * Ordered on `started_at_ms DESC` with an `id` tiebreak, which the
- * `idx_deployment_items_service_env_started` index already serves for the first key.
- */
-export function selectLastDeploymentBefore(
-  db: Database,
-  nimbusServiceId: string,
-  environments: readonly string[],
-  beforeMs: number,
-): OncallDeployment | null {
-  if (environments.length === 0) return null;
-  const placeholders = environments.map(() => "?").join(",");
-  const row = db
-    .query(
-      `SELECT d.id, d.provider, d.environment, d.sha, d.ref, d.started_at_ms, d.finished_at_ms,
-              d.conclusion, d.workflow_url, d.ci_run_external_id,
-              i.title AS title, i.url AS url
-         FROM deployment_items d
-         LEFT JOIN item i ON i.id = d.id
-        WHERE d.nimbus_service_id = ?
-          AND d.environment IN (${placeholders})
-          AND d.started_at_ms < ?
-        ORDER BY d.started_at_ms DESC, d.id ASC
-        LIMIT 1`,
-    )
-    .get(nimbusServiceId, ...environments, beforeMs) as {
-    id: string;
-    provider: string;
-    environment: string;
-    sha: string;
-    ref: string;
-    started_at_ms: number;
-    finished_at_ms: number | null;
-    conclusion: string;
-    workflow_url: string | null;
-    ci_run_external_id: string | null;
-    title: string | null;
-    url: string | null;
-  } | null;
+type DeploymentRow = {
+  id: string;
+  service_id: string;
+  provider: string;
+  environment: string;
+  sha: string;
+  ref: string;
+  started_at_ms: number;
+  finished_at_ms: number | null;
+  conclusion: string;
+  workflow_url: string | null;
+  ci_run_external_id: string | null;
+  external_id: string | null;
+  title: string | null;
+  url: string | null;
+};
 
-  if (row === null) return null;
+const DEPLOYMENT_COLUMNS = `d.id, d.nimbus_service_id AS service_id, d.provider, d.environment, d.sha, d.ref,
+              d.started_at_ms, d.finished_at_ms, d.conclusion, d.workflow_url, d.ci_run_external_id,
+              i.external_id AS external_id, i.title AS title, i.url AS url`;
+
+function deploymentOf(row: DeploymentRow): OncallDeployment {
   return {
     id: row.id,
     // `deployment_items` has a FK to `item`, but the join is LEFT and this falls back: an
@@ -88,6 +62,96 @@ export function selectLastDeploymentBefore(
     conclusion: row.conclusion,
     workflowUrl: row.workflow_url,
     ciRunExternalId: row.ci_run_external_id,
+  };
+}
+
+const SUCCEEDED = " AND d.conclusion = 'success'";
+
+const marksFor = (values: readonly string[]): string => values.map(() => "?").join(",");
+
+/**
+ * The deployment that most recently STARTED before `beforeMs`, on this service and environments.
+ *
+ * **Strictly before**, not `<=`. A deploy whose recorded start equals the incident's open instant
+ * to the millisecond did not precede it in any useful sense, and including it would let a brief
+ * assert a deploy "before the alert" that a reader comparing the two printed timestamps can see
+ * is simultaneous.
+ *
+ * Ordered on `started_at_ms DESC` with an `id` tiebreak, which the
+ * `idx_deployment_items_service_env_started` index already serves for the first key.
+ */
+export function selectLastDeploymentBefore(
+  db: Database,
+  nimbusServiceId: string,
+  environments: readonly string[],
+  beforeMs: number,
+  { onlySuccessful = false }: { readonly onlySuccessful?: boolean } = {},
+): OncallDeployment | null {
+  if (environments.length === 0) return null;
+  const row = db
+    .query(
+      `SELECT ${DEPLOYMENT_COLUMNS}
+         FROM deployment_items d
+         LEFT JOIN item i ON i.id = d.id
+        WHERE d.nimbus_service_id = ?
+          AND d.environment IN (${marksFor(environments)})
+          AND d.started_at_ms < ?${onlySuccessful ? SUCCEEDED : ""}
+        ORDER BY d.started_at_ms DESC, d.id ASC
+        LIMIT 1`,
+    )
+    .get(nimbusServiceId, ...environments, beforeMs) as DeploymentRow | null;
+  return row === null ? null : deploymentOf(row);
+}
+
+export type DeploymentWindow = {
+  /** In the window. */
+  readonly fromMs: number;
+  /** Not in the window. */
+  readonly beforeMs: number;
+  readonly limit: number;
+  /** Leaves out what was reported as failed, cancelled or still running. */
+  readonly onlySuccessful?: boolean;
+};
+
+export type DeploymentOfService = OncallDeployment & {
+  readonly serviceId: string;
+  /** Null when its item is gone. */
+  readonly externalId: string | null;
+};
+
+/** The deployments that started in a window, newest first and then by id; `total` also counts what is not listed. */
+export function selectDeploymentsBetween(
+  db: Database,
+  serviceIds: readonly string[],
+  environments: readonly string[],
+  { fromMs, beforeMs, limit, onlySuccessful = false }: DeploymentWindow,
+): { readonly rows: readonly DeploymentOfService[]; readonly total: number } {
+  if (serviceIds.length === 0 || environments.length === 0) return { rows: [], total: 0 };
+  const where = `d.nimbus_service_id IN (${marksFor(serviceIds)})
+          AND d.environment IN (${marksFor(environments)})
+          AND d.started_at_ms >= ? AND d.started_at_ms < ?${onlySuccessful ? SUCCEEDED : ""}`;
+  const args = [...serviceIds, ...environments, fromMs, beforeMs];
+  const { total } = db
+    .query(`SELECT COUNT(*) AS total FROM deployment_items d WHERE ${where}`)
+    .get(...args) as { total: number };
+  if (total === 0) return { rows: [], total };
+  const rows = db
+    .query(
+      `SELECT ${DEPLOYMENT_COLUMNS}
+         FROM deployment_items d
+         LEFT JOIN item i ON i.id = d.id
+        WHERE ${where}
+        ORDER BY d.started_at_ms DESC, d.id ASC
+        LIMIT ?`,
+    )
+    .all(...args, limit) as DeploymentRow[];
+  return {
+    rows: rows.map((r) => ({
+      ...deploymentOf(r),
+      serviceId: r.service_id,
+      externalId: r.external_id,
+    })),
+    total,
   };
 }
 

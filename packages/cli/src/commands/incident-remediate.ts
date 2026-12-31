@@ -112,7 +112,6 @@ type Sink = { out(s: string): void; err(s: string): void };
 export const TTY_REFUSAL =
   "Running or undoing an action needs an interactive terminal (TTY): the approval prompt is answered by you, at this terminal. Nothing was sent to the gateway.";
 
-type Confidence = { terms: { name: string; weight: number; met: boolean }[]; total: number };
 type Evidence = {
   rule?: string;
   items?: string[];
@@ -122,7 +121,10 @@ type Evidence = {
     dependents: string[];
     dependentsTruncated: boolean;
   };
-  confidence?: Confidence | null;
+  /** Why the deployment it rolls back may matter; absent from an older gateway. */
+  reasons?: readonly string[];
+  /** Nimbus ran a rollback of this application for another incident. */
+  ranBefore?: boolean;
   dryRun?: string;
   target?: string;
 };
@@ -133,7 +135,6 @@ export type ProposalLike = {
   toolId: string;
   input: unknown;
   evidence: Evidence | null;
-  confidence: number | null;
   reversibility: string;
   /** The condition a conditionally reversible row's undo rests on; absent from an older gateway. */
   reversibleIf?: string;
@@ -177,19 +178,12 @@ function headline(p: ProposalLike): string {
     : `reversible only if ${clean(p.reversibleIf)}; otherwise IRREVERSIBLE`;
 }
 
-function confidenceText(p: ProposalLike): string[] {
-  const c = p.evidence?.confidence;
-  if (c === undefined || c === null) {
-    return ["confidence: not scored (this action does not depend on a diagnosis)"];
-  }
-  const met = c.terms.filter((t) => t.met);
-  const sum =
-    met.length === 0
-      ? "nothing met"
-      : met.map((t) => `${clean(t.name)} ${String(t.weight)}`).join(" + ");
-  const missing = c.terms.filter((t) => !t.met).map((t) => clean(t.name));
-  const notMet = missing.length === 0 ? "" : ` (not met: ${missing.join(", ")})`;
-  return [`confidence ${String(c.total)} of 100 = ${sum}${notMet}`];
+function reasonLines(e: Evidence | null): string[] {
+  const ran =
+    e?.ranBefore === true ? ["Nimbus ran a rollback of this application here before"] : [];
+  const reasons = e?.reasons ?? [];
+  const limit = reasons.length === 0 ? [] : ["Timing only, not a proven cause."];
+  return [...ran, ...reasons, ...limit].map((r) => `- ${clean(r)}`);
 }
 
 function blastLine(b: NonNullable<NonNullable<ProposalLike["evidence"]>["blast"]>): string {
@@ -244,7 +238,7 @@ export function formatProposals(r: ProposalsReply): string {
       "",
       `${String(i + 1)}. [${headline(p)}] ${clean(p.kind)} - ${clean(p.toolId)} ${inputText(p.input)}  (${clean(p.id)})`,
     );
-    for (const l of [...confidenceText(p), ...evidenceLines(p)]) lines.push(`   ${l}`);
+    for (const l of [...reasonLines(p.evidence), ...evidenceLines(p)]) lines.push(`   ${l}`);
   });
   if (r.unavailable.length > 0) {
     lines.push("", "Not available here:");

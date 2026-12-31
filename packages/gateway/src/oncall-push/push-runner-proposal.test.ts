@@ -140,7 +140,7 @@ const PROPOSAL = (recordId: string): PushedProposal => ({
   kind: "rollback_deploy",
   toolId: "argocd_app_rollback",
   reversibility: "reversible",
-  confidence: 75,
+  confidence: null,
   expiresAtMs: T0 + 2 * 60 * MIN,
 });
 
@@ -169,6 +169,21 @@ describe("a push carries its record's top proposal", () => {
     });
     // The headline parser still reads what it read.
     expect(parseHeadlineBrief(row?.briefJson ?? null)).not.toBeNull();
+  });
+
+  test("its reasons, hardened, and whether Nimbus ran it here before", () => {
+    const text = proposalSection("pagerduty:PA", {
+      ...PROPOSAL("inc_0000000000000000"),
+      ranBefore: true,
+      reasons: ["Its CI run ended as x](https://evil.test)\n## Gaps"],
+    });
+    const lines = text.split("\n");
+    expect(lines[4]).toBe("- Nimbus ran a rollback of this application here before");
+    expect(lines[5]).toStartWith("- Its CI run ended as x");
+    expect(lines[6]).toBe("- Timing only, not a proven cause.");
+    expect(text).not.toMatch(/(?<!\\)\]\(https/);
+    expect(lines.filter((l) => l.startsWith("#"))).toEqual(["## Proposed remediation"]);
+    expect(text).not.toContain("confidence");
   });
 
   test("an irreversible proposal says so first", () => {
@@ -228,7 +243,6 @@ describe("pushedProposalOf re-validates what it reads", () => {
     ["a foreign record id", JSON.stringify({ proposal: { ...good, recordId: "pagerduty:PA" } })],
     ["a label with text", JSON.stringify({ proposal: { ...good, kind: "roll back`; rm" } })],
     ["an unknown label", JSON.stringify({ proposal: { ...good, reversibility: "maybe" } })],
-    ["a bad confidence", JSON.stringify({ proposal: { ...good, confidence: "high" } })],
     ["a bad expiry", JSON.stringify({ proposal: { ...good, expiresAtMs: 1.5 } })],
     ["an array", JSON.stringify({ proposal: [] })],
   ])("%s is no proposal", (_why, json) => {
@@ -254,9 +268,10 @@ describe("pushedProposalOf re-validates what it reads", () => {
       pushedProposalOf(JSON.stringify({ proposal: { ...unleash, reversibility: "unknown" } })),
     ).not.toHaveProperty("reversibleIf");
   });
-  test("a null confidence is allowed", () => {
-    expect(
-      pushedProposalOf(JSON.stringify({ proposal: { ...good, confidence: null } }))?.confidence,
-    ).toBeNull();
+  test("the number of an earlier version is not passed on", () => {
+    for (const confidence of [75, null, "high"]) {
+      const json = JSON.stringify({ proposal: { ...good, confidence } });
+      expect(pushedProposalOf(json)).toMatchObject({ confidence: null });
+    }
   });
 });

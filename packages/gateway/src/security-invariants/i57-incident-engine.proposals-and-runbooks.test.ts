@@ -73,7 +73,7 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
     const rem = await read("packages/gateway/src/incident/remediation.ts");
     // A remediation's prompt reads the derivation that just proved the proposal still offered; an undo says it is recorded.
     expect(rem).toContain("blastForPrompt(draft.evidence, false)");
-    expect(rem).toContain("blastForPrompt(parseEvidence(stored.evidence_json), true)");
+    expect(rem).toContain("blastForPrompt(storedEvidence(stored.evidence_json), true)");
   });
 
   test("4: the remediation executor has no delegation, no standing rules and no unattended flag; its consent takes a human answer only", async () => {

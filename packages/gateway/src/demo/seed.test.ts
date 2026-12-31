@@ -130,7 +130,7 @@ describe("seedDemoCorpus", () => {
     // The demo links its data as a real gateway does, so the brief finds what the deploy shipped, what
     // built it and what happened on the service before.
     for (const linked of [
-      "the graph also links this deployment to the alert",
+      "The last deployment of its service before the alert, 11 min before it",
       "(rule: graph:deployed+merged_as)",
       "CI run: Deploy production, success",
       "payment-service: charge latency p99 above 4s",

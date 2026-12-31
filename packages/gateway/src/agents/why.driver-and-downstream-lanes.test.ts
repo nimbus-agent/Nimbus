@@ -128,6 +128,61 @@ describe("runWhy", () => {
     ).toBe(true);
   });
 
+  test("driver lane: of several correlated deployments the newest is named, whatever the order they were stored in", async () => {
+    const db = freshDb();
+    const t = Date.now();
+    const ctx = ctxWithResolver(db, new Map([["checkout", CHECKOUT_SERVICE_CONFIG]]));
+    const deploy = (uid: string, name: string, created: number): void => {
+      const item = mapVercelDeploymentToItem(
+        {
+          uid,
+          name,
+          readyState: "READY",
+          target: "production",
+          created,
+          meta: { githubCommitSha: `${uid}abc`, githubOrg: "acme", githubRepo: "checkout" },
+        },
+        { syncedAt: t },
+      );
+      if (item === null) throw new Error("mapVercelDeploymentToItem returned null");
+      ctx.upsertItem(item);
+    };
+    const opened = new Date(t + HOUR).toISOString();
+    deploy("dpl_1", "checkout-older", t);
+    syncPagerdutyIncidentItems(
+      ctx,
+      [
+        {
+          id: "PD-1",
+          title: "Checkout 500s",
+          status: "triggered",
+          created_at: opened,
+          updated_at: opened,
+          service: { id: "PSVC1" },
+        },
+      ],
+      "1970-01-01T00:00:00Z",
+      t + HOUR,
+      new Map(),
+    );
+    deploy("dpl_2", "checkout-newer", t + HOUR / 2);
+    upsertBlameLines(db, ROOT, "src/retry.ts", [
+      {
+        lineNo: 42,
+        commitSha: SHA,
+        authorName: "alice",
+        authorEmail: "alice@example.com",
+        authorTimeMs: t + 2 * HOUR,
+      },
+    ]);
+
+    const brief = await runWhy({ ref: refAt(42) }, ctxFor(db));
+
+    const driver = brief.findings.filter((f) => f.lane === "driver");
+    expect(driver).toHaveLength(1);
+    expect(driver[0]?.detail).toContain("checkout-newer");
+  });
+
   test("driver lane: a blame row with no author-time line yields no finding, even when its commit resolves to a merged PR with an incident in ITS window", async () => {
     // Regression for the ref arm borrowing the PR's `modifiedAt` as a stand-in
     // for a missing blame timestamp. `git blame --line-porcelain` omits the

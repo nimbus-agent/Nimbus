@@ -24,7 +24,6 @@ function proposal(over: Partial<ProposalLike> = {}): ProposalLike {
     toolId: "unleash_feature_toggle",
     input: { projectId: "web", featureName: "f", environment: "production", enabled: false },
     evidence: null,
-    confidence: 40,
     reversibility: "reversible",
     reversibleIf: CONDITION,
     irreversibleReason: null,
@@ -81,7 +80,6 @@ describe("nimbus oncall pushed --remediate", () => {
     kind: "repeat_last",
     toolId: "unleash_feature_toggle",
     reversibility: "reversible",
-    confidence: null,
     expiresAtMs: 1,
   };
   test("names the condition; an older gateway's proposal (none sent) keeps its class", () => {
@@ -102,7 +100,6 @@ describe("nimbus audit replay", () => {
       toolId: "unleash_feature_toggle",
       status: "executed",
       reversibility: "reversible",
-      confidence: null,
       actionId: "act_0123456789abcdef",
       undoStatus: null,
     };
@@ -122,10 +119,10 @@ describe("nimbus audit replay", () => {
         notes: [],
       } as never);
     expect(text([{ ...item, reversibleIf: CONDITION }])).toContain(
-      `[executed]  ${LABEL}, not scored, action act_0123456789abcdef`,
+      `[executed]  ${LABEL}, action act_0123456789abcdef`,
     );
     expect(text([{ ...item, toolId: "split_kill" }])).toContain(
-      "[executed]  reversible, not scored",
+      "[executed]  reversible, action act_0123456789abcdef",
     );
   });
 });

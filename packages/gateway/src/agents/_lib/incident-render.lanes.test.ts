@@ -122,7 +122,7 @@ describe("changeLines", () => {
     expect(lines[2]).toContain("no conclusion recorded");
   });
 
-  test("a PR with only some counts fills the missing ones with zero; a negative graph link is stated", () => {
+  test("a PR with only some counts fills the missing ones with zero; a stored graph link is not shown", () => {
     const pr = {
       id: "p",
       title: "A change",
@@ -153,8 +153,8 @@ describe("changeLines", () => {
       graphCorrelated: false,
       pr,
     });
-    expect(lines[1]).toContain("no graph link between this deployment and the alert");
-    expect(lines[2]).toContain("merged 2026-11-10 12:00 UTC (+5 -0, 0 files)");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("merged 2026-11-10 12:00 UTC (+5 -0, 0 files)");
   });
 });
 

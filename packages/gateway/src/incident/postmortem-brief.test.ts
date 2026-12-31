@@ -68,7 +68,7 @@ describe("buildPostmortemBrief", () => {
     const { d, recordId } = await seed("triggered");
     let caught: unknown;
     try {
-      buildPostmortemBrief(d, recordId, NOW, null);
+      buildPostmortemBrief(d, recordId, NOW, null, null);
     } catch (e) {
       caught = e;
     }
@@ -79,12 +79,14 @@ describe("buildPostmortemBrief", () => {
   test("an unknown record id is the IC3 not-found error", () => {
     const d = createMemoryIndexDb();
     dbs.push(d);
-    expect(() => buildPostmortemBrief(d, "inc_0000000000000000", NOW, null)).toThrow(IncidentError);
+    expect(() => buildPostmortemBrief(d, "inc_0000000000000000", NOW, null, null)).toThrow(
+      IncidentError,
+    );
   });
 
   test("a resolved PagerDuty incident builds a brief with the provider's resolution time", async () => {
     const { d, recordId } = await seed("resolved");
-    const b = buildPostmortemBrief(d, recordId, NOW, null);
+    const b = buildPostmortemBrief(d, recordId, NOW, null, null);
     expect(b.kind).toBe("incident_postmortem");
     expect(b.recordId).toBe(recordId);
     expect(b.impact.openedMs).toBe(T0);
@@ -96,7 +98,7 @@ describe("buildPostmortemBrief", () => {
 
   test("the gaps say why no cascade and no action items are shown, once each, and keep the record's own", async () => {
     const { d, recordId } = await seed("resolved");
-    const b = buildPostmortemBrief(d, recordId, NOW, null);
+    const b = buildPostmortemBrief(d, recordId, NOW, null, null);
     const details = b.gaps.map((g) => g.detail);
     expect(details.filter((x) => x.startsWith("No cascade is shown"))).toHaveLength(1);
     expect(details.filter((x) => x.includes("Runbook step state"))).toHaveLength(1);
@@ -120,7 +122,7 @@ describe("buildPostmortemBrief", () => {
       "INSERT INTO item_history (item_id, service, type, key, old_value, new_value, observed_at_ms, source_at_ms) VALUES (?, 'pagerduty', 'incident', 'status', 'triggered', 'resolved', ?, ?)",
       [item, T0 + 200_000, T0 + 100_000],
     );
-    const b = buildPostmortemBrief(d, recordId, NOW, null);
+    const b = buildPostmortemBrief(d, recordId, NOW, null, null);
     expect(b.impact.resolvedMs).toBe(T0 + 100_000);
     expect(b.impact.resolvedBasis).toBe("history");
     // a history row whose new value is not a closed word does not count
@@ -128,7 +130,7 @@ describe("buildPostmortemBrief", () => {
       "INSERT INTO item_history (item_id, service, type, key, old_value, new_value, observed_at_ms) VALUES (?, 'pagerduty', 'incident', 'status', 'resolved', 'triggered', ?)",
       [item, T0 + 900_000],
     );
-    const again = buildPostmortemBrief(d, recordId, NOW, null);
+    const again = buildPostmortemBrief(d, recordId, NOW, null, null);
     expect(again.impact.resolvedMs).toBeNull();
     expect(again.impact.resolvedBasis).toBe("none");
   });
@@ -145,7 +147,7 @@ describe("buildPostmortemBrief", () => {
       recordId,
     ]);
     d.run("DELETE FROM item_history WHERE item_id = ?", [item]);
-    const b = buildPostmortemBrief(d, recordId, NOW, null);
+    const b = buildPostmortemBrief(d, recordId, NOW, null, null);
     expect(b.impact.resolvedMs).toBeNull();
     expect(b.impact.resolvedBasis).toBe("none");
   });
@@ -163,7 +165,7 @@ describe("buildPostmortemBrief", () => {
       JSON.stringify(rec),
       recordId,
     ]);
-    const b = buildPostmortemBrief(d, recordId, NOW, null);
+    const b = buildPostmortemBrief(d, recordId, NOW, null, null);
     expect(b.impact).toEqual({
       openedMs: T0 + 5,
       openedBasis: "observed",
@@ -175,7 +177,7 @@ describe("buildPostmortemBrief", () => {
       JSON.stringify(rec),
       recordId,
     ]);
-    expect(buildPostmortemBrief(d, recordId, NOW, null).impact.openedBasis).toBe("none");
+    expect(buildPostmortemBrief(d, recordId, NOW, null, null).impact.openedBasis).toBe("none");
   });
 
   test("the linked actions are listed in audit order with verdict, answer source and prompt; reads are not actions", async () => {
@@ -206,7 +208,7 @@ describe("buildPostmortemBrief", () => {
     // a row for another record, and one that only spells a link inside its payload
     audit(d, "x.y", "approved", `${link("inc_ffffffffffffffff", 1)},"action":{}}`, NOW + 4);
     audit(d, "x.z", "approved", `{"action":{"note":"${link(recordId, 1)}"}}`, NOW + 5);
-    const b = buildPostmortemBrief(d, recordId, NOW, null);
+    const b = buildPostmortemBrief(d, recordId, NOW, null, null);
     expect(b.actions.map((a) => [a.actionType, a.verdict, a.answerSource, a.subSteps])).toEqual([
       ["confluence.page.create", "approved", "human", 1],
       ["notion.page.create", "denied", "human", 0],
@@ -223,13 +225,13 @@ describe("buildPostmortemBrief", () => {
   test("an undo is listed as undone", async () => {
     const { d, recordId } = await seed("resolved");
     audit(d, "github.pr.undo", "approved", `${link(recordId, 1)},"action":{}}`, NOW + 2);
-    const b = buildPostmortemBrief(d, recordId, NOW, null);
+    const b = buildPostmortemBrief(d, recordId, NOW, null, null);
     expect(b.actions[0]?.verdict).toBe("undone");
   });
 
   test("a template given to the builder rides on the brief", async () => {
     const { d, recordId } = await seed("resolved");
     const template = { parts: [{ kind: "section" as const, id: "summary" as const }] };
-    expect(buildPostmortemBrief(d, recordId, NOW, template).template).toBe(template);
+    expect(buildPostmortemBrief(d, recordId, NOW, template, null).template).toBe(template);
   });
 });

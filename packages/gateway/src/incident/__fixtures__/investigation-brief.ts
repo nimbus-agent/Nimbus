@@ -1,5 +1,6 @@
 import type { IncidentInvestigationBrief } from "../../agents/_lib/incident-types.ts";
 import type { Investigation } from "../investigate.ts";
+import { buildRecordCandidates } from "./candidates.ts";
 
 const T = Date.UTC(2026, 10, 10, 12, 0);
 
@@ -43,6 +44,7 @@ export function buildInvestigationFixture(over: Partial<Investigation> = {}): In
       total: 1,
       scanCapped: false,
     },
+    candidates: buildRecordCandidates(),
     data: null,
     relatedOpen: { items: [], total: 0 },
     actions: [{ atMs: T + 120_000, kind: "action_approved", text: "Argo CD rollback to 41" }],
