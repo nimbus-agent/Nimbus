@@ -39,6 +39,16 @@ describe("the builds of each project", () => {
     ]);
   });
 
+  test("the run that finds a new project reads the others' too", async () => {
+    const w = world([PAY, WEB], ["Payments"]);
+    await w.run();
+    w.config = { kind: "ok", config: { projects: null } };
+    w.azure.ci.put(1, PAY.id);
+    w.azure.ci.put(2, WEB.id);
+    await w.run();
+    expect(Object.keys(builds(w)).sort()).toEqual(["p-pay/build-1", "p-web/build-2"]);
+  });
+
   test("a wider history that the owner asked for", async () => {
     const w = world([PAY]);
     w.azure.ci.put(3, PAY.id, { finishTime: iso(NOW - 40 * DAY) });
