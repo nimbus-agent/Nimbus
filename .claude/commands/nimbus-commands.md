@@ -319,6 +319,7 @@ nimbus bench --all --reference        # interactive protocol confirmation requir
 # Auto-update
 nimbus update --check                  # exit 1 if newer available
 nimbus update [--yes]                  # install.sh/install.ps1 install: verify the release script (Ed25519 SHA256SUMS.sig), run it; other copies: refused
+                                       # Homebrew, Scoop: asks, then runs brew upgrade / scoop update (update/manager-update.ts)
                                        # desktop install: asks, then the app updates itself, the gateway and the CLI (update/desktop-update.ts)
 nimbus desktop                         # start the installed desktop app (Phase 9 slice 5c-1); exit 1 + download page if none
 

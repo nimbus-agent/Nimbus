@@ -12,6 +12,7 @@ import {
 import { readStdinLine } from "./read-stdin-line.ts";
 import { resolveUpdateChannel } from "./update-channel.ts";
 import { runDesktopUpdateCommand } from "./update-desktop.ts";
+import { currentManagedInstall, runManagerUpdateCommand } from "./update-manager.ts";
 import { runScriptUpdateCommand } from "./update-script.ts";
 
 export type { InstallShape } from "../update/install-shape.ts";
@@ -137,6 +138,8 @@ export interface RunUpdateOptions {
   shape?: InstallShape;
   msiInstalled?: () => boolean;
   desktopUpdate?: typeof runDesktopUpdateCommand;
+  managed?: typeof currentManagedInstall;
+  managerUpdate?: typeof runManagerUpdateCommand;
 }
 
 export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Promise<void> {
@@ -149,6 +152,14 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
   if (channel === "desktop") {
     process.exitCode = await (opts.desktopUpdate ?? runDesktopUpdateCommand)(args, readStdinLine);
     return;
+  }
+  if (channel === "homebrew" || channel === "scoop") {
+    const install = (opts.managed ?? currentManagedInstall)();
+    if (install?.manager === channel) {
+      const update = opts.managerUpdate ?? runManagerUpdateCommand;
+      process.exitCode = await update(install, args, readStdinLine);
+      return;
+    }
   }
   if (channel !== null) {
     console.log(channelUpgradeHint(channel));

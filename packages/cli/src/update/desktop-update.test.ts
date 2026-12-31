@@ -131,6 +131,8 @@ describe("the update", () => {
     const h = harness(steps, { platform: "win32" });
     expect(await runDesktopUpdate(h.deps)).toBe(0);
     expect(h.lines.at(-1)).toContain("Installing 12.31.0");
+    // Not `nimbus --version`: a command that runs now would be in the installer's way.
+    expect(h.lines.at(-1)).toContain("wait for that before you run");
     expect(h.lines.join("\n")).not.toContain("Updated to");
   });
 

@@ -165,7 +165,8 @@ function report(deps: DesktopUpdateDeps, p: UpdateProgress, version: string): nu
         return undefined;
       }
       deps.log(
-        `Installing ${version}. The Nimbus app opens again in the tray when it is done; \`nimbus --version\` shows the result.`,
+        // A nimbus.exe that runs while it is being replaced makes the installer stop and ask.
+        `Installing ${version}. The Nimbus app opens again in the tray when it is done; wait for that before you run \`nimbus\` again.`,
       );
       return 0;
     case "installed":
