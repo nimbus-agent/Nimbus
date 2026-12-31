@@ -1,13 +1,13 @@
 {
-  "version": "12.29.1",
+  "version": "12.30.0",
   "assets": {
     "x86_64-linux": {
-      "url": "https://github.com/nimbus-agent/Nimbus/releases/download/v12.29.1/nimbus-headless-linux-amd64-v12.29.1.tar.gz",
-      "hash": "sha256-cGrz9DWqH7DXSA4YyifmCtpGIJrJBhME7HrV5BGFLJs="
+      "url": "https://github.com/nimbus-agent/Nimbus/releases/download/v12.30.0/nimbus-headless-linux-amd64-v12.30.0.tar.gz",
+      "hash": "sha256-dp/9TktoREKZIWdW8bLHxdmEBvij2ZuUIxlflBWYnHI="
     },
     "aarch64-darwin": {
-      "url": "https://github.com/nimbus-agent/Nimbus/releases/download/v12.29.1/nimbus-headless-macos-arm64.tar.gz",
-      "hash": "sha256-L+KNgl9zDCNar48SQ9Dj1HPoebw0AlwuGaCqi+39BHA="
+      "url": "https://github.com/nimbus-agent/Nimbus/releases/download/v12.30.0/nimbus-headless-macos-arm64.tar.gz",
+      "hash": "sha256-ofTsSBAaeHxsHXxo6DFHK2O9rEpz/wt06SKlysyw/W0="
     }
   }
 }

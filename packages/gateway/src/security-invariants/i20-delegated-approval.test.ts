@@ -116,7 +116,7 @@ describe("I20 — a delegated approval is honored only from a live, identity-val
     expect(badId).toBe("fallback_to_owner");
   });
 
-  test("I20: a delegate never approves registry.add, extension.*, pack.install or connector.writes.enable: the delegate is not consulted and the owner is prompted", async () => {
+  test("I20: a delegate never approves registry.add, extension.*, pack.install, data.import or connector.writes.enable: the delegate is not consulted and the owner is prompted", async () => {
     const { NO_POLICY_OVERLAY, ToolExecutor } = await import("../engine/executor.ts");
     for (const type of [
       "registry.add",
@@ -126,6 +126,7 @@ describe("I20 — a delegated approval is honored only from a live, identity-val
       "extension.migrate",
       "extension.eval",
       "pack.install",
+      "data.import",
       "connector.writes.enable",
       // Phase 28 AD3a-1: the same type with the agent door's payload is never delegated either (I3).
       "connector.writes.enable#agent",

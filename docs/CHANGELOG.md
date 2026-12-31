@@ -18,6 +18,144 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-30: a stored AWS profile works for the tools, not only for the sync (#2738).** With
+  `nimbus connector auth aws --aws-profile <name>` the tools of `aws`, `athena`, `cloudwatch` and
+  `sagemaker` failed: they run in a sandbox that cannot read `~/.aws`. The same happened with access
+  keys and a profile stored together.
+  What changed: the gateway asks the owner's own `aws` for the profile's credential, after a row in
+  the egress ledger, and gives the tools that credential and never the profile's name. It renews it
+  before it expires, and reads the profile's region when none is stored. The four connectors have a
+  slot of their own, so a renewal does not restart the other connectors. A profile that cannot be used
+  costs only these four tools, with a text that says what to do. With access keys stored, the profile
+  is no longer passed on. The ledger's `credential` class is now `per-run`: one row can stand for
+  several requests of the `aws` command.
+  Stated bounds: a profile that asks for an MFA code cannot be used by the tools. A run that goes on
+  past the credential's end gets AWS's own error; the next one renews it. Terraform and CloudFormation
+  runs do not use a stored profile this way; `[iac] aws_role_arn` does. The ledger row says that `aws`
+  was asked, not which AWS hosts it reached.
+  Who must act: nobody.
+- **2026-12-30: cost syncs start at sign-in, and one failing Bitbucket repository no longer stops the others.** **What changed:**
+  the cost syncs of GitLab, Bitbucket, AWS, Azure and GCP (and the BigQuery query costs) were scheduled only when the gateway
+  started; signing in to the service schedules them now, as it already did for Jenkins. When Bitbucket could not give one
+  repository's pipelines, nothing was written for the whole workspace; now the other repositories are written, the failing one
+  is named, and the month is read again until it is complete. A Jenkins job with more builds than Nimbus reads no longer keeps
+  its months open for good, which made each daily sync read further back than the one before. **Stated bounds:** after three
+  failures in a row the rest of the workspace waits for the next sync; the months that a capped repository or job does not
+  reach stay as stored. **Who must act:** nobody.
+- **2026-12-30: a test that syncing the same items again does not make the database grow.** **What changed:** 200 made-up
+  items go through the real write path twelve times, with a new and longer or shorter text each time; the space in use
+  must stay where it was after the first rounds. With the rule that deletes old vectors taken out, the test fails.
+  **Stated bounds:** it checks the items, their text search and their vectors, not the logs, which have their own
+  clean-up and tests; no test measures the gateway's processor use. **Who must act:** nobody.
+- **2026-12-30: the desktop app asks before it deletes, and says why an action failed.** **What changed:** Delete on a watcher
+  or a workflow, and Remove on an extension, acted at once: the question was asked through the browser's `confirm`, which in
+  the app answers "yes" without showing anything. They now open the app's own dialog, and Cancel changes nothing. On the
+  Watchers and Marketplace pages, an action that fails shows its reason (for example that another extension needs the one you
+  remove); before, nothing appeared. A test refuses the browser's dialogs in the app from now on. **Stated bounds:** none.
+  **Who must act:** nobody.
+- **2026-12-30: the index follows what happens to a mail in Gmail.** **What changed:** a mail that is moved to the bin or marked
+  as spam leaves the index and comes back when it is restored; new spam is no longer indexed; a mail that was read no longer
+  counts as unread in the morning briefing. What arrives while the first sync is still reading is no longer missed. After the
+  update, the next sync reads the last 30 days once more, which corrects the read marks, and removes spam and binned mail of
+  any age that an earlier version left in the index. **Stated bounds:** the first sync goes back 30 days, as before; drafts are
+  still indexed; a change to many mails at once is taken 50 at a time. **Who must act:** nobody.
+- **2026-12-30: Nimbus reads the threats Amazon GuardDuty found (service `guardduty`, off until you switch it on).**
+  **What changed:** with `guardduty = true` under `[aws_security]` in `nimbus.toml`, Nimbus reads GuardDuty every five
+  minutes in up to ten Regions, with the AWS credentials it already holds. It only reads. `nimbus posture` ranks the
+  open threats with the other cloud risks, and `nimbus incident security guardduty:<finding id>` starts from one of
+  them. Both reports name each Region that could not be read whole, so that a missing right never looks like "no
+  threats". Of the identity behind a threat the user or role name, the session name (often a colleague's e-mail
+  address) and the last four characters of the access key are kept, on your computer. Whoever may search your index
+  can find a threat there, as with a Wiz finding. Where AWS is connected and GuardDuty is not switched on,
+  `nimbus posture` says so under its gaps. **Stated bounds:** the 1,000 most severe open threats of a Region; an
+  archived threat is noticed at the next run with up to 100 open threats in a Region, later with more; one taken out
+  of the archive without new activity is open here again within a day; sample findings are left out; a threat opens no
+  incident record. Tried with the real `aws` program against a stand-in server, not yet against a real AWS account.
+  **Who must act:** nobody. Who wants it sets `[aws_security]`, allows the credentials `guardduty:ListDetectors`,
+  `guardduty:ListFindings` and `guardduty:GetFindings`, and restarts the gateway. A team policy with a connector
+  allowlist must also name `guardduty`.
+- **2026-12-30: `nimbus impact <package>` lists the folders that depend on a package.** **What changed:** no step looked for a
+  package, so the answer was "nothing is recorded" or was about a function with a similar name; and when two folders used the
+  same version, only the one synced last kept its link. Both are fixed, and all versions of a package are covered. The sync
+  now also logs a warning when a folder has more than 80 `package.json` files, because the rest are not read. **Stated bounds:**
+  a lost link comes back at the next filesystem sync; a dependency that was removed from `package.json` can still be listed.
+  **Who must act:** nobody.
+- **2026-12-30: `bun run mutation:diff` judges a changed file by its own tests.** **What changed:** the command ran the same
+  three test files for every changed file, so a file they do not touch looked untested. It now runs Stryker once per changed
+  file with the tests beside it, and names the files that have none instead of mutating them. **Stated bounds:** tests in
+  another folder are not found. **Who must act:** nobody; this is a local tool for contributors.
+- **2026-12-30: Outlook also reads Sent and Archive.** **What changed:** beside the inbox, `outlook` indexes the mail in the
+  Sent and Archive folders, so a mail that is archived stays findable. The next sync starts both; the inbox and the calendar go
+  on where they were. A folder that cannot be read never stops the inbox. When Microsoft no longer knows where the last sync
+  stopped, the folder is read again from its start; before, the mail sync failed from then on. The owner's own Outlook
+  addresses are recorded, so the mail they sent does not count as a customer's. **Stated bounds:** Junk, Deleted, Drafts and
+  the owner's own folders are not read; mail is found by subject and text, not by recipient; after an expired place, a mail
+  that was deleted in between stays in the index; the first sync takes longer and the index grows by the mail in both folders.
+  **Who must act:** nobody, the permission given at sign-in covers both folders.
+- **2026-12-30: the status page shows which paired computers were in contact.** **What changed:** `nimbus_peer_reachable` on
+  `/metrics` and "peers reachable" in the admin console were always 0, because nothing wrote the time of the last contact. Each
+  completed session writes it now, in both directions, at most once a minute for each computer. "Reachable" means a session in
+  the last 15 minutes. **Stated bounds:** Nimbus does not test the connection itself, so 0 can also mean that nobody asked
+  anything; pairing alone does not count. **Who must act:** nobody; an alert that you built on this metric starts to work.
+- **2026-12-30: `nimbus search` accepts `--json`.** **What changed:** the flag was refused as unknown, although other commands take
+  it. It asks for the output that is already the default. **Stated bounds:** `--json` together with `--pretty` is refused; other
+  unknown flags still are. **Who must act:** nobody.
+- **2026-12-30: a role pack for security teams.** What changed: `nimbus init` and the desktop onboarding now offer
+  SecOps beside Product, DevOps, Developer and FinOps (`nimbus init --role security`, or `nimbus pack install secops`).
+  It shows the briefs a security team starts from (`security`, `posture`, `securityIncident`, `supplyChain`,
+  `accessReview`, `depsUpdate`, and `oncall`, `ownership`, `why` for what stands next to a finding) and suggests the
+  GitHub, AWS, Okta, Snyk, Semgrep, SonarQube, Wiz and GitGuardian connectors.
+  Stated bounds: showing is all it does. A brief it does not name still runs, and the six security briefs stay with
+  the owner's own command line and desktop app. A pack may not switch on Amazon GuardDuty, AWS Security Hub, Trivy or
+  the supply-chain sources; `docs/cli/briefs.md` names the settings to write by hand.
+  Who must act: nobody.
+- **2026-12-30: Nimbus reads what AWS Security Hub reports (service `securityhub`, off until you switch it on).**
+  **What changed:** with `security_hub = true` under `[aws_security]` in `nimbus.toml`, Nimbus reads the open findings
+  of AWS Security Hub every hour, in up to ten Regions, with the AWS credentials it already holds. It only reads. It
+  takes failed checks and vulnerabilities rated medium, high or critical. `nimbus posture` ranks them with the other
+  cloud risks. `nimbus security` lists them without a repository, because Security Hub names only a resource. Both
+  reports name each Region that could not be read whole, and down to which severity it was. A finding goes at the
+  next run after it was repaired or suppressed in AWS, and also when Security Hub is switched off in its Region or
+  more severe ones take its place among the 2,000. Whoever may search your index can find one there, as with a Wiz
+  finding. Where AWS is connected and Security Hub is not switched on, both reports say so under their gaps. In
+  `nimbus posture` an account can now also be named by the name Security Hub gives it. **Stated bounds:** at most
+  2,000 findings of a Region, the most severe first; low and informational ones are not read; no link to the AWS
+  console; a finding that Wiz reports too is listed twice; the newer Security Hub with its own finding format is not
+  read. Tried with the real `aws` program against a stand-in server, not yet against a real AWS account.
+  **Who must act:** nobody. Who wants it sets `[aws_security]`, allows the credentials `securityhub:GetFindings`, and
+  restarts the gateway. A team policy with a connector allowlist must also name `securityhub`.
+- **2026-12-30: Nimbus says when a sync did not read everything.** **What changed:** some connectors stop at a limit, or
+  when a later page fails, and reported why (`SyncResult.truncated`), but nothing kept or showed it: the sync looked
+  complete. `nimbus connector sync`, `connector list`, `connector status` and the connector's tile in the desktop app
+  show the reason now, until a sync reads to the end. The message of `bun run record-casts` names the option that
+  updates the recordings (`--update-snapshots`). **Stated bounds:** shown for the connectors that report it: Azure,
+  Backstage, CloudWatch, Datadog, FireHydrant, Grafana, Prometheus, Statsig and Wiz. A sync that fails keeps the reason
+  of the one before it. **Who must act:** nobody.
+- **2026-12-30: A severe threat Amazon GuardDuty found opens an incident record by itself.** **What changed:** where
+  GuardDuty is switched on (`[aws_security] guardduty = true`), every open threat rated critical or high gets a record of
+  its own, and it closes when the threat is archived, gone from GuardDuty or no longer watched. A notice on your computer
+  says how many are new and how severe the worst one is, nothing else. `nimbus incident list --source guardduty` lists
+  them, `nimbus incident show <id>` shows one with the other findings of the same attack, and the desktop app has them
+  under Incidents. Only the command line and the desktop app are told of these records: the editor, chat, outside agents,
+  colleagues' gateways, the HTTP API, handoffs and the on-call push are not (new invariant I75, static rule D61).
+  `[incident] guardduty_severities` chooses the severities, and `[]` opens none. GuardDuty switched off in `nimbus.toml`
+  closes the open threats at the gateway's next start. **Stated bounds:** findings older than a
+  day at the first read of a Region open none until there is new activity; a finding that belongs to an attack sequence
+  with an open record gets none of its own; a threat that began longer ago than `[incident] retention_days` gets none by
+  itself; no timeline, proposal, runbook or post-mortem for a threat; a page about the same threat is a second record;
+  the desktop list does not refresh by itself. Not run against a real AWS account yet. **Who must act:** nobody. Who has
+  GuardDuty switched on and wants no records sets `guardduty_severities = []` under `[incident]`.
+- **2026-12-30: the list of a person's tickets no longer answers a question it did not understand.** **What changed:** with a
+  topic or a priority in the question ("about payments", "P1"), `nimbus ask` searches by words instead of listing all the
+  tickets of that person; "assigned to me and in progress" is about one person; "Use only Jira" also holds for this list, and
+  a source that the question leaves out is not listed. In `nimbus.toml`, `[posture.target.'a#b']` is read as written.
+  **Stated bounds:** the list still cannot filter by a topic, a priority or a sprint. **Who must act:** nobody.
+- **2026-12-30: ws, js-yaml and glob are raised past new security notices (dependency security fix).**
+  `ws` goes to 8.23.4 and 7.5.16 (two notices about a crash or full memory from hostile frames) and `js-yaml` 3 to
+  3.15.3, all three within the ranges already allowed. `glob`, which only the coverage tool brings in, is overridden to
+  15.0.17, because no repaired version 10 exists. That also ends the accepted exception for the older `glob` notice, so
+  three exceptions are left in `scripts/structure-audit/accepted-advisories.ts`.
+  **Stated bounds:** the coverage tool asks for `glob` 10 and is given 15; it lists the same files with it.
 - **2026-12-30: a severe Prometheus alert opens an incident record, one per outage (schema V127).** **What changed:**
   an alert of the severity `critical` or `page` now gets a record like a page does. If PagerDuty or Jira Service
   Management paged about the same service within 30 minutes and that page has a record, the alert joins it instead,

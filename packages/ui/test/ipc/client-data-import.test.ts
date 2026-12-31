@@ -39,6 +39,18 @@ describe("data.import through the shell (Phase 9 slice 5a, S4-F6)", () => {
     );
   });
 
+  it.each([
+    [
+      "backup",
+      () => createIpcClient().dataExport({ output: "/b", passphrase: "p", includeIndex: false }),
+    ],
+    ["import", () => createIpcClient().dataImport({ token: "t", passphrase: "pw" })],
+    ["deletion", () => createIpcClient().dataDelete({ service: "slack", dryRun: false })],
+  ])("a declined approval is said as that, not as a malformed reply: %s", async (what, run) => {
+    invokeMock.mockResolvedValue({ status: "rejected", reason: "owner said no" });
+    await expect(run()).rejects.toThrow(`The ${what} was not approved: owner said no`);
+  });
+
   it("turns a gateway error into a JsonRpcError, as rpc_call did", async () => {
     invokeMock.mockRejectedValueOnce(JSON.stringify({ code: -32002, message: "bad passphrase" }));
     await expect(

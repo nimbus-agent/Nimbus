@@ -13,6 +13,13 @@ import type {
 import type { NimbusIpcClient } from "./client-types";
 import { assertShape, parseError } from "./replies";
 
+/** A gated `data.*` call answers `{ status: "rejected", reason }` in place of its result when it is declined. */
+function throwIfDeclined(raw: unknown, what: string): void {
+  if (!isRecord(raw) || raw.status !== "rejected") return;
+  const why = typeof raw.reason === "string" ? raw.reason : "no reason given";
+  throw new Error(`The ${what} was not approved: ${why}`);
+}
+
 export const dataMethods: Pick<
   NimbusIpcClient,
   | "dataGetExportPreflight"
@@ -52,6 +59,7 @@ export const dataMethods: Pick<
       passphrase: args.passphrase,
       includeIndex: args.includeIndex,
     });
+    throwIfDeclined(raw, "backup");
     const res = assertShape<DataExportResult>(
       raw,
       "data.export",
@@ -88,6 +96,7 @@ export const dataMethods: Pick<
     }).catch((e: unknown) => {
       throw parseError(e);
     });
+    throwIfDeclined(raw, "import");
     return assertShape<DataImportResult>(
       raw,
       "data.import",
@@ -99,6 +108,7 @@ export const dataMethods: Pick<
       service: args.service,
       dryRun: args.dryRun,
     });
+    throwIfDeclined(raw, "deletion");
     return assertShape<DataDeleteResult>(
       raw,
       "data.delete",

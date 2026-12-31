@@ -8,7 +8,9 @@ import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 import { agentDoorRow } from "../connectors/connector-writes/agent-door.ts";
 import { buildConnectorWritePreview } from "../connectors/connector-writes/preview.ts";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
+import type { ToolExecutor } from "../engine/executor.ts";
 import { consentDisplayPayload, formatConsentPrompt, HITL_REQUIRED } from "../engine/executor.ts";
+import type { PlannedAction } from "../engine/types.ts";
 import { LocalIndex } from "../index/local-index.ts";
 
 const FROZEN_SET = "packages/gateway/src/engine/executor/hitl-required.ts";
@@ -107,6 +109,48 @@ describe("I2 — HITL frozen-set membership", () => {
     expect(res.status).toBe("rejected");
     expect(raised).toHaveLength(1);
     expect(raised[0]).toContain("Type: extension.eval");
+  });
+
+  test("data.import is not merely listed: the import refuses without the gate, asks before it opens the bundle, and restores nothing when declined", async () => {
+    expect(HITL_REQUIRED.has("data.import")).toBe(true);
+    const { isOwnerOnlyActionType } = await import("../engine/executor/hitl-required.ts");
+    expect(isOwnerOnlyActionType("data.import")).toBe(true);
+    const { dispatchDataRpc } = await import("../ipc/data-rpc.ts");
+    const { memVault, newIndex } = await import("../../test/fixtures/data-test-helpers.ts");
+    const vault = memVault();
+    await vault.set("github.pat", "stored-before");
+    const asked: PlannedAction[] = [];
+    const declining = {
+      gate: async (action: PlannedAction) => {
+        asked.push(action);
+        return { status: "rejected" as const, reason: "owner said no" };
+      },
+    } as unknown as ToolExecutor;
+    // The bundle does not exist, so an answer means nothing tried to open it.
+    const params = {
+      bundlePath: join(tmpdir(), "nimbus-i2-no-such-bundle.tar.gz"),
+      passphrase: "pass-phrase-value",
+      recoverySeed: "seed-value",
+    };
+    const ctx = {
+      index: newIndex(),
+      vault,
+      platform: "linux" as const,
+      nimbusVersion: "0.0.0-test",
+    };
+    await expect(dispatchDataRpc("data.import", params, ctx)).rejects.toMatchObject({
+      rpcCode: -32603,
+      message: "data.import requires a toolExecutor in context",
+    });
+    const out = await dispatchDataRpc("data.import", params, { ...ctx, toolExecutor: declining });
+    expect(out).toEqual({ kind: "hit", value: { status: "rejected", reason: "owner said no" } });
+    expect(asked.map((a) => a.type)).toEqual(["data.import"]);
+    expect(asked[0]?.payload).toMatchObject({
+      bundlePath: params.bundlePath,
+      openedWith: "recovery seed",
+    });
+    expect(JSON.stringify(asked)).not.toMatch(/pass-phrase-value|seed-value/);
+    expect(await vault.get("github.pat")).toBe("stored-before");
   });
 
   test("extension.install is not merely listed: the IPC install REFUSES without the executor gate and installs nothing on a denial", async () => {

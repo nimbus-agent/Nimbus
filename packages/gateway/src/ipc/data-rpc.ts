@@ -120,6 +120,22 @@ async function handleDataImport(
     throw new DataRpcError(-32602, "Missing param: bundlePath");
   if (!isAbsolute(bundlePath))
     throw new DataRpcError(-32602, "bundlePath must be an absolute path");
+  const executor = ctx.toolExecutor;
+  if (executor === undefined) {
+    throw new DataRpcError(-32603, "data.import requires a toolExecutor in context");
+  }
+  // Asked before the bundle is opened. It names what opens the bundle, never the passphrase or seed.
+  const gateResult = await executor.gate({
+    type: "data.import",
+    payload: {
+      bundlePath,
+      openedWith: typeof recoverySeed === "string" ? "recovery seed" : "passphrase",
+      replaces: "stored credentials the backup also holds, and the index if the backup has one",
+    },
+  });
+  if (gateResult !== "proceed") {
+    return gateResult;
+  }
   ctx.notify?.("data.importProgress", { stage: "unpacking", bytesRead: 0, totalBytes: 0 });
   try {
     const result = await runDataImport({
