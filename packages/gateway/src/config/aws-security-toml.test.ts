@@ -11,24 +11,26 @@ const read = (text: string) =>
   readAwsSecurityConfig(
     mergeLayerDocs([parseLayerDoc({ kind: "base", id: "base", path: "/x" }, text)]).sections,
   );
+const NOTHING = { guardduty: false, security_hub: false, regions: [] };
 const main = (line: string) => `[aws_security]\n${line}\n`;
 const ELEVEN = Array.from({ length: 11 }, (_, i) => `"eu-west-${String(i + 1)}"`).join(", ");
 
 describe("[aws_security]", () => {
   test("nothing is read from AWS until the owner says so", () => {
-    expect(read("[deps]\nwatch_threshold = 0.5\n")).toEqual({ guardduty: false, regions: [] });
-    expect(read("[aws_security]\n")).toEqual({ guardduty: false, regions: [] });
+    expect(read("[deps]\nwatch_threshold = 0.5\n")).toEqual(NOTHING);
+    expect(read("[aws_security]\n")).toEqual(NOTHING);
   });
 
-  test("reads both keys, and Regions of every form AWS uses", () => {
+  test("reads every key, and Regions of every form AWS uses", () => {
     expect(
       read(
         main(
-          'guardduty = true\nregions = ["eu-west-1", "us-gov-west-1", "ap-southeast-2", "us-iso-east-1", "eusc-de-east-1"]',
+          'guardduty = true\nsecurity_hub = true\nregions = ["eu-west-1", "us-gov-west-1", "ap-southeast-2", "us-iso-east-1", "eusc-de-east-1"]',
         ),
       ),
     ).toEqual({
       guardduty: true,
+      security_hub: true,
       regions: ["eu-west-1", "us-gov-west-1", "ap-southeast-2", "us-iso-east-1", "eusc-de-east-1"],
     });
   });
@@ -46,7 +48,8 @@ describe("[aws_security]", () => {
     ["an option for an argument", main('regions = ["--debug"]'), /regions: "--debug" is not/],
     ["a line end after a Region", main('regions = ["eu-west-1\\n"]'), /is not an AWS Region/],
     ["one Region without a list", main('regions = "eu-west-1"'), /regions must be a list/],
-    ["an unknown key", main("security_hub = true"), /unknown key "security_hub"/],
+    ["an unknown key", main("inspector = true"), /unknown key "inspector"/],
+    ["security_hub that is no boolean", main("security_hub = 1"), /security_hub must be true or/],
     ["a second table", main("guardduty = true") + main("guardduty = false"), /redefine/],
     ["a sub-table", "[aws_security.eu]\nx = 1\n", /only one \[aws_security\] table/],
     ["a list of tables", "[[aws_security]]\nguardduty = true\n", /only one \[aws_security\] table/],
@@ -77,7 +80,7 @@ describe("loadAwsSecurityConfig", () => {
   test("gives the config, or why it was refused", () => {
     expect(load(main("guardduty = true"))).toEqual({
       kind: "ok",
-      config: { guardduty: true, regions: [] },
+      config: { ...NOTHING, guardduty: true },
     });
     expect(load(main('regions = ["x"]'))).toEqual({
       kind: "error",

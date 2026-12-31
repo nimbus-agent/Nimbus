@@ -197,6 +197,7 @@ describe("pushSchedulerMeshStops", () => {
         supplyChain: s("supply-chain"),
         awsAccess: s("aws-access"),
         guardduty: s("guardduty"),
+        securityHub: s("securityHub"),
       },
     });
     for (const stop of stops) stop();
@@ -209,6 +210,7 @@ describe("pushSchedulerMeshStops", () => {
       "supply-chain",
       "aws-access",
       "guardduty",
+      "securityHub",
     ]);
   });
 
@@ -240,6 +242,7 @@ describe("pushSchedulerMeshStops", () => {
         supplyChain: undefined,
         awsAccess: undefined,
         guardduty: undefined,
+        securityHub: undefined,
       },
     });
     for (const stop of stops) stop();

@@ -77,6 +77,7 @@ const TABLE = {
   aws_billing: AWS_SHARED,
   aws_access: AWS_SHARED,
   guardduty: AWS_SHARED,
+  securityhub: AWS_SHARED,
   azure_billing: row("shared Azure client secret", AZURE_SECRETS),
   gcp_billing: GCP_SHARED,
   bigquery_jobs: GCP_SHARED,

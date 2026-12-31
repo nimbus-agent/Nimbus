@@ -657,7 +657,7 @@
     ],
     [
       "packages/gateway/src/incident/lanes/binding.ts#str",
-      "packages/gateway/src/security/findings/projections.ts#str"
+      "packages/gateway/src/security/findings/projection-fields.ts#str"
     ],
     [
       "packages/gateway/src/index/hitl-status-v87-sql.ts#readRows",

@@ -6,6 +6,7 @@
 import type { FindingSeverity } from "../../../security/findings/normalize.ts";
 import { sourceLabel } from "../../../security/findings/rank.ts";
 import { githubCoverageLines } from "../github-alert-words.ts";
+import { SOURCE_STATE_TEXT } from "../posture-disclosures.ts";
 import { securityDisclosures } from "../security-disclosures.ts";
 import type { SecurityBrief, SecurityFindingLine, SecurityScope } from "../security-types.ts";
 import type { RenderOpts } from "./_shared.ts";
@@ -56,7 +57,7 @@ function itemIdPart(f: SecurityFindingLine): string {
 function findingLines(findings: readonly SecurityFindingLine[]): string[] {
   return findings.flatMap((f, i) => {
     const suppressed = f.status === "suppressed" ? " (suppressed)" : "";
-    const repo = f.repoUrn ?? "no repo";
+    const repo = f.repoUrn ?? f.place ?? "no repo";
     return [
       `${String(i + 1)}. **${f.severity}** ${f.title}${suppressed} — ${repo} · ${placement(f)} · ${ownership(f)}${itemIdPart(f)}`,
       `   ${f.reason}`,
@@ -95,8 +96,13 @@ function summaryBlock(b: SecurityBrief): string {
 }
 
 function topBlock(b: SecurityBrief): string {
-  if (b.top.length === 0)
-    return [SECURITY_TOP_HEADING, "", "No open findings for this target."].join("\n");
+  if (b.top.length === 0) {
+    const elsewhere = b.query.scope.kind === "all" && b.totalOpen === 0 && b.unattributed.count > 0;
+    const none = elsewhere
+      ? "No open finding names a repository: see `## Unattributed`."
+      : "No open findings for this target.";
+    return [SECURITY_TOP_HEADING, "", none].join("\n");
+  }
   const shown =
     b.topTotal > b.top.length
       ? [
@@ -122,7 +128,11 @@ function byServiceBlock(b: SecurityBrief): string {
 function fixableBlock(b: SecurityBrief): string {
   const { count, top } = b.fixableNow;
   if (count === 0) {
-    return [SECURITY_FIXABLE_HEADING, "", "No open finding has a fixed version."].join("\n");
+    const none =
+      b.unattributed.count > 0
+        ? "No open finding on a repository has a fixed version."
+        : "No open finding has a fixed version.";
+    return [SECURITY_FIXABLE_HEADING, "", none].join("\n");
   }
   const cut =
     count > top.length
@@ -137,12 +147,29 @@ function unattributedBlock(b: SecurityBrief): string {
     n === 0
       ? "No open findings are unattributed (index-wide)."
       : `${String(n)} open ${plural(n, "finding")} not attributed to any repo, index-wide (may include this target's).`;
-  return [SECURITY_UNATTRIBUTED_HEADING, "", head, ...findingLines(b.unattributed.top)].join("\n");
+  const { leftOut } = b.unattributed;
+  const hub =
+    leftOut === 0
+      ? []
+      : [
+          "",
+          `${String(leftOut)} of them ${leftOut === 1 ? "is" : "are"} from Security Hub, which names no repository: \`nimbus security\` without a target shows them, and says what of Security Hub was not read.`,
+        ];
+  return [
+    SECURITY_UNATTRIBUTED_HEADING,
+    "",
+    head,
+    ...findingLines(b.unattributed.top),
+    ...hub,
+  ].join("\n");
 }
 
 function coverageBlock(b: SecurityBrief): string {
   const sources = b.coverage.sources.map((s) => {
     const label = sourceLabel(s.source);
+    const state = s.source === "securityhub" ? b.coverage.securityHub?.state : undefined;
+    if (state === "partly_read") return `- ${label}: partly read (above it says where not)`;
+    if (state !== undefined && state !== "ok") return `- ${label} ${SOURCE_STATE_TEXT[state]}`;
     if (!s.connected) return `- ${label}: not connected`;
     return s.lastSyncMs === null
       ? `- ${label}: connected, never synced`

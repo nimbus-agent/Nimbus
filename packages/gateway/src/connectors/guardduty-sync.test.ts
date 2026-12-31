@@ -5,15 +5,12 @@ import type { StrictConfig } from "../config/strict-section.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { type SyncContext, SyncRequestFailedError, type SyncResult } from "../sync/types.ts";
 import type { AwsLimits, awsCallOf } from "./_lib/aws-cli.ts";
+import { isAwsSecurityRefusal } from "./_lib/aws-security-run.ts";
 import { createStubVault, syncTestContext } from "./connector-sync-test-helpers.ts";
 import { guarddutyRegions, type RegionReport } from "./guardduty/region-state.ts";
 import { FakeGuardduty, OWN_REGION } from "./guardduty/testing/fake-guardduty.ts";
 import { DETECTOR, finding, findingId } from "./guardduty/testing/findings.ts";
-import {
-  createGuarddutySyncable,
-  type GuarddutySyncable,
-  isAwsSecurityRefusal,
-} from "./guardduty-sync.ts";
+import { createGuarddutySyncable, type GuarddutySyncable } from "./guardduty-sync.ts";
 
 const START = Date.parse("2026-12-30T09:00:00Z");
 const MINUTE = 60_000;
@@ -36,7 +33,7 @@ let limits: AwsLimits[];
 let credentials: unknown[];
 
 const withRegions = (...regions: string[]) => {
-  config = { kind: "ok", config: { guardduty: true, regions } };
+  config = { kind: "ok", config: { guardduty: true, security_hub: false, regions } };
 };
 const contextOf = (keys: Record<string, string>) =>
   syncTestContext(db, createStubVault(keys), "guardduty");
@@ -293,7 +290,7 @@ describe("switched off", () => {
   test.each<[string, StrictConfig<AwsSecurityConfig>, RegExp]>([
     [
       "off",
-      { kind: "ok", config: { guardduty: false, regions: [] } },
+      { kind: "ok", config: { guardduty: false, security_hub: false, regions: [] } },
       /does not turn GuardDuty on/,
     ],
     ["refused", { kind: "error", message: "no such key" }, /refused: no such key/],

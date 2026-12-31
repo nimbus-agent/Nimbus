@@ -303,8 +303,8 @@ describe("projectSecurityFinding", () => {
       expect(p.packageVersion).toBeNull();
       expect(p.projectRef).toBeNull();
     }
-    // snyk, semgrep, wiz, gitguardian, the sonarqube hotspot and GitHub's three project; a sonarqube issue
+    // snyk, semgrep, wiz, gitguardian, the sonarqube hotspot, GitHub's three and Security Hub project; a sonarqube issue
     // needs type VULNERABILITY and trivy a kind.
-    expect(projected).toBe(8);
+    expect(projected).toBe(9);
   });
 });

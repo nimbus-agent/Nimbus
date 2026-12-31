@@ -3,9 +3,11 @@ import type { GapNote } from "@nimbus-dev/sdk";
 import { type FindingSource, parseForgeRepoUrn } from "../../security/findings/normalize.ts";
 import { PROJECTED_ITEM_TYPES } from "../../security/findings/projections.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
+import { type AwsSecuritySetting, awsOffGap, awsRemedy } from "./aws-security-coverage.ts";
 import { serviceFreshness } from "./briefing-sources.ts";
 import { detectMissingConnector } from "./gap-notes.ts";
 import { wholeReadRepos } from "./github-alert-coverage.ts";
+import { type HubCoverage, SECURITY_HUB } from "./securityhub-coverage.ts";
 
 const CHUNK = 500;
 
@@ -20,8 +22,9 @@ export function projectedSources(): FindingSource[] {
   return [...new Set(PROJECTED_ITEM_TYPES.map((p) => p.service))] as FindingSource[];
 }
 
-export function sourceCoverage(db: Database): SourceCoverage[] {
-  const sources = projectedSources();
+/** `hub` null: this report has nothing to do with Security Hub. */
+export function sourceCoverage(db: Database, hub: HubCoverage | null): SourceCoverage[] {
+  const sources = projectedSources().filter((s) => s !== "securityhub" || hub !== null);
   return serviceFreshness(db, sources).map((f, i) => ({
     source: sources[i] as FindingSource,
     connected: f.connected,
@@ -73,6 +76,7 @@ function count(db: Database, sql: string): number {
 
 /** Trivy runs locally with no credential: it is switched on in config, never through `connector auth`. */
 function missingScannerGap(db: Database, source: FindingSource): GapNote | null {
+  if (source === "securityhub") return null; // `securityHubGaps` says it
   const g = detectMissingConnector(db, source);
   if (g === null) return null;
   if (source === "github_security") {
@@ -89,6 +93,23 @@ function missingScannerGap(db: Database, source: FindingSource): GapNote | null 
     remediation:
       "Set `[trivy] enabled = true` in nimbus.toml, with `trivy` on PATH or `[trivy] binary` set, then restart the gateway (`nimbus stop`, then `nimbus start`): Trivy registers only at startup.",
   };
+}
+
+/** Security Hub hangs on AWS's credentials and on its own setting. */
+export function securityHubGaps(
+  db: Database,
+  hub: HubCoverage | null,
+  setting: AwsSecuritySetting,
+): GapNote[] {
+  if (hub === null) return [awsOffGap(db, SECURITY_HUB, setting)].filter((g) => g !== null);
+  if (hub.state === "ok" || hub.state === "partly_read" || hub.state === "failing") return [];
+  return [
+    {
+      category: "missing_connector",
+      detail: "Security Hub cannot be read.",
+      remediation: awsRemedy(db, SECURITY_HUB, setting),
+    },
+  ];
 }
 
 /**

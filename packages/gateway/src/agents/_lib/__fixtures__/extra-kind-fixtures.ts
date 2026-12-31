@@ -38,6 +38,7 @@ export const SECURITY_LINE: SecurityFindingLine = {
   services: ["pay"],
   sharedRepo: false,
   owners: ["team-a"],
+  place: null,
   fileOwner: null,
   packageKey: "npm:lodash",
   fixedVersion: "4.17.21",
@@ -71,7 +72,7 @@ export function buildSecurityFixture(over: Partial<SecurityBrief> = {}): Securit
       },
     ],
     fixableNow: { count: 1, top: [SECURITY_LINE] },
-    unattributed: { count: 0, top: [] },
+    unattributed: { count: 0, leftOut: 0, top: [] },
     coverage: {
       sources: [
         { source: "snyk", connected: true, lastSyncMs: 86_400_000 },
@@ -79,6 +80,7 @@ export function buildSecurityFixture(over: Partial<SecurityBrief> = {}): Securit
       ],
       reposWithoutFindings: [],
       github: null,
+      securityHub: null,
     },
     ...over,
   };

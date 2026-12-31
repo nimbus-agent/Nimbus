@@ -49,18 +49,24 @@ describe("handleConnectorAuth — aws", () => {
     assertSchedulerRow(db, "aws");
   });
 
-  test("another sign-in lets GuardDuty's sync begin afresh: it may be another account", async () => {
-    localIndex.ensureConnectorSchedulerRegistration("guardduty", 300_000, 0);
-    const cursor = () =>
-      db.query("SELECT cursor FROM scheduler_state WHERE service_id = 'guardduty'").get();
-    setSchedulerCursor(db, "guardduty", "nimbus-gd1:abc");
-    await expect(
-      handleConnectorAuth(makeCtx({ service: "aws" }, vault, localIndex)),
-    ).rejects.toThrow("Missing AWS credentials");
-    expect(cursor()).toEqual({ cursor: "nimbus-gd1:abc" });
-    await handleConnectorAuth(makeCtx({ service: "aws", awsProfile: "work" }, vault, localIndex));
-    expect(cursor()).toEqual({ cursor: null });
-  });
+  test.each([
+    ["guardduty", "nimbus-gd1:abc"],
+    ["securityhub", "nimbus-hub1:abc"],
+  ])(
+    "another sign-in lets the sync of %s begin afresh: it may be another account",
+    async (id, old) => {
+      localIndex.ensureConnectorSchedulerRegistration(id, 300_000, 0);
+      const cursor = () =>
+        db.query("SELECT cursor FROM scheduler_state WHERE service_id = ?").get(id);
+      setSchedulerCursor(db, id, old);
+      await expect(
+        handleConnectorAuth(makeCtx({ service: "aws" }, vault, localIndex)),
+      ).rejects.toThrow("Missing AWS credentials");
+      expect(cursor()).toEqual({ cursor: old });
+      await handleConnectorAuth(makeCtx({ service: "aws", awsProfile: "work" }, vault, localIndex));
+      expect(cursor()).toEqual({ cursor: null });
+    },
+  );
 
   test("happy path: access-key pair with profile only (no region) writes aws.profile and clears aws.default_region", async () => {
     await vault.set("aws.default_region", "old-region");

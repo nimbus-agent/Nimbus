@@ -1,4 +1,4 @@
-// `[aws_security]` as both reports read it: from the owner's file, at every call.
+// `[aws_security]` as the reports read it: from the owner's file, at every call.
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -44,6 +44,15 @@ test.each([
   const on = await brief(method, params, "[aws_security]\nguardduty = true\n");
   expect(on).toContain("GuardDuty is not connected");
   expect(await brief(method, params, "[aws_security]\ntypo = 1\n")).toContain(
+    "nimbus config explain aws_security",
+  );
+});
+
+test.each(["agents.posture", "agents.security"])("%s reads `security_hub` too", async (method) => {
+  expect(await brief(method, {}, "")).toContain("AWS Security Hub is switched off");
+  const on = await brief(method, {}, "[aws_security]\nsecurity_hub = true\n");
+  expect(on).toContain("Security Hub is not connected");
+  expect(await brief(method, {}, "[aws_security]\ntypo = 1\n")).toContain(
     "nimbus config explain aws_security",
   );
 });

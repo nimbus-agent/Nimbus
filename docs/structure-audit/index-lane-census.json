@@ -7,8 +7,8 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 880,
-    "writes": 168,
+    "reads": 888,
+    "writes": 169,
     "unmatchedItemReads": 109,
     "totalAbsence": 51,
     "partialCoverage": 58,
@@ -1473,7 +1473,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 83
+      "line": 85
     },
     {
       "table": "item",
@@ -4581,21 +4581,28 @@
       "kind": "metadata-key",
       "value": "severity",
       "file": "packages/gateway/src/agents/_lib/posture-guardduty.ts",
-      "line": 53
+      "line": 29
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/agents/_lib/posture-guardduty.ts",
-      "line": 54
+      "line": 30
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "first_seen_ms",
       "file": "packages/gateway/src/agents/_lib/posture-guardduty.ts",
-      "line": 55
+      "line": 31
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "exploit_available",
+      "file": "packages/gateway/src/agents/_lib/posture-securityhub.ts",
+      "line": 46
     },
     {
       "table": "item",
@@ -4635,23 +4642,44 @@
     {
       "table": "item",
       "kind": "type",
-      "value": "k8s_workload",
+      "value": "finding",
       "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
-      "line": 84
+      "line": 77
     },
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "context",
+      "value": "account_id",
       "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
-      "line": 83
+      "line": 76
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "account_name",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 76
     },
     {
       "table": "item",
       "kind": "type",
       "value": "k8s_workload",
       "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
-      "line": 173
+      "line": 95
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "context",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 94
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "k8s_workload",
+      "file": "packages/gateway/src/agents/_lib/posture-sources.ts",
+      "line": 184
     },
     {
       "table": "graph_entity",
@@ -4686,14 +4714,14 @@
       "kind": "metadata-key",
       "value": "closed_at",
       "file": "packages/gateway/src/agents/_lib/security-incident-queries.ts",
-      "line": 188
+      "line": 189
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "resolved_at",
       "file": "packages/gateway/src/agents/_lib/security-incident-queries.ts",
-      "line": 190
+      "line": 191
     },
     {
       "table": "item",
@@ -4778,6 +4806,34 @@
       "value": "resource_service",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
       "line": 98
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "resource_name",
+      "file": "packages/gateway/src/agents/_lib/security-queries.ts",
+      "line": 186
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "account_name",
+      "file": "packages/gateway/src/agents/_lib/security-queries.ts",
+      "line": 187
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "account_id",
+      "file": "packages/gateway/src/agents/_lib/security-queries.ts",
+      "line": 187
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "region",
+      "file": "packages/gateway/src/agents/_lib/security-queries.ts",
+      "line": 188
     },
     {
       "table": "graph_entity",
@@ -8339,6 +8395,35 @@
       "line": 130
     },
     {
+      "service": "securityhub",
+      "itemType": "finding",
+      "metadataKeys": [
+        "kind",
+        "severity",
+        "account_id",
+        "account_name",
+        "read_region",
+        "control_id",
+        "product_name",
+        "first_seen_ms",
+        "updated_ms",
+        "text_hash",
+        "region",
+        "resource_id",
+        "resource_type",
+        "resource_name",
+        "resource_service",
+        "advisory_ids",
+        "pkg_name",
+        "installed_version",
+        "fixed_version",
+        "package_manager",
+        "exploit_available"
+      ],
+      "file": "packages/gateway/src/connectors/securityhub/hub-mapping.ts",
+      "line": 107
+    },
+    {
       "service": "__UNRESOLVED__",
       "itemType": "alert",
       "metadataKeys": [
@@ -8429,7 +8514,7 @@
         "access_key_last4"
       ],
       "file": "packages/gateway/src/connectors/guardduty/threat-mapping.ts",
-      "line": 197
+      "line": 187
     },
     {
       "service": "google_drive",
@@ -9220,7 +9305,7 @@
       "kind": "metadata-key",
       "value": "end_ms",
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 83,
+      "line": 85,
       "matchState": "unmatched"
     },
     {
@@ -9977,11 +10062,11 @@
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 187
+      "line": 189
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 220
+      "line": 222
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",
@@ -10101,7 +10186,7 @@
     },
     {
       "file": "packages/gateway/src/agents/_lib/posture-guardduty.ts",
-      "line": 85
+      "line": 61
     },
     {
       "file": "packages/gateway/src/agents/_lib/negotiate/lanes-work.ts",

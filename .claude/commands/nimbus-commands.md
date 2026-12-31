@@ -408,7 +408,7 @@ Each predicate **refuses** — exit `1` with a structured `missing_substrate` do
 nimbus changelog [--service <name>] [--since <duration>] [--format markdown|slack|plain] [--json]   # IPC: agents.changelog
 nimbus standup [--since <duration>] [--format markdown|slack|plain] [--json]                        # IPC: agents.standup
 nimbus security [<target>] [--service <id>|--repo <repo>|--team <owner>] [--severity <level>] [--limit <n>] [--include-suppressed] [--json]   # IPC: agents.security (scan/help/triage are reserved words)
-nimbus posture [<target>] [--severity <level>] [--limit <n>] [--json]   # IPC: agents.posture ([posture.target.<id>], else a Wiz account, else the cluster context; GuardDuty's threats need [aws_security] guardduty = true)
+nimbus posture [<target>] [--severity <level>] [--limit <n>] [--json]   # IPC: agents.posture ([posture.target.<id>], else a Wiz account, else the cluster context; GuardDuty's threats and Security Hub's findings need [aws_security] guardduty / security_hub = true)
 nimbus supply-chain <owner/name|service|release file> [--json]   # IPC: agents.supplyChain (repositories listed in [supply_chain] repos)
 nimbus access unused [<policy|user|role|group>] [--json]         # IPC: agents.accessReview (needs [access_review] aws = true)
 nimbus incident security <id> [--since <1h..90d>] [--json]       # IPC: agents.securityIncident (FireHydrant, PagerDuty, Jira, Wiz, GuardDuty, GitGuardian or Okta event id)

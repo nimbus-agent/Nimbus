@@ -5,6 +5,7 @@
 // and the handler itself serves only a `cli` or `ui` caller (the owner-write kinds; `editor`, `mcp`,
 // `unknown` and the rest are refused before any work, and so is a call with no caller).
 
+import { awsSecuritySettingOf } from "../../agents/_lib/aws-security-coverage.ts";
 import { resolveSecurityScope } from "../../agents/_lib/security-queries.ts";
 import { emitSecurityBrief } from "../../agents/security.ts";
 import { loadNimbusSecurityFromConfigDir } from "../../config/nimbus-toml.ts";
@@ -35,6 +36,7 @@ export async function handleSecurity(
     db: ctx.db,
     views,
     projectRepos,
+    securityHub: awsSecuritySettingOf(ctx.configDir, "security_hub"),
     notify: ctx.notify,
     sessionId: newSessionId("security"),
     ...(ctx.runner === undefined ? {} : { runner: ctx.runner }),

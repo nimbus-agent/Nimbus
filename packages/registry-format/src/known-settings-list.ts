@@ -300,7 +300,7 @@ const DATA_AND_SECURITY: readonly KnownSetting[] = [
   tomlTable("access_review", "aws", "unused_days", "ignore"),
   entry("access_review.terraform", true, ["account", "repo", "base", "files"], { toml: true }),
   table("time", "week_start"),
-  tomlTable("aws_security", "guardduty", "regions"),
+  tomlTable("aws_security", "guardduty", "security_hub", "regions"),
   table("trivy", "enabled", "binary", "offline", "timeout_seconds"),
   named("posture.target.*", "rest", "accounts", "wiz_projects", "repos", "cluster", "criticality"),
   table("deps", "watch_threshold"),

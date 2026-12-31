@@ -44,7 +44,7 @@ type WizRow = {
   metadata: string | null;
 };
 
-const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+export const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 // lane-census: scope=issue service=wiz
 function wizAccounts(db: Database): { id: string | null; name: string | null }[] {
@@ -69,9 +69,20 @@ function guarddutyAccounts(db: Database): { id: string | null; name: null }[] {
   return rows.map((r) => ({ id: str(r.id), name: null }));
 }
 
-/** Every account on an indexed Wiz issue or GuardDuty threat, open or not: it can be asked for after its last one closed. */
+// lane-census: scope=finding service=securityhub
+function hubAccounts(db: Database): { id: string | null; name: string | null }[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT json_extract(metadata, '$.account_id') AS id, json_extract(metadata, '$.account_name') AS name
+         FROM item WHERE service = 'securityhub' AND type = 'finding' AND json_valid(metadata)`,
+    )
+    .all() as { id: unknown; name: unknown }[];
+  return rows.map((r) => ({ id: str(r.id), name: str(r.name) }));
+}
+
+/** Every account on an indexed Wiz issue, Security Hub finding or GuardDuty threat, open or not: it can be asked for after its last one closed. */
 export function indexedAccounts(db: Database): { id: string | null; name: string | null }[] {
-  return [...wizAccounts(db), ...guarddutyAccounts(db)].filter(
+  return [...wizAccounts(db), ...hubAccounts(db), ...guarddutyAccounts(db)].filter(
     (r) => r.id !== null || r.name !== null,
   );
 }
@@ -298,7 +309,7 @@ export function connectorState(
 
 export function sourceState(
   db: Database,
-  source: Exclude<PostureSource, "guardduty">,
+  source: Exclude<PostureSource, "guardduty" | "securityhub">,
   trivyEnabled: boolean,
 ): { state: PostureSourceState; lastSyncMs: number | null } {
   const known = connectorState(db, source);

@@ -51,7 +51,7 @@ beforeEach(() => {
   });
   const awsCall: typeof awsCallOf = () => (args) => aws.run(args);
   const syncable = createGuarddutySyncable({
-    config: () => ({ kind: "ok", config: { guardduty: true, regions: [] } }),
+    config: () => ({ kind: "ok", config: { guardduty: true, security_hub: false, regions: [] } }),
     awsCall,
     now: () => now,
   });

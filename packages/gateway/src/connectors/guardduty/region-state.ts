@@ -2,12 +2,11 @@
 // where it goes on. The reports read it too, so that a Region nobody could read is never taken for one without
 // threats. Pure.
 
-import { isAwsRegion } from "../../config/aws-security-toml.ts";
+import { carryRegions, isRegionName, nullOr, OLD_AFTER_MS } from "../_lib/aws-security-run.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
 import { isGuarddutyId } from "./threat-mapping.ts";
 
 const CURSOR_PREFIX = "nimbus-gd1:";
-const OLD_AFTER_MS = 48 * 60 * 60_000;
 
 const REGION_STATES = [
   "read",
@@ -60,13 +59,6 @@ export function encodeRegions(memory: readonly RegionMemory[]): string {
   return encodeNimbusJsonCursor(CURSOR_PREFIX, { regions: memory });
 }
 
-/** `value` when it is null or passes `ok`; undefined when it is damaged. */
-function nullOr<T>(value: unknown, ok: (v: unknown) => v is T): T | null | undefined {
-  return value === null || ok(value) ? value : undefined;
-}
-
-const isRegionName = (v: unknown): v is string => typeof v === "string" && isAwsRegion(v);
-
 function decodeRegion(raw: unknown, nowMs: number): RegionMemory | null {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const isTime = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= nowMs;
@@ -116,20 +108,6 @@ export function decodeRegions(
   return regions.flatMap((r) => decodeRegion(r, nowMs) ?? []);
 }
 
-/** The memory for the Regions in the settings, none of them meaning the profile's own. */
-export function carryRegions(
-  before: readonly RegionMemory[] | null,
-  regions: readonly string[],
-): readonly RegionMemory[] {
-  const wanted: readonly (string | null)[] = regions.length === 0 ? [null] : regions;
-  return wanted.map((region) => before?.find((r) => r.region === region) ?? unreadRegion(region));
-}
-
-/** Those never tried, then the one tried longest ago. */
-export function turnOrder(memory: readonly RegionMemory[]): readonly RegionMemory[] {
-  return memory.toSorted((a, b) => (a.attemptMs ?? -1) - (b.attemptMs ?? -1));
-}
-
 export type RegionReport = {
   /** Null: the profile's own Region, before a run found its name. */
   readonly name: string | null;
@@ -145,7 +123,7 @@ export function guarddutyRegions(
   regions: readonly string[],
   nowMs: number,
 ): readonly RegionReport[] {
-  return carryRegions(decodeRegions(cursor, nowMs), regions).map((r) => {
+  return carryRegions(decodeRegions(cursor, nowMs), regions, unreadRegion).map((r) => {
     const answeredMs = r.state === "no_detector" ? r.attemptMs : r.completeMs;
     const answered = wasRead(r.state) || r.state === "no_detector";
     const old = answered && nowMs - (answeredMs ?? 0) > OLD_AFTER_MS;

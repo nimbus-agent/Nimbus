@@ -28,6 +28,7 @@ function exploitabilityOf(f: PostureFinding): PostureFactor {
   if (f.source === "guardduty" || f.wizType === "THREAT_DETECTION")
     return known(2, "threat detected");
   if (f.wizType === "TOXIC_COMBINATION") return known(1.5, "toxic combination");
+  if (f.knownExploit === true) return known(1.5, "known exploit");
   if (f.source === "wiz" && f.wizType === null) return unknown("no issue type");
   return known(1, "no exploit signal");
 }

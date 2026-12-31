@@ -1,13 +1,16 @@
 // The posture brief's interleaved disclosures (I31): everything that kept a finding from being read stands above
 // `## Summary`, where a rewrite cannot reach it. The renderer and `brief-contract.ts` both call `postureDisclosures`.
 
+import { awsRegionsLine } from "./aws-security-coverage.ts";
 import type { Disclosure } from "./brief-disclosures.ts";
-import { regionsNotReadLine } from "./guardduty-coverage.ts";
+import { GUARDDUTY } from "./guardduty-coverage.ts";
 import type { PostureBrief, PostureSource, PostureSourceState } from "./posture-types.ts";
+import { SECURITY_HUB } from "./securityhub-coverage.ts";
 
 export const POSTURE_SOURCE_LABELS: Readonly<Record<PostureSource, string>> = {
   wiz: "Wiz",
   guardduty: "GuardDuty",
+  securityhub: "Security Hub",
   kubernetes: "Kubernetes",
   trivy: "Trivy",
 };
@@ -25,13 +28,17 @@ export const SOURCE_STATE_TEXT: Readonly<
   failing: "failed at its last sync",
 };
 
-function sourceLine(s: PostureBrief["coverage"]["sources"][number]): string | null {
+/** What is wrong with a source, in one sentence, or null. */
+export function sourceStateLine(
+  label: string,
+  s: { readonly state: PostureSourceState; readonly lastSyncMs: number | null },
+): string | null {
   if (s.state === "ok" || s.state === "partly_read") return null;
   const what =
     s.lastSyncMs === null
       ? "its findings may be absent or incomplete"
       : `its findings are from ${new Date(s.lastSyncMs).toISOString().slice(0, 10)} or older, or absent`;
-  return `${POSTURE_SOURCE_LABELS[s.source]} ${SOURCE_STATE_TEXT[s.state]}: ${what}.`;
+  return `${label} ${SOURCE_STATE_TEXT[s.state]}: ${what}.`;
 }
 
 function wizWalkLine(walk: PostureBrief["coverage"]["wizOpenWalk"]): string | null {
@@ -49,27 +56,27 @@ function counted(n: number, one: string, many: string): string | null {
   return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
 }
 
-type UnplacedBy = PostureBrief["coverage"]["guarddutyUnplacedBy"];
+type UnplacedBy = PostureBrief["coverage"]["awsUnplacedBy"];
 
-const UNPLACED_REMEDY: Readonly<Record<UnplacedBy, string>> = {
-  project: "GuardDuty does not know Wiz projects",
+const UNPLACED_REMEDY: Readonly<Record<Exclude<UnplacedBy, "project">, string>> = {
   name: "write the 12-digit id into `accounts`",
   asked_name: "ask for the account by its 12-digit id",
 };
 
-function unplacedThreatsLine(c: PostureBrief["coverage"]): string | null {
-  const remedy = UNPLACED_REMEDY[c.guarddutyUnplacedBy];
+/** `what` is one of the service's findings, such as "GuardDuty threat". */
+function unplacedLine(label: string, what: string, n: number, by: UnplacedBy): string | null {
+  const remedy = by === "project" ? `${label} does not know Wiz projects` : UNPLACED_REMEDY[by];
   const [one, many] =
-    c.guarddutyUnplacedBy === "project"
+    by === "project"
       ? ["an account that `accounts` does not name", "accounts that `accounts` does not name"]
       : [
           "an account that is known only by its number",
           "accounts that are known only by their number",
         ];
   return counted(
-    c.guarddutyUnplaced,
-    `open GuardDuty threat is in ${one}, so it may belong here and is not shown: ${remedy}.`,
-    `open GuardDuty threats are in ${many}, so they may belong here and are not shown: ${remedy}.`,
+    n,
+    `open ${what} is in ${one}, so it may belong here and is not shown: ${remedy}.`,
+    `open ${what}s are in ${many}, so they may belong here and are not shown: ${remedy}.`,
   );
 }
 
@@ -77,15 +84,17 @@ export function postureDisclosures(b: Pick<PostureBrief, "coverage">): readonly 
   const c = b.coverage;
   const lack = c.wizUnplacedLack;
   const lines = [
-    ...c.sources.map(sourceLine),
-    regionsNotReadLine(c.guarddutyNotRead),
+    ...c.sources.map((s) => sourceStateLine(POSTURE_SOURCE_LABELS[s.source], s)),
+    awsRegionsLine(GUARDDUTY, c.guarddutyNotRead),
+    awsRegionsLine(SECURITY_HUB, c.securityHubNotRead),
     wizWalkLine(c.wizOpenWalk),
     counted(
       c.wizUnplaced,
       `open Wiz finding has no ${lack}, so it may belong here and is not shown.`,
       `open Wiz findings have no ${lack}, so they may belong here and are not shown.`,
     ),
-    unplacedThreatsLine(c),
+    unplacedLine("GuardDuty", "GuardDuty threat", c.guarddutyUnplaced, c.awsUnplacedBy),
+    unplacedLine("Security Hub", "Security Hub finding", c.securityHubUnplaced, c.awsUnplacedBy),
     counted(
       c.uncheckedWorkloads,
       "workload was indexed without its security checks and is not judged.",

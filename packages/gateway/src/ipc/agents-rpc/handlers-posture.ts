@@ -2,7 +2,7 @@
 // is resolved here so an unknown one is `-32602` before any work, and only a `cli` or `ui` caller is served: the method is
 // in `EXTERNAL_EXCLUDED_AGENT_METHODS` and `FORBIDDEN_OVER_LAN`, and its notifications are unicast.
 
-import { guarddutySettingOf } from "../../agents/_lib/guardduty-coverage.ts";
+import { awsSecuritySettingOf } from "../../agents/_lib/aws-security-coverage.ts";
 import { resolvePostureScope } from "../../agents/_lib/posture-scope.ts";
 import { indexedAccounts } from "../../agents/_lib/posture-sources.ts";
 import type { PostureService } from "../../agents/_lib/posture-types.ts";
@@ -68,7 +68,8 @@ export async function handlePosture(
         ? {}
         : loadNimbusSecurityFromConfigDir(configDir).securityProjectRepos,
     trivyEnabled: configDir === undefined || loadNimbusTrivyFromConfigDir(configDir).enabled,
-    guardduty: guarddutySettingOf(configDir),
+    guardduty: awsSecuritySettingOf(configDir, "guardduty"),
+    securityHub: awsSecuritySettingOf(configDir, "security_hub"),
     accountsNamed: new Set(named.map((a) => a.id)).size,
     notify: ctx.notify,
     sessionId: newSessionId("posture"),

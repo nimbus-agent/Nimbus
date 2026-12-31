@@ -242,6 +242,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   aws_billing: hasUsableAwsCredentials,
   aws_access: hasUsableAwsCredentials,
   guardduty: hasUsableAwsCredentials,
+  securityhub: hasUsableAwsCredentials,
   // Phase 7 slice 12a: configured whenever the Azure service principal exists; a missing `[cost.azure]` shows as a stated gap.
   azure_billing: hasAzureCredentials,
   // Phase 7 slice 13: configured whenever GCP credentials exist; a missing `[cost.gcp]` shows as a stated gap.

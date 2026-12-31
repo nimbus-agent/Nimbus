@@ -8,6 +8,7 @@ import type {
 } from "../../security/findings/normalize.ts";
 
 import type { GithubAlertCoverage } from "./github-alert-coverage.ts";
+import type { HubCoverage } from "./securityhub-coverage.ts";
 
 /** What `agents.security` accepts; at most one of `target`, `service`, `repo`, `team`. */
 export type SecurityInput = {
@@ -42,6 +43,8 @@ export type SecurityFindingLine = {
   score: number;
   reason: string;
   repoUrn: string | null;
+  /** Resource, account and Region of a finding that names no repository; null where its source does not say. */
+  place: string | null;
   services: readonly string[];
   sharedRepo: boolean;
   owners: readonly string[];
@@ -78,11 +81,19 @@ export type SecurityBrief = {
   }[];
   /** `count` = every open fixable group in scope; `top` is cut at the limit. */
   fixableNow: { count: number; top: readonly SecurityFindingLine[] };
-  unattributed: { count: number; top: readonly SecurityFindingLine[] };
+  unattributed: {
+    /** Every open one, index-wide. */
+    count: number;
+    top: readonly SecurityFindingLine[];
+    /** How many of them are Security Hub's and not in `top`: a report about a target does not list those. */
+    leftOut: number;
+  };
   coverage: {
     sources: readonly { source: FindingSource; connected: boolean; lastSyncMs: number | null }[];
     reposWithoutFindings: readonly string[];
     /** What GitHub's own alerts were read of; null when it is not connected or the target has no GitHub repository. */
     github: GithubAlertCoverage | null;
+    /** How Security Hub was read; null for a report about a target, and when it is off and nothing of it is stored. */
+    securityHub: HubCoverage | null;
   };
 };

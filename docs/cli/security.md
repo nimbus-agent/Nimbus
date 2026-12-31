@@ -82,7 +82,7 @@ nimbus posture aws-prod --severity high --limit 10 --json
 
 ```toml
 [posture.target.aws-prod]
-accounts = ["123456789012"]       # account, subscription or project ids or names, as Wiz reports them; for GuardDuty the 12-digit id
+accounts = ["123456789012"]       # account, subscription or project ids or names, as Wiz reports them; for GuardDuty and Security Hub the 12-digit id
 wiz_projects = ["Payments"]       # Wiz project ids or names; widens accounts
 repos = ["github:acme/infra"]     # the infrastructure-as-code repositories
 cluster = true                    # the cluster of the connected Kubernetes connector
@@ -91,32 +91,38 @@ criticality = "high"              # high | medium | low, where Wiz gives no busi
 
 Every key is optional, but a target must name at least one thing to cover. A bad entry in any `[posture.target.*]` table refuses the command and names the entry: it is never skipped, since a target that covered less than you wrote would show fewer risks than there are. Names match without regard to case; one that fits two names only by case is refused.
 
-**Lanes.** Each finding is in one: *runtime* (Wiz threat detections, [GuardDuty's threats](#aws-security-services-aws_security), and Kubernetes Deployments that run privileged or as root, share the host's network or process namespace, mount a host path or add `SYS_ADMIN`), *cloud* (every other open Wiz finding) and *infrastructure as code* (open Trivy misconfigurations in the target's repositories, which does not prove they are deployed). Dependency, code and secret findings stay in `nimbus security <repo>`.
+**Lanes.** Each finding is in one: *runtime* (Wiz threat detections, [GuardDuty's threats](#aws-security-services-aws_security), and Kubernetes Deployments that run privileged or as root, share the host's network or process namespace, mount a host path or add `SYS_ADMIN`), *cloud* (every other open Wiz finding, and [what AWS Security Hub reports](#aws-security-services-aws_security)) and *infrastructure as code* (open Trivy misconfigurations in the target's repositories, which does not prove they are deployed). Dependency, code and secret findings stay in `nimbus security <repo>`.
 
-**The score** is severity (10, 6, 3, 1, 0) × exploitability (2 for a detected threat, 1.5 for a toxic combination, else 1) × blast radius (1 plus a tenth per service that depends on the affected one through `depends_on`, up to 2) × criticality (1.5, 1 or 0.7). A cloud resource or workload is tied to a service by its service tag or label. A factor that cannot be known counts as 1 and is printed as unknown.
+**The score** is severity (10, 6, 3, 1, 0) × exploitability (2 for a detected threat, 1.5 for a toxic combination or a vulnerability with a known exploit, else 1) × blast radius (1 plus a tenth per service that depends on the affected one through `depends_on`, up to 2) × criticality (1.5, 1 or 0.7). A cloud resource or workload is tied to a service by its service tag or label. A factor that cannot be known counts as 1 and is printed as unknown.
 
-**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, each AWS Region GuardDuty was not read whole in, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, repositories the last Trivy scan did not read whole, and misconfigurations in a clone with no known repository (name it under `[security.project_repos]`). With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
+**What is missing is said first.** Above the summary, the brief names each source that is off, not connected, paused, refused, failing or never synced, each AWS Region GuardDuty or Security Hub was not read whole in, a Wiz sync that stopped before the last open issue, findings with no account, workloads without checks, repositories the last Trivy scan did not read whole, and misconfigurations in a clone with no known repository (name it under `[security.project_repos]`). With any of those and no finding it says "Nothing found in what could be read", never "No open risks".
 
 **Stated bounds.** Not run against a real Wiz tenant. One cluster, Deployments only. No identity over-permissions and no attack paths. **Local socket only**, with every restriction of `nimbus security`: not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, served only to a `cli` or `ui` connection, rewritten by a local model only.
 
 ## AWS security services (`[aws_security]`)
 
-Every five minutes Nimbus reads the threats [Amazon GuardDuty](https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html) found in your account. `nimbus posture` ranks the open ones, and [`nimbus incident security`](./supply-chain.md#okta-and-firehydrant) starts from one of them: `nimbus incident security guardduty:<finding id>`. **It only reads.** It uses the stored `aws` credential and the `aws` command, and needs no Vault key of its own.
+Nimbus can read two of AWS's own security services: Amazon GuardDuty, which finds threats, and AWS Security Hub, which finds failed checks and vulnerabilities. **It only reads.** It uses the stored `aws` credential and the `aws` command, and needs no Vault key of its own.
 
-**Off by default:**
+**Off by default, each by itself:**
 
 ```toml
 [aws_security]
 guardduty = true
+security_hub = true
 regions = ["eu-west-1", "us-east-1"]
 ```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `guardduty` | `false` | Read GuardDuty. Turning it on needs a gateway restart. After you turn it off the next run stops, and the reports say that the source is off. At the gateway's next start the open threats are closed as no longer watched; turned on again, Nimbus reads everything open afresh. |
-| `regions` | `[]` | The AWS Regions to read, at most ten. Empty: the Region stored with the credential, else the one of the AWS profile. A change counts from the next run. A threat of a Region you take out is closed as no longer watched. |
+| `security_hub` | `false` | Read Security Hub. Turning it on or off counts from the next start of the gateway; until then a run stops and the reports say that the source is off. When it is off, that start deletes the findings Nimbus had read, because nobody would notice any more that one was repaired. |
+| `regions` | `[]` | The AWS Regions to read, at most ten, for both. Empty: the Region stored with the credential, else the one of the AWS profile. A change counts from the next run. A threat of a Region you take out is closed as no longer watched, and Security Hub's findings from there are deleted. |
 
-A section with a mistake in it is refused whole, and `nimbus config explain aws_security` names the mistake. A mistake, like switching it off, pauses the connector at its next run: after you mend it, restart the gateway or run `nimbus connector resume guardduty`. A role pack cannot set it.
+A section with a mistake in it is refused whole, and `nimbus config explain aws_security` names the mistake. A mistake, like switching it off, pauses the connector at its next run: after you mend it, restart the gateway or run `nimbus connector resume guardduty` (or `securityhub`). A role pack cannot set it.
+
+### GuardDuty
+
+Every five minutes Nimbus reads the threats [Amazon GuardDuty](https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html) found in your account. `nimbus posture` ranks the open ones, and [`nimbus incident security`](./supply-chain.md#okta-and-firehydrant) starts from one of them: `nimbus incident security guardduty:<finding id>`.
 
 **What the credential must be allowed to do:** `guardduty:ListDetectors`, `guardduty:ListFindings` and `guardduty:GetFindings`. GuardDuty itself must be switched on in each Region. In an administrator account it lists the threats of the member accounts too.
 
@@ -129,6 +135,20 @@ A section with a mistake in it is refused whole, and `nimbus config explain aws_
 **What could not be read is said first.** Above the summary a report names each Region that was not read whole, with the reason: not allowed, failed, GuardDuty is not switched on there, not read yet, last read more than two days ago, more open threats than one read takes, or findings Nimbus could not read.
 
 **Stated bounds.** Of each Region the 1,000 most severe open threats are read, at first and once a day; in between only what changed. An archived threat is noticed at the next run with up to 100 open threats in a Region, later with more. One that is taken out of the archive again without any new activity is open here again within a day. A run begins no further Region after two minutes; the next run goes on there. In `nimbus posture` an account that Wiz does not name is known by its number only, and GuardDuty does not know Wiz projects; the report counts the threats it cannot place for that reason. Tried with the real `aws` program against a stand-in server; it has not been run against a real AWS account yet.
+
+### Security Hub
+
+Every hour Nimbus reads the open findings of [AWS Security Hub](https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html) (Security Hub CSPM) that are rated medium, high or critical, of two sorts: **checks that failed** (for example a bucket that is open to everybody) and **vulnerabilities** (from Amazon Inspector and other products that report to it). `nimbus posture` ranks them among the cloud risks. `nimbus security` lists them under `## Unattributed`, because Security Hub names a resource and never a repository: each line says which resource, account and Region. A report about one repository, service or team only says how many there are.
+
+**What the credential must be allowed to do:** `securityhub:GetFindings`. Security Hub must be switched on in each Region you name. In a Region that collects the findings of others, and in an administrator account, theirs are included.
+
+**What is stored of a finding:** its title and up to 300 characters of the description, severity, times, account number and name, Region, the kind, id and name of the resource and its `service` tag, the control's id, the product that reported it, and of a vulnerability its CVE ids, one package with the installed and the fixed version, and whether an exploit is known. Notes, your own fields and the details of the resource are not stored. Like a Wiz finding, it is an item of the index, so whoever may search your index can find it.
+
+**When a finding goes:** at the next run, when Security Hub no longer lists it as open (repaired, suppressed or resolved there). A Region that is not allowed, failed or was not reached keeps what Nimbus had. Three things delete findings that may still be open: Security Hub is switched off in a Region, the Region leaves the settings, or the Region has more open findings than one read takes, and then those that no longer fit. The reports say the first and the last of them.
+
+**What could not be read is said first**, as for GuardDuty: not allowed, failed, Security Hub is not switched on there, not read yet, last read more than two days ago, findings Nimbus could not read, or more open findings than one read takes, and then down to which severity they were read whole.
+
+**Stated bounds.** Of each Region at most 2,000 findings are read, critical ones first, then high, then medium, and within a severity those that changed last. Low and informational ones are not read, nor are threats that other products report to Security Hub: GuardDuty is read directly. Security Hub's sample findings are left out. A check that several standards ask for is listed once per resource. A finding that Wiz reports too is listed twice, because their rules have no name in common. There is no link to the AWS console. `[security.project_repos]` cannot give a finding of Security Hub a repository. "Open N days" counts from the day Nimbus first saw it. A run begins no further Region after ten minutes; the next run goes on there. The newer Security Hub with its own finding format is not read. Tried with the real `aws` program against a stand-in server; it has not been run against a real AWS account yet.
 
 ## `nimbus security triage`
 

@@ -21,6 +21,7 @@ export const SHARED_CREDENTIAL_GRANTS = {
   aws_billing: ["aws"],
   aws_access: ["aws"],
   guardduty: ["aws"],
+  securityhub: ["aws"],
   azure_billing: ["azure"],
   gcp_billing: ["gcp"],
   bigquery_jobs: ["gcp"],

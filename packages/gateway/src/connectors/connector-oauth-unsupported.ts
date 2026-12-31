@@ -23,6 +23,7 @@ export const SIGN_IN_DETAILS: Partial<Record<ConnectorServiceId, string>> = {
   aws_billing: "uses the same AWS credentials as aws",
   aws_access: "uses the same AWS credentials as aws",
   guardduty: "uses the same AWS credentials as aws",
+  securityhub: "uses the same AWS credentials as aws",
   azure_billing: "uses the same service principal as azure",
   gcp_billing: "uses the same GCP credentials as gcp",
   bigquery_jobs: "uses the same GCP credentials as gcp",

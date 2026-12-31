@@ -8,14 +8,14 @@ import { runPosture } from "../posture.ts";
 import { guarddutySynced, ON, readAt, threat } from "./__fixtures__/guardduty-seed.ts";
 import { synced, wiz } from "./__fixtures__/posture-seed.ts";
 import { DAY, freshDb, NOW, UNESCAPED_LINK } from "./__fixtures__/security-seed.ts";
+import type { AwsSecuritySetting } from "./aws-security-coverage.ts";
 import { contractViolations } from "./brief-contract.ts";
-import type { GuarddutySetting } from "./guardduty-coverage.ts";
 import { resolvePostureScope } from "./posture-scope.ts";
 import type { PostureInput } from "./posture-types.ts";
 import { renderPosture } from "./render.ts";
 
 const ACCOUNT = "123456789012";
-const OFF: GuarddutySetting = { kind: "off" };
+const OFF: AwsSecuritySetting = { kind: "off" };
 let db: Database;
 beforeEach(() => {
   db = freshDb();
@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 type Opts = PostureInput & {
-  readonly setting?: GuarddutySetting;
+  readonly setting?: AwsSecuritySetting;
   readonly target?: string;
   readonly targets?: readonly PostureTarget[];
 };
@@ -37,6 +37,7 @@ async function brief({ setting = ON, target, targets = [], ...input }: Opts = {}
     services: [],
     trivyEnabled: true,
     guardduty: setting,
+    securityHub: { kind: "off" },
     accountsNamed: 1,
     projectRepos: {},
     notify: () => {},
