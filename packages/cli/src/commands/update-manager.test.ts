@@ -1,8 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import { realpathSync } from "node:fs";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
-import type { ManagedInstall } from "../update/managed-install.ts";
+import type { ManagedInstall, managedInstall } from "../update/managed-install.ts";
 import { runUpdate } from "./update.ts";
-import { runManagerUpdateCommand, scoopHandoverRefusal, versionOf } from "./update-manager.ts";
+import {
+  currentManagedInstall,
+  runManagerUpdateCommand,
+  scoopHandoverRefusal,
+  versionOf,
+} from "./update-manager.ts";
 
 const out = captureOutput();
 afterAll(() => {
@@ -46,7 +52,85 @@ describe("runUpdate for a package manager's copy", () => {
   });
 });
 
+describe("currentManagedInstall", () => {
+  it("looks where this process really runs from, unless self-update is switched off", () => {
+    const seen: string[] = [];
+    const find: typeof managedInstall = (platform, execPath) => {
+      seen.push(platform, execPath);
+      return BREW;
+    };
+    expect(currentManagedInstall({ NIMBUS_UPDATER_DISABLE: "1" }, find)).toBeUndefined();
+    expect(seen).toEqual([]);
+    expect(currentManagedInstall({}, find)).toEqual(BREW);
+    expect(seen).toEqual([process.platform, realpathSync(process.execPath)]);
+  });
+});
+
 describe("runManagerUpdateCommand", () => {
+  const newest = (tag: string) => ({
+    base: "https://example.test/nimbus",
+    fetch: async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: `https://example.test/nimbus/releases/tag/${tag}` },
+      }),
+  });
+  const paths = { runtimeDir: "unused", baseConfigDir: "unused", socketPath: "unused" };
+
+  it("refuses in demo mode before it reads anything", async () => {
+    const code = await runManagerUpdateCommand(
+      BREW,
+      { mode: "apply", yes: true },
+      async () => "",
+      { source: { base: "https://example.test", fetch: () => Promise.reject(new Error("read")) } },
+      () => ({ ...paths, demo: true }),
+    );
+    expect(code).toBe(1);
+    expect(out.stderr).toContain("not available in demo mode");
+  });
+
+  it("--check answers with the exit code and runs nothing", async () => {
+    const check = (tag: string) =>
+      runManagerUpdateCommand(
+        BREW,
+        { mode: "check", yes: false },
+        () => Promise.reject(new Error("asked")),
+        { currentVersion: "1.0.0", source: newest(tag) },
+        () => paths,
+      );
+    expect(await check("v2.0.0")).toBe(1);
+    expect(await check("v1.0.0")).toBe(0);
+  });
+
+  it("only a yes at the question runs the package manager", async () => {
+    const ran: string[] = [];
+    const answer = (line: string) =>
+      runManagerUpdateCommand(
+        BREW,
+        { mode: "apply", yes: false },
+        async () => line,
+        {
+          currentVersion: "1.0.0",
+          source: newest("v2.0.0"),
+          gateway: {
+            runningPid: async () => undefined,
+            stop: async () => true,
+            isAlive: () => false,
+          },
+          run: async (_, args) => {
+            ran.push(args.join(" "));
+            return 0;
+          },
+          versionOf: async () => "2.0.0",
+        },
+        () => paths,
+      );
+    expect(await answer("\n")).toBe(0);
+    expect(ran).toEqual([]);
+    expect(await answer("yes\r\n")).toBe(0);
+    expect(ran).toEqual(["update", "upgrade nimbus"]);
+  });
+
   it("an error becomes a message and exit code 1", async () => {
     const code = await runManagerUpdateCommand(BREW, { mode: "apply", yes: true }, async () => "", {
       currentVersion: "1.0.0",

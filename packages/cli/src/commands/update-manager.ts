@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { needsPassphrase, PASSPHRASE_FD_ENV } from "../lib/vault-unlock.ts";
-import { getCliBasePaths, requireProfilePaths } from "../paths.ts";
+import { type CliBasePaths, getCliBasePaths, requireProfilePaths } from "../paths.ts";
 import { type ManagedInstall, managedInstall } from "../update/managed-install.ts";
 import {
   type ManagerUpdateDeps,
@@ -18,15 +18,18 @@ const SCOOP_BY_HAND =
   "Run these in turn: nimbus stop, scoop update, scoop update nimbus, nimbus start.";
 
 /** The Homebrew or Scoop copy this CLI is, or undefined; also when self-update is switched off. */
-export function currentManagedInstall(): ManagedInstall | undefined {
-  if (process.env["NIMBUS_UPDATER_DISABLE"] === "1") return undefined;
+export function currentManagedInstall(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  find: typeof managedInstall = managedInstall,
+): ManagedInstall | undefined {
+  if (env["NIMBUS_UPDATER_DISABLE"] === "1") return undefined;
   let execPath = process.execPath;
   try {
     execPath = realpathSync(execPath);
   } catch {
     // Keep the path as given.
   }
-  return managedInstall(process.platform, execPath);
+  return find(process.platform, execPath);
 }
 
 /** Why Scoop cannot take over: after this command ends nobody can type, and nothing shows output. */
@@ -55,9 +58,10 @@ export async function runManagerUpdateCommand(
   args: UpdateArgs,
   readLine: () => Promise<string>,
   overrides: Partial<ManagerUpdateDeps> = {},
+  paths: () => CliBasePaths = getCliBasePaths,
 ): Promise<number> {
   // First: it also refuses a bad NIMBUS_DEMO value. The demo never touches the real install (I41).
-  if (getCliBasePaths().demo === true) {
+  if (paths().demo === true) {
     console.error("nimbus update: not available in demo mode; run it without --demo.");
     return 1;
   }

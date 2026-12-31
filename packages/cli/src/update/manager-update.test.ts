@@ -128,6 +128,19 @@ describe("Homebrew", () => {
     expect(h.lines.at(-1)).toContain("does not have the new version yet");
   });
 
+  test("a package list that cannot be refreshed does not stop the update", async () => {
+    const h = harness({ codes: { update: 1 } });
+    expect(await runManagerUpdate(h.deps)).toBe(0);
+    expect(h.did).toEqual(BREW_STEPS);
+    expect(h.lines.join("\n")).toContain("could not refresh");
+  });
+
+  test("a new copy that does not run is never called an update", async () => {
+    const h = harness({ versionOf: async () => undefined });
+    expect(await runManagerUpdate(h.deps)).toBe(1);
+    expect(h.lines.at(-1)).toContain("does not run");
+  });
+
   test("a gateway that does not start again gives its code", async () => {
     const h = harness({ codes: { "--no-wizard": 4 } });
     expect(await runManagerUpdate(h.deps)).toBe(4);
