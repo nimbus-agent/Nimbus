@@ -234,6 +234,8 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "incident.escalate",
   "incident.resolve",
   "data.delete",
+  // A backup import replaces stored credentials and may bring another index. Gate site: ipc/data-rpc.ts. Never delegable (I20).
+  "data.import",
   "connector.remove",
   // Local-auth reuse (gh, aws, kubectl): a secret the owner never typed (NN 2), one type for every source (I3). Gate site: connectors/local-auth/adopt-local-auth.ts.
   "connector.adoptLocalAuth",
@@ -340,7 +342,7 @@ export const HITL_REQUIRED = Object.freeze({
 /**
  * The types only the LOCAL owner may approve, whatever delegate is active (I20): a trust root, local
  * code, a pack install, a connector write opt-in, a standing rule, a workflow import, a model call of
- * a saved generated tool, a customer-data guard action.
+ * a saved generated tool, a customer-data guard action, a backup import (it replaces stored credentials).
  */
 export function isOwnerOnlyActionType(type: string): boolean {
   return (
@@ -349,6 +351,7 @@ export function isOwnerOnlyActionType(type: string): boolean {
     type === "connector.writes.enable" ||
     type === "workflow.import" ||
     type === "tool.model.invoke" ||
+    type === "data.import" ||
     isStandingRuleActionType(type) ||
     type.startsWith("extension.") ||
     type.startsWith("guard.") ||

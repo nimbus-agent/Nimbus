@@ -69,6 +69,19 @@ async function withClient<T>(
   });
 }
 
+/**
+ * A gated `data.*` call answers `{ status: "rejected", reason }` in place of its result when the
+ * approval is declined or times out. Unread, a declined export printed "wrote bundle to undefined"
+ * and exited 0.
+ */
+function throwIfDeclined(result: unknown, what: string): void {
+  if (typeof result !== "object" || result === null) return;
+  const { status, reason } = result as { status?: unknown; reason?: unknown };
+  if (status !== "rejected") return;
+  const why = typeof reason === "string" ? stripControlChars(reason) : "no reason given";
+  throw new Error(`The ${what} was not approved: ${why}`);
+}
+
 async function runDataExportCli(args: string[], io: SecretInputIo): Promise<void> {
   const outIdx = args.indexOf("--output");
   const noIndex = args.includes("--no-index");
@@ -100,6 +113,7 @@ async function runDataExportCli(args: string[], io: SecretInputIo): Promise<void
         passphrase,
         includeIndex: !noIndex,
       });
+      throwIfDeclined(result, "export");
       printDataExportResult(result);
     },
   );
@@ -170,6 +184,7 @@ async function runDataImportCli(args: string[], io: SecretInputIo): Promise<void
         oauthEntriesFlagged: number;
         indexRestorePending?: boolean;
       }>("data.import", { bundlePath, passphrase, recoverySeed });
+      throwIfDeclined(result, "import");
       console.log(`[ok] restored ${String(result.credentialsRestored)} credentials`);
       console.log(
         `Settings are not part of a bundle: copy nimbus.toml and any nimbus.<profile>.toml from the old install to ${requireProfilePaths().configDir}`,
@@ -246,6 +261,7 @@ async function runDataDeleteCli(args: string[]): Promise<void> {
         service,
         dryRun: false,
       });
+      throwIfDeclined(result, "deletion");
       console.log(result.deleted ? "[ok] deletion complete" : "[fail] deletion did not run");
     },
   );

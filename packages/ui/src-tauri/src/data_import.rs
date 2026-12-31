@@ -36,8 +36,8 @@ struct Slot {
     running: bool,
 }
 
-/// The last pick. A new pick replaces it; a successful import clears it; a failed one keeps it,
-/// so a retry after a wrong passphrase needs no second pick.
+/// The last pick. A new pick replaces it; a successful import clears it; a failed or declined one
+/// keeps it, so a retry after a wrong passphrase needs no second pick.
 #[derive(Default)]
 pub struct ImportPick(Mutex<Slot>);
 
@@ -167,6 +167,12 @@ fn restart_for_restore(
     }
 }
 
+/// The gateway answers `{ status: "rejected" }` in place of a result when the approval was declined.
+/// Nothing was imported then, so the pick is kept for another try.
+fn was_declined(result: &Value) -> bool {
+    result.get("status").and_then(Value::as_str) == Some("rejected")
+}
+
 /// Imports the backup the token names, through the gateway's `data.import` (no timeout: progress
 /// arrives as `data.importProgress` notifications, as before).
 #[tauri::command]
@@ -187,6 +193,9 @@ pub async fn data_import_run(
         params["recoverySeed"] = Value::String(s);
     }
     let mut result = crate::bridge_proof::call(&bridge, "data.import", params, None).await?;
+    if was_declined(&result) {
+        return Ok(result);
+    }
     pick.clear(&token);
     if result.get("indexRestorePending") == Some(&Value::Bool(true)) {
         let own = gateway_health(&app) == GatewayHealth::Own;
@@ -205,6 +214,16 @@ pub async fn data_import_run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_rejected_answer_counts_as_declined() {
+        assert!(was_declined(
+            &json!({ "status": "rejected", "reason": "owner said no" })
+        ));
+        assert!(!was_declined(
+            &json!({ "credentialsRestored": 2, "oauthEntriesFlagged": 0 })
+        ));
+    }
 
     #[test]
     fn a_staged_index_restarts_only_this_apps_gateway_with_no_approval_pending() {
