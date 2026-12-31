@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798711330335,
+  "lastUpdate": 1798713442935,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5a35fd2b3d541d94a542c19f75d5117d8ba7cd53",
-          "message": "feat(gateway): feature-flag reads — segments, experiments, environments, Flagsmith state and Statsig (Phase 8 S2b) (#2273)\n\nPhase 8, Engineering Excellence, slice S2b: the feature-flag reads the\nstale-flag rule needs, beyond the flags themselves.\n\n## What you can do now\n\n- LaunchDarkly **segments and experiments**, and Flagsmith\n**environments and segments**, are indexed with your flags, so `nimbus\nask` and search see them.\n- Flagsmith flags now carry their on/off state **per environment**, so\nthe briefing's stale-flag check judges them like LaunchDarkly's (on\neverywhere and unchanged past `[flags] stale_after_days`).\n- `nimbus connector auth statsig --token <console-key>` connects\n**Statsig** (new read-only, gateway-only connector). Its gates and\ndynamic configs appear in `nimbus flags`; a gate Statsig itself marks\nstale is reported as stale; its experiments are indexed.\n- `nimbus flags` reports a `notApplicable` count (Statsig dynamic\nconfigs have no on/off to judge), and the briefing's cannot-judge note\nnames the services and counts.\n\n## Stated bounds\n\nRead-only. No segment member is stored. At most 10 environments a\nproject and 10 pages a list; a read that fails or is cut short never\ndeletes anything. Split's per-environment state is a later slice (S2d).\n\n**S2c ruling:** the spec's flag writes are already the Phase 9.7 rows\n`launchdarkly_flag_toggle`, `launchdarkly_flag_rollout_set` and\n`split_kill`; no new write row. A preview that does not list the\naffected segments is a stated bound.\n\nNo schema change, IPC method, invariant or HITL type. The Statsig probe\nappends its egress row before the request (I29) and uses the same-origin\nfetch, like GitHub and Backstage.\n\n## Review fixes (final whole-branch review)\n\n- Flagsmith requests had no timeout; each now carries a 30 s signal.\n- One failing Statsig list (404/5xx) stopped all three; failures are now\nper list, the run is not pruned, and `truncated` names `<list> unread`.\n- Deletions from the catalog pass are reported in `itemsDeleted`.\n- An LD flag page without an `items` array no longer counts as complete.\n- After the merge with main: the Flagsmith and LaunchDarkly catalog\ntests replaced `globalThis.fetch` without restoring it, which broke\nevery later HTTP-server test in a full `bun test` run (187 failures).\nBoth now restore it after each test.\n- Tests added for the CLI Statsig auth applier (coverage floor).\n\n## Deferred minors\n\n- LD experiments are re-probed every run on a plan without\nExperimentation (log noise).\n- Flagsmith environment rows use `modifiedAt = now`; items of a vanished\nproject are never pruned; `env_states` is keyed by environment name, so\nduplicate names collide.\n\n## Verification\n\n`bun run preflight:fast` passes. Full `bun test packages/gateway/src\npackages/cli/src`: 43766 pass, 1 fail (`eval-role-listing`, which fails\nin every full run on main-based branches and passes alone).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added read-only Statsig indexing for feature gates, dynamic configs,\nand experiments, with API-key authentication and automatic sync.\n* Expanded LaunchDarkly indexing to include segments and experiments,\nand Flagsmith indexing to include environments, segments, and\nper-environment flag states.\n* Added stale-flag reporting for Flagsmith and Statsig, with clearer\ncounts for flags that cannot be judged or are not applicable.\n* **Documentation**\n* Updated connector setup, CLI guidance, architecture notes, and the\nfeature-flag roadmap.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T09:08:45Z",
-          "tree_id": "e9cf97499ec6f82d81d9d3daf2f5bd9db4e7f070",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5a35fd2b3d541d94a542c19f75d5117d8ba7cd53"
-        },
-        "date": 1796116797329,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 270.5472737000015,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 269.9941328000001,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 228.47382939999588,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd7f377dc31de107f97cad8677683f51f5f7c2aa",
+          "message": "chore: release main (#2948)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.31.0</summary>\n\n##\n[12.31.0](https://github.com/nimbus-agent/Nimbus/compare/v12.30.0...v12.31.0)\n(2026-12-31)\n\n\n### Features\n\n* **cli:** nimbus update updates a desktop install too\n([#2951](https://github.com/nimbus-agent/Nimbus/issues/2951))\n([158879f](https://github.com/nimbus-agent/Nimbus/commit/158879ffeddf56bfdc65b9089f3bd3d48b5d0cd9))\n* **cli:** nimbus update updates Homebrew and Scoop copies\n([#2952](https://github.com/nimbus-agent/Nimbus/issues/2952))\n([7791138](https://github.com/nimbus-agent/Nimbus/commit/7791138af272ff534888ae3d49e5888872e5a5a2))\n* **connectors:** Azure DevOps pull requests\n([#2953](https://github.com/nimbus-agent/Nimbus/issues/2953))\n([f844b59](https://github.com/nimbus-agent/Nimbus/commit/f844b5999e105cef26441f95ab24a9a5c259107c))\n* **connectors:** Azure DevOps tickets\n([#2943](https://github.com/nimbus-agent/Nimbus/issues/2943))\n([66e2c03](https://github.com/nimbus-agent/Nimbus/commit/66e2c030297c2578e6df3550bde3bb9e43f9ffc7))\n* **incident:** every deployment that may matter, with the reasons for\nand against it\n([#2947](https://github.com/nimbus-agent/Nimbus/issues/2947))\n([334a4f1](https://github.com/nimbus-agent/Nimbus/commit/334a4f1622fc680bb70c979e0b92cf338a2e9e29))\n* **incident:** mark which deployment was the cause, and count how often\nthe order was right\n([#2950](https://github.com/nimbus-agent/Nimbus/issues/2950))\n([824dfd5](https://github.com/nimbus-agent/Nimbus/commit/824dfd55415a4d58c56be1854d0d5a4bca413a3c))\n\n\n### Bug Fixes\n\n* **data:** importing a backup asks for approval first\n([#2949](https://github.com/nimbus-agent/Nimbus/issues/2949))\n([0f707b8](https://github.com/nimbus-agent/Nimbus/commit/0f707b8c4c4dbd95aa23467b790685d76be541ce))\n* **engine:** an approval counts only for the account it was asked under\n([#2954](https://github.com/nimbus-agent/Nimbus/issues/2954))\n([44fef91](https://github.com/nimbus-agent/Nimbus/commit/44fef91627217f2f50a44208805995e76618ec11))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-31T12:27:10+02:00",
+          "tree_id": "2701de1005569025c16c743cc7307979d8e2020b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fd7f377dc31de107f97cad8677683f51f5f7c2aa"
+        },
+        "date": 1798713434185,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 287.3779700499945,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 283.8813398000035,
             "unit": "ms"
           }
         ]
