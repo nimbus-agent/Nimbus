@@ -226,6 +226,7 @@ describe("data.import emits progress notifications", () => {
         vault: memVault(),
         platform: "linux",
         nimbusVersion: "0.1.0",
+        toolExecutor: approvingExecutor(),
         kdfParams: testKdf,
         notify: (m, p) => notifications.push({ method: m, params: p }),
       },
@@ -332,6 +333,7 @@ describe("data.import passphrase/recoverySeed conditional spreads (lines 106-107
         vault: memVault(),
         platform: "linux",
         nimbusVersion: "0.1.0",
+        toolExecutor: approvingExecutor(),
         kdfParams: testKdf,
       },
     );
@@ -383,6 +385,7 @@ describe("data.import error branches (line 114)", () => {
           vault: memVault(),
           platform: "linux",
           nimbusVersion: "0.1.0",
+          toolExecutor: approvingExecutor(),
           kdfParams: testKdf,
         },
       ),
@@ -408,6 +411,7 @@ describe("data.import error branches (line 114)", () => {
         vault: memVault(),
         platform: "linux",
         nimbusVersion: "0.0.0-test",
+        toolExecutor: approvingExecutor(),
         kdfParams: testKdf,
       },
     ).catch((e: unknown) => e);

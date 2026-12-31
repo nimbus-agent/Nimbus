@@ -1,0 +1,5 @@
+- **2026-12-31: importing a backup asks for approval first (HITL type `data.import`, I2, I20).**
+  What changed: `data.import` replaced stored credentials with no approval and no audit row, while export and delete asked. It now asks before the backup is opened, and the prompt names the file, what opens it and what it replaces. Only the local owner can answer, never a delegate. Declined, nothing is read or changed.
+  A declined export, import or deletion is now said as that: the terminal exits 1 with the reason (a declined export printed "wrote bundle to undefined" and exited 0), and the desktop app shows the reason in place of "unexpected shape". A declined import in the desktop app keeps the chosen file for another try.
+  Stated bounds: the approval does not list which credentials the backup holds; that is known only once it is opened.
+  Who must act: a script that runs `nimbus data import --passphrase` without a terminal adds `--yes`, as for `nimbus data export`. A piped passphrase needed it already.

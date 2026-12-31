@@ -251,6 +251,32 @@ describe("runData export", () => {
   });
 });
 
+describe("a data command whose approval is declined", () => {
+  let out: ReturnType<typeof captureOutput>;
+  beforeEach(() => {
+    out = captureOutput();
+  });
+  afterEach(() => {
+    out.restore();
+  });
+
+  const preview = { preflight: { itemsToDelete: 1, vaultEntriesToDelete: 0 }, deleted: false };
+  it.each([
+    ["export", ["export", "--output", EXPORT_OUT, "--passphrase", "pw", "--yes"], []],
+    ["import", ["import", IMPORT_BUNDLE, "--passphrase", "pw", "--yes"], []],
+    ["deletion", ["delete", "--service", "linear", "--yes"], [preview]],
+  ] as const)("fails and says so: %s", async (what, args, before) => {
+    const ipc = createMockIpcClient([...before, { status: "rejected", reason: "owner said no" }]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    await expect(runData([...args])).rejects.toThrow(`The ${what} was not approved: owner said no`);
+    expect(out.stdout).not.toContain("[ok]");
+    expect(out.stdout).not.toContain("undefined");
+  });
+});
+
 describe("runData import", () => {
   beforeEach(() => {
     out.reset();
