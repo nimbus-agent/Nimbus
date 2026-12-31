@@ -1,4 +1,7 @@
-import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import type { DesktopUpdateDeps } from "../update/desktop-update.ts";
 import { runDesktopUpdateCommand, terminalOutput } from "./update-desktop.ts";
@@ -71,6 +74,48 @@ describe("runDesktopUpdateCommand", () => {
     expect(code).toBe(0);
     expect(asked).toBe(1);
     expect(lines.at(-1)).toBe("Aborted.");
+  });
+});
+
+describe("the wiring around a real child process", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "nimbus-update-desktop-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const run = (command: string, args: readonly string[], lines: string[]) =>
+    runDesktopUpdateCommand(
+      { mode: "apply", yes: true },
+      never,
+      {
+        source: source("12.31.0"),
+        currentVersion: "12.30.0",
+        log: (line) => lines.push(line),
+        plan: () => ({ command, args, env: process.env }),
+      },
+      () => ({ ...base, runtimeDir: dir }),
+    );
+
+  it("an app that is not there ends it at once and leaves no request", async () => {
+    const lines: string[] = [];
+    expect(await run(join(dir, "no-app"), [], lines)).toBe(1);
+    expect(lines.at(-1)).toContain("could not be started");
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("Ctrl+C while the app starts takes the request back and is listened to no longer", async () => {
+    const lines: string[] = [];
+    const before = process.listenerCount("SIGINT");
+    const code = run(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], lines);
+    const until = Date.now() + 5_000;
+    while (process.listenerCount("SIGINT") === before && Date.now() < until) await Bun.sleep(5);
+    process.emit("SIGINT");
+    expect(await code).toBe(130);
+    expect(lines.at(-1)).toBe("Cancelled.");
+    expect(readdirSync(dir)).toEqual([]);
+    expect(process.listenerCount("SIGINT")).toBe(before);
   });
 });
 
