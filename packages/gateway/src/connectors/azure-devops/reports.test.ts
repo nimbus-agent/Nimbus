@@ -64,7 +64,7 @@ const merges = (w: World, service = cfg) =>
 
 describe("a service with a repository in Azure Repos", () => {
   test("the page to publish says that its lead time may be incomplete, and names nothing", async () => {
-    const line = `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests and builds could be read.`;
+    const line = `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests could be read.`;
     expect(pageGaps(await withoutRight())).toContain(line);
     expect(pageGaps(await synced(world())).join()).not.toContain("incomplete");
   });

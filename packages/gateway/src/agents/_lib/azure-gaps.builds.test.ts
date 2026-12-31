@@ -107,6 +107,54 @@ describe("builds that Azure DevOps could not give", () => {
   });
 });
 
+describe("a last sync that failed, beside what is missing anyway", () => {
+  const FAILED_SYNC = (what: string): string =>
+    `the last sync failed, so the newest ${what} may be missing here.`;
+  const expired = (over: Partial<AdoCursor>): void => {
+    connected(over);
+    transitionHealth(db, "azure_devops", { type: "unauthenticated" });
+  };
+  const details = (parts: Parameters<typeof azureGaps>[1]): string[] =>
+    azureGaps(db, parts).map((gap) => gap.detail);
+
+  test("a right the token never had does not hide it, and what is not read at all is not named again", () => {
+    expired(NO_BUILDS);
+    expect(details({ tickets: true, ...BOTH })).toEqual([
+      "Azure DevOps: the token lacks Build (Read), so no builds are read.",
+      `Azure DevOps: ${FAILED_SYNC("tickets and pull requests")}`,
+    ]);
+    expect(note(API, BOTH)).toBe(
+      "Azure DevOps: the token lacks Build (Read), so no builds are read. The last sync failed, so the newest pull requests may be missing here.",
+    );
+    expect(note()).toBe("Azure DevOps: the token lacks Build (Read), so no builds are read.");
+    expect(note(SHOP)).toBe(
+      "Azure DevOps: if it builds acme/shop, those builds are missing here: the token lacks Build (Read).",
+    );
+  });
+
+  test("a mistyped project name does not hide it either", () => {
+    expired({ missing: ["Paymnets"] });
+    expect(details({ tickets: true })).toEqual([
+      "Azure DevOps: [azure_devops] in nimbus.toml lists Paymnets, and no project of that name was found.",
+      `Azure DevOps: ${FAILED_SYNC("tickets")}`,
+    ]);
+  });
+
+  test("nor does a trouble of another project's builds, for code on GitHub", () => {
+    expired({ projects: [project("Payments", { builds: "not_allowed" })] });
+    expect(note(SHOP)).toEndWith(
+      "the token may not read the builds of Payments; the last sync failed.",
+    );
+  });
+
+  test("it says nothing of a repository that is not read at all, nor beside what is kept for good", () => {
+    expired({});
+    expect(note([parseDoraRepoUrn("azure_devops:other/p/r")])).not.toContain("last sync");
+    expired(NO_BUILDS);
+    expect(note(API, { ...BOTH, lasting: true } as typeof BOTH)).not.toContain("last sync");
+  });
+});
+
 describe("code on GitHub, which any project may build", () => {
   test.each<[Partial<AdoCursor>, string]>([
     [NO_BUILDS, "are missing here: the token lacks Build (Read)."],

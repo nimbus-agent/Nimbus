@@ -1,11 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { freshProjectBuilds } from "../connectors/azure-devops/build-cursor.ts";
+import { encodeCursor, freshCursor } from "../connectors/azure-devops/cursor.ts";
 import { upsertTicket } from "../connectors/azure-devops/item-row.ts";
+import { freshProjectPrs, freshPrs } from "../connectors/azure-devops/pr-cursor.ts";
 import { dbRun } from "../db/write.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { childCountsFor } from "../premortem/cohort.ts";
 import { discoverClosedEpics } from "../premortem/theme-discover.ts";
+import { setSchedulerCursor, upsertSchedulerRegistration } from "../sync/scheduler-store.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { markSynced } from "../testing/briefing-fixtures.ts";
 import { AZURE_DEVOPS_TRACKER } from "../trackers/epics.ts";
@@ -127,6 +131,23 @@ describe("pre-mortem on an Azure DevOps epic", () => {
     expect(brief.gaps.filter((g) => g.detail.includes(text))).toHaveLength(1);
     const other = await runPremortem({ epicRef: "https://example.com/x" }, ctxOf(db));
     expect(other.gaps.filter((g) => g.detail.includes(text))).toEqual([]);
+  });
+
+  test("says that pull requests are not read: the services come from them", async () => {
+    const db = seeded();
+    markSynced(db, "azure_devops", NOW);
+    upsertSchedulerRegistration(db, "azure_devops", 900_000, NOW, false);
+    const read = { id: "p-1", name: "Payments", done: true, readAt: NOW };
+    const state = {
+      ...freshCursor("me@acme", 0),
+      projects: [{ ...read, prs: freshProjectPrs(), builds: freshProjectBuilds() }],
+      prs: { ...freshPrs(null), refused: true },
+    };
+    setSchedulerCursor(db, "azure_devops", encodeCursor(state));
+    const brief = await runPremortem({ epicRef: "AB#1" }, ctxOf(db));
+    expect(brief.gaps.map((g) => g.detail)).toContain(
+      "Azure DevOps: the token lacks Code (Read), so no pull requests are read.",
+    );
   });
 
   test.each([["azure_devops:1"], ["AB#1"], ["ab#1"]])(

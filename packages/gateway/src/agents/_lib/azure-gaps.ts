@@ -181,12 +181,6 @@ function reportOrProblem(
   return { problem: because(why, `${what} may be missing here`, STATUS) };
 }
 
-/** The last sync ended badly in a way that no project's own trouble explains. */
-function failedSync(db: Database, what: string): Problem[] {
-  if (!FAILED.has(getConnectorHealth(db, SERVICE_ID).state)) return [];
-  return [because("the last sync failed", `the newest ${what} may be missing here`, STATUS)];
-}
-
 export type AzureParts = {
   readonly tickets?: boolean;
   /** The report is about the owner's own open tickets. */
@@ -204,6 +198,24 @@ const wordsFor = (parts: AzureParts): string =>
     ],
     "and",
   );
+
+/**
+ * The last sync read nothing at all. Said beside every other reason: a right the token never had does not explain why
+ * the rest is old. Only what is read at all can be old.
+ */
+function failedSync(
+  db: Database,
+  { prs, builds }: AzureDevopsReport,
+  parts: AzureParts,
+): Problem[] {
+  const what = wordsFor({
+    tickets: parts.tickets === true,
+    pullRequests: parts.pullRequests === true && !prs.refused,
+    builds: parts.builds === true && !builds.refused,
+  });
+  if (what === "" || !FAILED.has(getConnectorHealth(db, SERVICE_ID).state)) return [];
+  return [because("the last sync failed", `the newest ${what} may be missing here`, STATUS)];
+}
 
 const partsOf = (report: AzureDevopsReport, wanted: AzureParts): Part[] => [
   ...(wanted.pullRequests ? [pullRequestsOf(report)] : []),
@@ -228,7 +240,7 @@ function problems(db: Database, parts: AzureParts): Problem[] {
       ),
     );
   }
-  if (found.length === 0) found.push(...failedSync(db, what));
+  found.push(...failedSync(db, report, parts));
   if (parts.mine === true && report.mineCapped) {
     found.push(
       alone(
@@ -302,9 +314,9 @@ function azureCodeProblems(db: Database, names: readonly string[], parts: RepoPa
     const projects = new Set(ours.map(projectOf));
     const its = partsOf(report, parts).map((part) => onlyProjects(part, projects, lasting));
     const capped = parts.pullRequests ? cappedProblem(report) : [];
-    found.push(...[...partProblems(its), ...capped].map((p) => p.detail));
+    const failed = lasting ? [] : failedSync(db, report, parts);
+    found.push(...[...partProblems(its), ...capped, ...failed].map((p) => p.detail));
   }
-  if (found.length === 0 && !lasting) found.push(...failedSync(db, what).map((p) => p.detail));
   return found;
 }
 
@@ -315,8 +327,13 @@ function azureCodeProblems(db: Database, names: readonly string[], parts: RepoPa
 function githubCodeProblems(db: Database, names: readonly string[]): string[] {
   const read = reportOrProblem(db, "builds");
   const refused = "report" in read && read.report.builds.refused;
-  let causes = "problem" in read ? [read.problem] : partProblems([buildsOf(read.report)]);
-  if (causes.length === 0) causes = failedSync(db, "builds");
+  const causes =
+    "problem" in read
+      ? [read.problem]
+      : [
+          ...partProblems([buildsOf(read.report)]),
+          ...failedSync(db, read.report, { builds: true }),
+        ];
   if (causes.length === 0) return [];
   const why = causes.map((problem) => problem.why).join("; ");
   const are = refused ? "are" : "may be";

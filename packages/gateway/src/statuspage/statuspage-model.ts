@@ -76,14 +76,17 @@ function cell(m: DoraMetricValue): StatuspageDoraCell {
 function incomplete(db: Database, cfg: ServiceConfig): string[] {
   const azure = cfg.repos.filter((repo) => repo.provider === "azure_devops");
   const told: string[] = [];
-  if (azureRepoNote(db, azure, { pullRequests: false, builds: true }) !== null) {
+  const prs = azureRepoNote(db, azure, { pullRequests: true, builds: false }) !== null;
+  const builds = azureRepoNote(db, azure, { pullRequests: false, builds: true }) !== null;
+  if (builds) {
     told.push(
       `The deployment numbers of "${cfg.serviceId}" may be incomplete: not all of its builds could be read.`,
     );
   }
-  if (azureRepoNote(db, azure, { pullRequests: true, builds: true }) !== null) {
+  const missing = [...(prs ? ["pull requests"] : []), ...(builds ? ["builds"] : [])];
+  if (missing.length > 0) {
     told.push(
-      `The lead time of "${cfg.serviceId}" may be incomplete: not all of its pull requests and builds could be read.`,
+      `The lead time of "${cfg.serviceId}" may be incomplete: not all of its ${missing.join(" and ")} could be read.`,
     );
   }
   return told;

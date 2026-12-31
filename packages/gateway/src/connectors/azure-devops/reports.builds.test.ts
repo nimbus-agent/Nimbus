@@ -19,7 +19,7 @@ import { buildStatuspageModel } from "../../statuspage/statuspage-model.ts";
 import { setSchedulerCursor, upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
 import { markSynced } from "../../testing/briefing-fixtures.ts";
 import { AZURE_PULL_REQUEST_BUILD, azureCode } from "./testing/build.ts";
-import { DAY, NOW } from "./testing/fake-azure-devops.ts";
+import { DAY, NOW, signInPage } from "./testing/fake-azure-devops.ts";
 import { closeWorlds, PAY, world } from "./testing/world.ts";
 
 afterEach(closeWorlds);
@@ -98,6 +98,16 @@ describe("numbers made of builds", () => {
     expect(pageGaps(w)).toContain("may be incomplete: not all of its builds could be read.");
     expect(pageGaps(w)).not.toContain("Build (Read)");
     expect(pageGaps(w, github)).not.toContain("incomplete");
+  });
+
+  test("and of the lead time only what is missing: the builds, or both", async () => {
+    const lead = `The lead time of "${azure.serviceId}" may be incomplete: not all of its`;
+    expect(pageGaps(await withoutRight())).toContain(`${lead} builds could be read.`);
+    const w = world();
+    w.azure.intercept = (c) => (c.path.includes("/git/") ? signInPage() : undefined);
+    expect(pageGaps(await withoutRight(w))).toContain(
+      `${lead} pull requests and builds could be read.`,
+    );
   });
 
   test("nor when only the code on GitHub may miss a build", async () => {

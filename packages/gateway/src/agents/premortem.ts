@@ -250,7 +250,8 @@ function buildPremortemBrief(input: PremortemInput, ctx: PremortemContext): Prem
     }
   }
 
-  if (tracker.id === "azure_devops") gaps.push(...azureGaps(ctx.db, { tickets: true }));
+  if (tracker.id === "azure_devops")
+    gaps.push(...azureGaps(ctx.db, { tickets: true, pullRequests: true }));
   pushUnconditionalGaps(gaps, tracker);
 
   return {
