@@ -95,6 +95,28 @@ describe("the child of Azure DevOps", () => {
     expect(children).toEqual([]);
   });
 
+  test("never gets one organization's name with another one's token", async () => {
+    const { mesh, vault, children } = await build("");
+    const get = vault.get.bind(vault);
+    let signedInAgain = false;
+    vault.get = async (key: string) => {
+      const value = await get(key);
+      if (!signedInAgain) {
+        signedInAgain = true;
+        await vault.set("azure_devops.org", "other");
+        await vault.set("azure_devops.token", "the-other-ones");
+      }
+      return value;
+    };
+    await mesh.ensureAzureDevopsRunning();
+    expect(children).toEqual([]);
+    await mesh.ensureAzureDevopsRunning();
+    expect(children[0]?.env).toMatchObject({
+      AZURE_DEVOPS_ORG: "other",
+      AZURE_DEVOPS_TOKEN: "the-other-ones",
+    });
+  });
+
   test("keeps running while the list stays the same", async () => {
     const { mesh, children } = await build(projects("Payments"));
     await mesh.ensureAzureDevopsRunning();

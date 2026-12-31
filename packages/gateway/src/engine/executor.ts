@@ -635,8 +635,7 @@ export class ToolExecutor {
     // Structural, not left to the gate's `delegation: undefined`.
     if (isOwnerOnlyActionType(action.type)) return "fallback";
     // I20/I54: a BOUND write's prepared facts reach only the local owner's prompt, so a delegate
-    // (who would approve without seeing them) never answers it. Found by TYPE alone (I3). This stays
-    // until a delegate channel carries the preview.
+    // (who would approve without seeing them) never answers it. Found by TYPE alone (I3).
     if (this.boundRowOf(action) !== undefined) return "fallback";
     const del = this.delegation;
     // I20 (Wave 4): a delegate's approval counts only with typed text equal to the confirm text,
@@ -692,17 +691,13 @@ export class ToolExecutor {
   }
 
   /**
-   * Resolve a HITL action's approval, as ONE ordered list of named phases (the order is the
-   * invariant; read it here, do not hunt for it):
+   * Resolve a HITL action's approval. The order of its phases is the invariant:
    *   1. `captureBeforePhase`  the model door's before-state read and the typed preview;
-   *   2. `preflightPhase`     a bound IaC write's cheap refusals BEFORE any child exists (D2): a
-   *                           typed confirm that renders, a channel that can collect it, the
-   *                           approved directory or cloud;
+   *   2. `preflightPhase`     a bound IaC write's cheap refusals BEFORE any child exists (D2);
    *   3. `preparePhase`       a bound write's prepare step (I54): its values and facts, or a refusal;
    *   4. `renderConfirmPhase`  the Wave 4 confirm text, or a refusal before anyone is asked;
-   *   5. `approvalPhase`       a delegate (Wave 4: only with the typed text) or the local owner;
-   * and after the gate, in `execute()`: `dispatchBoundPhase`, the only place bound and pinned values
-   * are injected. So a delegate can never skip the prepare, and a bound write is never delegated.
+   *   5. `approvalPhase`       a delegate (Wave 4: only with the typed text; no bound write) or the owner.
+   * After the gate `dispatchBoundPhase` alone injects bound and pinned values.
    */
   private async resolveHitlApproval(
     action: PlannedAction,

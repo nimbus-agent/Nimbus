@@ -4,6 +4,7 @@
 import type { AzureDevopsConfig } from "../../../config/azure-devops-toml.ts";
 import type { StrictConfig } from "../../../config/strict-section.ts";
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
+import { readSignIn } from "../../azure-devops/signed-in.ts";
 import { readConnectorSecret } from "../../connector-vault.ts";
 import { manifestForFirstParty } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
@@ -39,14 +40,14 @@ async function startOnce(ctx: MeshSpawnContext, slot: AzureDevopsSlotContext): P
   slot.state.warned = undefined;
   const claim = claimSlot(ctx, SLOT);
   if (claim === undefined) return true;
-  const org = await readConnectorSecret(ctx.vault, "azure_devops", "org");
-  const token = await readConnectorSecret(ctx.vault, "azure_devops", "token");
-  const userId = await readConnectorSecret(ctx.vault, "azure_devops", "user_id");
-  if (!org || !token || !userId) return true;
+  const signedIn = await readSignIn({
+    getSecret: (key) => readConnectorSecret(ctx.vault, "azure_devops", key),
+  });
+  if (signedIn === null) return true;
   if (listOf(slot.config()) !== list) return false;
   const env = extensionProcessEnv({
-    AZURE_DEVOPS_ORG: org,
-    AZURE_DEVOPS_TOKEN: token,
+    AZURE_DEVOPS_ORG: signedIn.org,
+    AZURE_DEVOPS_TOKEN: signedIn.token,
     ...(read.config.projects === null ? {} : { AZURE_DEVOPS_PROJECTS: String(list) }),
   });
   const manifest = manifestForFirstParty("azure_devops");

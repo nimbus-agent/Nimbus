@@ -1,6 +1,5 @@
 /** The stored sign-in: an organization, a token for it, and who the token belongs to. */
 
-import type { SyncContext } from "../../sync/types.ts";
 import type { AdoCreds } from "./request.ts";
 
 export type SignedIn = AdoCreds & { readonly userId: string };
@@ -12,7 +11,9 @@ export const accountOf = ({ userId, org }: SignedIn): string => `${userId}@${org
  * same token before and after the other two values means that they belong to it: a token never goes to another
  * organization's address.
  */
-export async function readSignIn(ctx: Pick<SyncContext, "getSecret">): Promise<SignedIn | null> {
+export async function readSignIn(ctx: {
+  getSecret(key: "token" | "org" | "user_id"): Promise<string | null>;
+}): Promise<SignedIn | null> {
   const token = await ctx.getSecret("token");
   const org = await ctx.getSecret("org");
   const userId = await ctx.getSecret("user_id");
