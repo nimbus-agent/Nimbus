@@ -4,7 +4,8 @@
  * makes the branch-heavy parsing cheap to test exhaustively.
  */
 
-const NUMERIC_REF_RE = /#(\d+)/g;
+// `AB#123` is how GitHub text names an Azure DevOps ticket, so it is not the repository's own #123.
+const NUMBER_REF_RE = /(?<!\w)AB#(\d+)|#(\d+)/gi;
 // Ticket keys: 2-10 uppercase alphanumerics, a hyphen, then digits.
 // The bounded length is what keeps SHOUTING-1 style prose out.
 const TICKET_KEY_RE = /\b([A-Z][A-Z0-9]{1,9})-(\d+)\b/g;
@@ -38,19 +39,17 @@ const NON_TICKET_KEY_PREFIXES: ReadonlySet<string> = new Set([
 
 export type IssueRefs = {
   numeric: number[];
+  /** The numbers of Azure DevOps tickets (`AB#123`). */
+  azureTickets: number[];
   ticketKeys: string[];
 };
 
 export function extractIssueRefs(text: string): IssueRefs {
-  const numeric: number[] = [];
-  const seenNumeric = new Set<number>();
-  for (const m of text.matchAll(NUMERIC_REF_RE)) {
-    const raw = m[1];
-    if (raw === undefined) continue;
-    const n = Number.parseInt(raw, 10);
-    if (Number.isNaN(n) || seenNumeric.has(n)) continue;
-    seenNumeric.add(n);
-    numeric.push(n);
+  const numeric = new Set<number>();
+  const azureTickets = new Set<number>();
+  for (const [, azure, own] of text.matchAll(NUMBER_REF_RE)) {
+    if (azure !== undefined) azureTickets.add(Number(azure));
+    else if (own !== undefined) numeric.add(Number(own));
   }
 
   const ticketKeys: string[] = [];
@@ -64,7 +63,7 @@ export function extractIssueRefs(text: string): IssueRefs {
     ticketKeys.push(key);
   }
 
-  return { numeric, ticketKeys };
+  return { numeric: [...numeric], azureTickets: [...azureTickets], ticketKeys };
 }
 
 // A monday.com item has no key, so only its whole address names it. A bare number never does.

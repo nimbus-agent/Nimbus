@@ -81,7 +81,7 @@ describe("runPremortem", () => {
         (g) =>
           g.detail.includes("is not a supported tracker reference") &&
           g.detail.includes(
-            "pre-mortem covers Jira epics, Linear projects and monday.com parent items",
+            "pre-mortem covers Jira epics, Linear projects, monday.com parent items and Azure DevOps epics",
           ),
       ),
     ).toBe(true);
@@ -267,7 +267,7 @@ describe("runPremortem", () => {
     const cases: Array<[typeof fullBrief, string]> = [
       [
         foreignBrief,
-        "Pre-mortem covers Jira epics, Linear projects and monday.com parent items only",
+        "Pre-mortem covers Jira epics, Linear projects, monday.com parent items and Azure DevOps epics only",
       ],
       [noChildrenBrief, "Pre-mortem for a Jira epic traces only"],
       [fullBrief, "Pre-mortem for a Jira epic traces only"],

@@ -30,6 +30,8 @@ export const FLAG_SIGN_IN_HELP: Readonly<Record<FlagSignInService, string>> = {
   bitbucket: `Bitbucket: --username <Atlassian email> --token <Atlassian API token> or env NIMBUS_BITBUCKET_EMAIL, NIMBUS_BITBUCKET_API_TOKEN. App passwords stopped working on 2026-07-28.`,
   linear: `Linear: use --token or env NIMBUS_LINEAR_API_KEY (linear.api_key).`,
   monday: `monday.com (monday): use --token or env NIMBUS_MONDAY_API_TOKEN (a personal API token; it can do everything its user can).`,
+  azure_devops: `Azure DevOps (azure_devops): --org <organization> --token <personal access token>, or env NIMBUS_AZURE_DEVOPS_ORG, NIMBUS_AZURE_DEVOPS_TOKEN.
+  Make the token for that one organization, with the rights Work Items (Read) and Project and Team (Read), at https://dev.azure.com/<organization>/_usersSettings/tokens. Azure DevOps Server is not supported.`,
   jira: `Jira: use --username (Atlassian email), --token (API token), --api-base https://your-domain.atlassian.net
   or env NIMBUS_JIRA_EMAIL, NIMBUS_JIRA_API_TOKEN, NIMBUS_JIRA_BASE_URL (jira.email, jira.api_token, jira.base_url).
   --cloud-id <uuid> (or env NIMBUS_JIRA_CLOUD_ID; vault key jira.cloud_id): your Atlassian cloud id, needed by the Jira Service Management alert tools

@@ -61,6 +61,7 @@ function personToJson(p: PersonRecord, itemCount: number): Record<string, unknow
     microsoftUserId: p.microsoftUserId,
     discordUserId: p.discordUserId,
     mondayUserId: p.mondayUserId,
+    azureDevopsId: p.azureDevopsId,
     linked: p.linked,
     metadata: p.metadata ?? {},
     itemCount,

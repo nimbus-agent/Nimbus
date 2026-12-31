@@ -89,9 +89,10 @@ const SHARED = [
  * `work-item.test.ts` runs the real mappers and fails when the table and the rows disagree.
  */
 export const WORK_ITEM_EMITTED_KEYS: Readonly<
-  Record<"jira" | "linear" | "monday", ReadonlySet<string>>
+  Record<"jira" | "linear" | "monday" | "azure_devops", ReadonlySet<string>>
 > = {
   jira: new Set([...SHARED, "issue_type"]),
   linear: new Set([...SHARED, "project_id"]),
   monday: new Set([...SHARED, "due_kind"]),
+  azure_devops: new Set([...SHARED, "issue_type"]),
 };

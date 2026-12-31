@@ -1,8 +1,9 @@
 // The `connector.auth` handlers of the connectors the gateway syncs itself, each in its own
 // file: Backstage (Phase 8 S1c), Statsig (S2b) and
 // Snowflake key-pair auth for usage attribution (S4b), CloudHealth and Flexera One (S5a-4), and
-// Cloud Carbon Footprint (S5a-1), Climatiq (S5a-2), monday.com and Prometheus. One map, so `auth.ts` takes one entry.
+// Cloud Carbon Footprint (S5a-1), Climatiq (S5a-2), monday.com, Azure DevOps and Prometheus. One map, so `auth.ts` takes one entry.
 
+import { connectorAuthAzureDevops } from "./auth-azure-devops.ts";
 import { connectorAuthBackstage } from "./auth-backstage.ts";
 import { connectorAuthCcf } from "./auth-ccf.ts";
 import { connectorAuthClimatiq } from "./auth-climatiq.ts";
@@ -23,6 +24,7 @@ export const GATEWAY_ONLY_AUTH_HANDLERS: {
   readonly cloud_carbon_footprint: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly climatiq: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly monday: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
+  readonly azure_devops: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly prometheus: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
 } = {
   backstage: connectorAuthBackstage,
@@ -33,5 +35,6 @@ export const GATEWAY_ONLY_AUTH_HANDLERS: {
   cloud_carbon_footprint: connectorAuthCcf,
   climatiq: connectorAuthClimatiq,
   monday: connectorAuthMonday,
+  azure_devops: connectorAuthAzureDevops,
   prometheus: connectorAuthPrometheus,
 };

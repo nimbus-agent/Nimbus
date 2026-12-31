@@ -35,6 +35,7 @@ const HANDLES = [
   { field: "microsoftUserId", source: "microsoft" },
   { field: "discordUserId", source: "discord" },
   { field: "mondayUserId", source: "monday" },
+  { field: "azureDevopsId", source: "azure_devops" },
 ] as const;
 
 type Handle = (typeof HANDLES)[number];
@@ -44,6 +45,7 @@ const OPAQUE_ACCOUNTS: ReadonlySet<string> = new Set([
   "linearMemberId",
   "jiraAccountId",
   "mondayUserId",
+  "azureDevopsId",
 ]);
 
 /** The trimmed value of one handle, or `undefined` when the hints leave it blank. */
@@ -94,6 +96,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
         microsoftUserId: hints.microsoftUserId ?? handleMatch.microsoftUserId,
         discordUserId: hints.discordUserId ?? handleMatch.discordUserId,
         mondayUserId: hints.mondayUserId ?? handleMatch.mondayUserId,
+        azureDevopsId: hints.azureDevopsId ?? handleMatch.azureDevopsId,
         linked: true,
       });
       return handleMatch.id;
@@ -114,6 +117,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
       microsoftUserId: hints.microsoftUserId ?? null,
       discordUserId: hints.discordUserId ?? null,
       mondayUserId: hints.mondayUserId ?? null,
+      azureDevopsId: hints.azureDevopsId ?? null,
       linked: true,
       metadata: {},
     });
@@ -176,6 +180,7 @@ function mergeHintsIntoPerson(
     microsoftUserId: hints.microsoftUserId ?? cur.microsoftUserId,
     discordUserId: hints.discordUserId ?? cur.discordUserId,
     mondayUserId: hints.mondayUserId ?? cur.mondayUserId,
+    azureDevopsId: hints.azureDevopsId ?? cur.azureDevopsId,
   };
   if (options.forceLinked) {
     patch.linked = true;
@@ -230,6 +235,7 @@ function resolveHandleOnlyPerson(db: Database, hints: PersonSyncHints): string |
       microsoftUserId: null,
       discordUserId: null,
       mondayUserId: null,
+      azureDevopsId: null,
       [handle.field]: v,
       linked: false,
       metadata: {},
@@ -275,6 +281,7 @@ export function mergePeople(db: Database, personIdA: string, personIdB: string):
       microsoftUserId: a.microsoftUserId ?? b.microsoftUserId,
       discordUserId: a.discordUserId ?? b.discordUserId,
       mondayUserId: a.mondayUserId ?? b.mondayUserId,
+      azureDevopsId: a.azureDevopsId ?? b.azureDevopsId,
       linked,
     });
     rememberFormerIds(db, a, b);

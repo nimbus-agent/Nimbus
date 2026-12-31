@@ -7,6 +7,7 @@ import {
   type WatcherNotice,
 } from "../../automation/watcher-engine.ts";
 import { loadNimbusAnomalyFromConfigDir } from "../../config/anomaly-toml.ts";
+import { loadAzureDevopsConfig } from "../../config/azure-devops-toml.ts";
 import { loadNimbusBriefingFromConfigDir } from "../../config/briefing-toml.ts";
 import { loadNimbusCostFromConfigDir } from "../../config/cost-toml.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "../../config/filesystem-toml.ts";
@@ -453,17 +454,19 @@ export async function createSchedulerWithMesh(
     loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
       (c) => c.featureFlags,
     );
+  const meshSyncables = {
+    db,
+    pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
+    workdayConfig: workdayCfg,
+    discordHistoryDays,
+    briefingSnapshotIntervalMinutes,
+    mondayConfig,
+    azureDevopsConfig: () => loadAzureDevopsConfig(paths.configDir),
+    finops,
+    flagBindings,
+  };
   if (syncEnabled) {
-    registerConnectorMeshSyncables(policyFilteredRegistrar, {
-      db,
-      pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
-      workdayConfig: workdayCfg,
-      discordHistoryDays,
-      briefingSnapshotIntervalMinutes,
-      mondayConfig,
-      finops,
-      flagBindings,
-    });
+    registerConnectorMeshSyncables(policyFilteredRegistrar, meshSyncables);
     registerUserMcpSyncablesFromDatabase(db, policyFilteredRegistrar, connectorMesh);
     syncScheduler.start();
   }

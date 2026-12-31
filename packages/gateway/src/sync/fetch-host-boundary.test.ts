@@ -149,12 +149,13 @@ describe("fetch-host-boundary", () => {
     }
   });
 
-  test("SAAS_HOSTS is frozen and exposes exactly the three static hosts", () => {
+  test("SAAS_HOSTS is frozen and exposes exactly the static hosts", () => {
     expect(Object.isFrozen(SAAS_HOSTS)).toBe(true);
     expect(SAAS_HOSTS).toEqual({
       "github.com": "github",
       "gitlab.com": "gitlab",
       "bitbucket.org": "bitbucket",
+      "dev.azure.com": "azure_devops",
     });
   });
 
@@ -333,6 +334,29 @@ describe("fetch-host-boundary", () => {
       ).toBe(0);
     });
   });
+
+  const azure = {
+    "azure_devops.token": "t",
+    "azure_devops.org": "acme",
+    "azure_devops.user_id": "u-1",
+  };
+
+  test("Azure DevOps claims its two addresses and no other host", async () => {
+    const map = await deriveFetchHostMap(fakeVault(azure));
+    expect(serviceForHost(map, "dev.azure.com")).toBe("azure_devops");
+    expect(serviceForHost(map, "acme.visualstudio.com")).toBe("azure_devops");
+    expect(serviceForHost(map, "other.visualstudio.com")).toBeNull();
+    expect(serviceForHost(map, "azure.com")).toBeNull();
+  });
+
+  test.each(["azure_devops.token", "azure_devops.org", "azure_devops.user_id"])(
+    "Azure DevOps without %s claims nothing",
+    async (missing) => {
+      const rest = Object.fromEntries(Object.entries(azure).filter(([k]) => k !== missing));
+      const map = await deriveFetchHostMap(fakeVault(rest));
+      expect(serviceForHost(map, "dev.azure.com")).toBeNull();
+    },
+  );
 
   const monday = {
     "monday.api_token": "t",

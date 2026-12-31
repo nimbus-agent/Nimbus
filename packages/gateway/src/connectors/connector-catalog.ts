@@ -44,6 +44,7 @@ export const CONNECTOR_SERVICE_IDS = [
   "linear",
   "jira",
   "monday",
+  "azure_devops",
   "notion",
   "confluence",
   "discord",
@@ -222,6 +223,7 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   jira: MIN1,
   // The sync names its own next time from the day's call budget; this is the floor.
   monday: MIN10,
+  azure_devops: 15 * MIN1,
   discord: MIN5,
   jenkins: MIN120,
   circleci: SEC90,

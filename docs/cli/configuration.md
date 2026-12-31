@@ -173,6 +173,9 @@ endpoint = "https://telemetry.nimbus-agent.dev/v1/ingest"
 [monitoring]
 # service_label = "service"      # the alert label that names the service (Prometheus, Grafana, Datadog); changing it ends every open alert and stores it anew
 
+[azure_devops]
+# projects = ["Payments"]       # at most 200; without the line, every project the token can see
+
 [connectors.discord]
 # history_days = 90             # 1 to 3650, or "all"; how far back Discord messages are read
 ```

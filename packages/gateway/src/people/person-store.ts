@@ -21,6 +21,7 @@ type PersonRow = {
   microsoft_user_id?: string | null;
   discord_user_id?: string | null;
   monday_user_id?: string | null;
+  azure_devops_id?: string | null;
   linked: number;
   metadata: string | null;
 };
@@ -51,6 +52,7 @@ function rowToRecord(row: PersonRow): PersonRecord {
     microsoftUserId: row.microsoft_user_id ?? null,
     discordUserId: row.discord_user_id ?? null,
     mondayUserId: row.monday_user_id ?? null,
+    azureDevopsId: row.azure_devops_id ?? null,
     linked: row.linked === 1,
     metadata: meta,
   };
@@ -87,6 +89,7 @@ export const ACCOUNT_COLUMNS: Readonly<Record<AccountField, string>> = {
   microsoftUserId: "microsoft_user_id",
   discordUserId: "discord_user_id",
   mondayUserId: "monday_user_id",
+  azureDevopsId: "azure_devops_id",
 };
 
 /** Everyone the account is stored with. One person, but an index that older versions filled can hold more. */
@@ -150,6 +153,7 @@ export function insertPerson(
     microsoftUserId?: string | null;
     discordUserId?: string | null;
     mondayUserId?: string | null;
+    azureDevopsId?: string | null;
     linked: boolean;
     metadata: Record<string, unknown>;
   },
@@ -160,8 +164,8 @@ export function insertPerson(
     `INSERT INTO person (
       id, display_name, canonical_email, github_login, gitlab_login, slack_handle,
       linear_member_id, jira_account_id, notion_user_id, bitbucket_uuid, microsoft_user_id, discord_user_id,
-      monday_user_id, linked, metadata
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      monday_user_id, azure_devops_id, linked, metadata
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.displayName,
@@ -176,11 +180,14 @@ export function insertPerson(
       row.microsoftUserId ?? null,
       row.discordUserId ?? null,
       row.mondayUserId ?? null,
+      row.azureDevopsId ?? null,
       row.linked ? 1 : 0,
       meta,
     ],
   );
 }
+
+const ACCOUNT_FIELDS = Object.keys(ACCOUNT_COLUMNS) as AccountField[];
 
 export function updatePersonHandles(
   db: Database,
@@ -198,6 +205,7 @@ export function updatePersonHandles(
     microsoftUserId?: string | null;
     discordUserId?: string | null;
     mondayUserId?: string | null;
+    azureDevopsId?: string | null;
     linked?: boolean;
   },
 ): void {
@@ -208,38 +216,15 @@ export function updatePersonHandles(
     if (patch.canonicalEmail !== undefined) {
       dbRun(db, "UPDATE person SET canonical_email = ? WHERE id = ?", [patch.canonicalEmail, id]);
     }
-    if (patch.githubLogin !== undefined) {
-      dbRun(db, "UPDATE person SET github_login = ? WHERE id = ?", [patch.githubLogin, id]);
-    }
-    if (patch.gitlabLogin !== undefined) {
-      dbRun(db, "UPDATE person SET gitlab_login = ? WHERE id = ?", [patch.gitlabLogin, id]);
-    }
-    if (patch.slackHandle !== undefined) {
-      dbRun(db, "UPDATE person SET slack_handle = ? WHERE id = ?", [patch.slackHandle, id]);
-    }
-    if (patch.linearMemberId !== undefined) {
-      dbRun(db, "UPDATE person SET linear_member_id = ? WHERE id = ?", [patch.linearMemberId, id]);
-    }
-    if (patch.jiraAccountId !== undefined) {
-      dbRun(db, "UPDATE person SET jira_account_id = ? WHERE id = ?", [patch.jiraAccountId, id]);
-    }
-    if (patch.notionUserId !== undefined) {
-      dbRun(db, "UPDATE person SET notion_user_id = ? WHERE id = ?", [patch.notionUserId, id]);
-    }
-    if (patch.bitbucketUuid !== undefined) {
-      dbRun(db, "UPDATE person SET bitbucket_uuid = ? WHERE id = ?", [patch.bitbucketUuid, id]);
-    }
-    if (patch.microsoftUserId !== undefined) {
-      dbRun(db, "UPDATE person SET microsoft_user_id = ? WHERE id = ?", [
-        patch.microsoftUserId,
-        id,
-      ]);
-    }
-    if (patch.discordUserId !== undefined) {
-      dbRun(db, "UPDATE person SET discord_user_id = ? WHERE id = ?", [patch.discordUserId, id]);
-    }
-    if (patch.mondayUserId !== undefined) {
-      dbRun(db, "UPDATE person SET monday_user_id = ? WHERE id = ?", [patch.mondayUserId, id]);
+    for (const field of ACCOUNT_FIELDS) {
+      const value = patch[field];
+      if (value !== undefined) {
+        dbRun(
+          db,
+          `UPDATE person SET ${escapeIdentifier(ACCOUNT_COLUMNS[field])} = ? WHERE id = ?`,
+          [value, id],
+        );
+      }
     }
     if (patch.linked !== undefined) {
       dbRun(db, "UPDATE person SET linked = ? WHERE id = ?", [patch.linked ? 1 : 0, id]);
@@ -317,10 +302,11 @@ export function searchPersons(db: Database, query: string, limit: number): Perso
         instr(lower(coalesce(bitbucket_uuid, '')), ?) > 0 OR
         instr(lower(coalesce(microsoft_user_id, '')), ?) > 0 OR
         instr(lower(coalesce(discord_user_id, '')), ?) > 0 OR
-        instr(lower(coalesce(monday_user_id, '')), ?) > 0
+        instr(lower(coalesce(monday_user_id, '')), ?) > 0 OR
+        instr(lower(coalesce(azure_devops_id, '')), ?) > 0
       ORDER BY id LIMIT ?`,
     )
-    .all(q, q, q, q, q, q, q, q, q, q, q, q, lim) as PersonRow[];
+    .all(...Array.from({ length: 13 }, () => q), lim) as PersonRow[];
   return rows.map(rowToRecord);
 }
 

@@ -76,6 +76,16 @@ async function isMondayConfigured(vault: NimbusVault): Promise<boolean> {
   return values.every(nonBlank);
 }
 
+/** Azure DevOps needs the token, the organization it is for and the person it belongs to. */
+async function isAzureDevopsConfigured(vault: NimbusVault): Promise<boolean> {
+  const values = await Promise.all(
+    (["token", "org", "user_id"] as const).map((k) =>
+      readConnectorSecret(vault, "azure_devops", k),
+    ),
+  );
+  return values.every(nonBlank);
+}
+
 /** `github_actions` reads the same key `readConnectorSecret(vault, "github", "pat")` reads before any GitHub API call. */
 async function isGithubPatConfigured(vault: NimbusVault): Promise<boolean> {
   const pat = await readConnectorSecret(vault, "github", "pat");
@@ -254,6 +264,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   flexera: isFlexeraConfigured,
   // All three: a token without the account it was confirmed for syncs nothing.
   monday: isMondayConfigured,
+  azure_devops: isAzureDevopsConfigured,
   cloudwatch: hasUsableAwsCredentials,
   sagemaker: hasUsableAwsCredentials,
 };

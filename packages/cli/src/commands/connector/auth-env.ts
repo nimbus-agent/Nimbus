@@ -79,6 +79,8 @@ export type ConnectorAuthParams = {
   azureClientSecret?: string;
   gcpCredentialsJsonPath?: string;
   gcpProjectId?: string;
+  /** Azure DevOps: the organization's name or address. */
+  org?: string;
   iacOptIn?: boolean;
   sentryOrgSlug?: string;
   sentryUrl?: string;

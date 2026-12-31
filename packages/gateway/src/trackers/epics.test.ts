@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { type EpicAlias, JIRA_TRACKER, LINEAR_TRACKER, MONDAY_TRACKER } from "./epics.ts";
+import {
+  AZURE_DEVOPS_TRACKER,
+  type EpicAlias,
+  JIRA_TRACKER,
+  LINEAR_TRACKER,
+  MONDAY_TRACKER,
+} from "./epics.ts";
 import { EPIC_TRACKERS, epicTrackerFor } from "./registry.ts";
 
 describe("epic tracker descriptors", () => {
@@ -8,15 +14,22 @@ describe("epic tracker descriptors", () => {
     expect(epicTrackerFor("jira")).toBe(JIRA_TRACKER);
     expect(epicTrackerFor("linear")).toBe(LINEAR_TRACKER);
     expect(epicTrackerFor("monday")).toBe(MONDAY_TRACKER);
+    expect(epicTrackerFor("azure_devops")).toBe(AZURE_DEVOPS_TRACKER);
     expect(epicTrackerFor("asana")).toBeUndefined();
     expect(epicTrackerFor("")).toBeUndefined();
-    expect(EPIC_TRACKERS).toEqual([JIRA_TRACKER, LINEAR_TRACKER, MONDAY_TRACKER]);
+    expect(EPIC_TRACKERS).toEqual([
+      JIRA_TRACKER,
+      LINEAR_TRACKER,
+      MONDAY_TRACKER,
+      AZURE_DEVOPS_TRACKER,
+    ]);
   });
 
   test("every isEpicSql carries its own service test (the never-blend guarantee)", () => {
     expect(JIRA_TRACKER.isEpicSql("item")).toContain("item.service = 'jira'");
     expect(LINEAR_TRACKER.isEpicSql("item")).toContain("item.service = 'linear'");
     expect(MONDAY_TRACKER.isEpicSql("item")).toContain("item.service = 'monday'");
+    expect(AZURE_DEVOPS_TRACKER.isEpicSql("item")).toContain("item.service = 'azure_devops'");
   });
 
   test("Jira fragments", () => {
@@ -40,6 +53,21 @@ describe("epic tracker descriptors", () => {
     expect(LINEAR_TRACKER.displayKeySql("item")).toContain("item.title");
     expect(LINEAR_TRACKER.displayKeySql("item")).not.toContain("external_id");
   });
+
+  test.each(EPIC_TRACKERS.map((t) => [t.service, t] as const))(
+    "%s: what is said of an epic without usable children names it, and what to do",
+    (_service, tracker) => {
+      const none = tracker.noChildrenDetail("THE-EPIC");
+      const unlinked = tracker.noChildrenWithPrsDetail("THE-EPIC", 7);
+      for (const text of [none, unlinked]) {
+        expect(text).toStartWith("`THE-EPIC` has ");
+        expect(text).toContain("pass `--service`, or re-run once");
+      }
+      expect(none).not.toContain("7");
+      expect(unlinked).toContain("has 7 ");
+      expect(unlinked).toContain("none resolve to a merged pull request yet");
+    },
+  );
 
   test("the alias is a closed union", () => {
     const ok: EpicAlias[] = ["item", "epic", "child"];

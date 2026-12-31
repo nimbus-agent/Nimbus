@@ -47,7 +47,7 @@ type DiscoverRow = {
   seq: number;
 };
 
-// lane-census: scope=issue,project service=jira,linear,monday
+// lane-census: scope=issue,project service=jira,linear,monday,azure_devops
 function queryClosedEpics(db: Database, tracker: EpicTracker, opts: DiscoverWindow): DiscoverRow[] {
   return db
     .query(
@@ -71,7 +71,7 @@ function queryClosedEpics(db: Database, tracker: EpicTracker, opts: DiscoverWind
  * merged by arrival and cut to `batchSize`: each arm's first `batchSize` rows after
  * `after` contain the global first `batchSize`, so the merge is obviously correct.
  */
-// lane-census: scope=issue,project service=jira,linear,monday
+// lane-census: scope=issue,project service=jira,linear,monday,azure_devops
 export function discoverClosedEpics(db: Database, opts: DiscoverWindow): DiscoveredEpic[] {
   const rows = DISCOVER_TRACKERS.flatMap((tracker) => queryClosedEpics(db, tracker, opts))
     .sort((a, b) => a.seq - b.seq)
@@ -102,7 +102,7 @@ export function discoverClosedEpics(db: Database, opts: DiscoverWindow): Discove
  * place advances past every examined batch), so this is never a claim that an epic was
  * skipped. Returns 0 when the pass has never run: nothing was skipped then.
  */
-// lane-census: scope=issue,project service=jira,linear,monday
+// lane-census: scope=issue,project service=jira,linear,monday,azure_devops
 export function mayBeUnminedEpics(db: Database, tracker: EpicTracker): number {
   const state = db
     .query(`SELECT arrival_seq, last_pass_at FROM premortem_pass_state WHERE id = 1`)

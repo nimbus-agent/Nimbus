@@ -16,7 +16,7 @@
  * its writer's source.
  */
 
-export type EpicTrackerId = "jira" | "linear" | "monday";
+export type EpicTrackerId = "jira" | "linear" | "monday" | "azure_devops";
 
 /** The only table aliases a fragment may name. */
 export type EpicAlias = "item" | "epic" | "child";
@@ -50,10 +50,10 @@ export type EpicTracker = {
   readonly themeCeilingNote: string;
 };
 
-function themeCeiling(tracker: "Jira" | "Linear"): string {
+function themeCeiling(tracker: "Jira" | "Linear" | "Azure DevOps"): string {
   return (
     `Theme confidence tops out at 0.86, not 1.0: ${tracker} ticket comments are not indexed, so ` +
-    `a blocker argued out entirely in a ${tracker} comment ` +
+    `a blocker argued out entirely in ${tracker === "Azure DevOps" ? "an" : "a"} ${tracker} comment ` +
     "thread is invisible to theme extraction."
   );
 }
@@ -168,4 +168,50 @@ export const MONDAY_TRACKER: EpicTracker = {
     "Theme confidence tops out at 0.86, not 1.0: only the latest five comments of a monday.com " +
     "item are indexed, so a blocker argued out earlier in its updates is invisible to theme " +
     "extraction.",
+};
+
+const AZURE_DEVOPS_REINDEX = "nimbus index rebody --service azure_devops --since <days>";
+
+/**
+ * Azure DevOps keeps a level between an epic and its stories (the feature), and pull requests name stories. So an
+ * epic's children are the tickets directly below it and those one level further down, but not below an epic that
+ * itself stands below it: those belong to that one.
+ */
+export const AZURE_DEVOPS_TRACKER: EpicTracker = {
+  id: "azure_devops",
+  service: "azure_devops",
+  epicNoun: "epic",
+  label: "Azure DevOps epic",
+  isEpicSql: (a) =>
+    `${a}.service = 'azure_devops' AND ${a}.type = 'issue' AND json_valid(${a}.metadata) ` +
+    `AND json_extract(${a}.metadata, '$.issue_type') = 'Epic'`,
+  // The ticket between is found by its key, from the child's side: a search for each child would be quadratic.
+  childOfSql: (c, e) =>
+    `${c}.type = 'issue' AND (json_extract(${c}.metadata, '$.parent_key') = ${e}.external_id OR EXISTS (` +
+    `SELECT 1 FROM item mid WHERE mid.id = 'azure_devops:' || json_extract(${c}.metadata, '$.parent_key') ` +
+    "AND CASE WHEN json_valid(mid.metadata) THEN " +
+    `json_extract(mid.metadata, '$.parent_key') = ${e}.external_id ` +
+    "AND COALESCE(json_extract(mid.metadata, '$.issue_type'), '') <> 'Epic' END))",
+  displayKeySql: (a) => `'AB#' || ${a}.external_id`,
+  reindexHint: AZURE_DEVOPS_REINDEX,
+  refExample: "`AB#120`",
+  refHint: "the number of an Azure DevOps epic, e.g. `AB#120` or `azure_devops:120`",
+  noChildrenDetail: (epicKey) =>
+    `\`${epicKey}\` has no tickets below it in the index (Azure DevOps indexes tickets changed in the ` +
+    `last 30 days on a first sync; \`${AZURE_DEVOPS_REINDEX}\` widens that) — pass \`--service\`, or ` +
+    "re-run once its tickets are indexed.",
+  noChildrenWithPrsDetail: (epicKey, childCount) =>
+    `\`${epicKey}\` has ${String(childCount)} ticket(s) below it, but none resolve to a merged pull ` +
+    "request yet, so no affected service could be derived. A ticket reaches one only when a pull " +
+    "request's title or opening text names it as `AB#<number>` and the pull request was indexed after " +
+    "the ticket (`nimbus index regraph` re-links earlier ones) — pass `--service`, or re-run once " +
+    "such pull requests are indexed.",
+  coverageStatement:
+    "Pre-mortem compares an Azure DevOps epic only with other Azure DevOps epics (tickets of the type " +
+    "`Epic`), and reads the tickets directly below it and one level further down. A ticket reaches a " +
+    "pull request only when the pull request's title or opening text names it as `AB#<number>` and " +
+    "the pull request was indexed after the ticket. Tickets older than the sync window are not " +
+    "indexed unless widened. Themes are keyed by repository and may come from any tracker's closed " +
+    "work; cohort rates never blend trackers.",
+  themeCeilingNote: themeCeiling("Azure DevOps"),
 };

@@ -38,6 +38,7 @@ const PLAIN_NAMES: ReadonlySet<string> = new Set([
   "google drive",
   "google calendar",
   "monday.com",
+  "azure devops",
 ]);
 
 /** Service ids that are no name for the source: "Monday" is a day. Only "monday.com" names it. */

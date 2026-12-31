@@ -5,6 +5,7 @@
  */
 
 import {
+  AZURE_DEVOPS_TRACKER,
   type EpicTracker,
   type EpicTrackerId,
   JIRA_TRACKER,
@@ -12,7 +13,7 @@ import {
   MONDAY_TRACKER,
 } from "./epics.ts";
 
-export type TrackerService = "jira" | "linear" | "monday" | "github";
+export type TrackerService = "jira" | "linear" | "monday" | "azure_devops" | "github";
 
 /** A due value that names a calendar day, or one that names a moment. */
 export type DueKind = "date" | "instant";
@@ -27,7 +28,7 @@ export type Tracker = {
    */
   readonly open: "status_category" | "state";
   /**
-   * Jira and Linear store a date-only due value; a GitHub milestone `due_on` is a timestamp. A
+   * Jira, Linear and Azure DevOps rows hold a due day; a GitHub milestone `due_on` is a timestamp. A
    * monday.com row says which it has (`due_kind`).
    */
   readonly dueKind: DueKind;
@@ -47,7 +48,7 @@ export type Tracker = {
    * The column of `person` with the account ids that the rows' `assignee_ids` hold, where the sync also stores the
    * assignees' names. `null`: it stores none.
    */
-  readonly assigneeAccount: "jira_account_id" | "linear_member_id" | null;
+  readonly assigneeAccount: "jira_account_id" | "linear_member_id" | "azure_devops_id" | null;
   /** `null`: pre-mortem has no epic for this tracker. */
   readonly epic: EpicTracker | null;
 };
@@ -88,6 +89,17 @@ export const TRACKERS: readonly Tracker[] = Object.freeze(
         sourceOrder: 4,
         assigneeAccount: null,
         epic: MONDAY_TRACKER,
+      },
+      {
+        service: "azure_devops",
+        label: "Azure DevOps",
+        open: "status_category",
+        dueKind: "date",
+        snapshot: true,
+        rebody: true,
+        sourceOrder: 5,
+        assigneeAccount: "azure_devops_id",
+        epic: AZURE_DEVOPS_TRACKER,
       },
       {
         service: "github",
@@ -131,6 +143,7 @@ export const EPIC_TRACKER_BY_ID: Readonly<Record<EpicTrackerId, EpicTracker>> = 
   jira: JIRA_TRACKER,
   linear: LINEAR_TRACKER,
   monday: MONDAY_TRACKER,
+  azure_devops: AZURE_DEVOPS_TRACKER,
 });
 
 /** The descriptor for an `item.service`, or `undefined` for a service pre-mortem does not cover. */
@@ -149,7 +162,7 @@ export function joinWords(words: readonly string[], conjunction: "and" | "or"): 
  * Whether a ticket's due value is a day or a moment. A row may say so itself (`due_kind`), for a
  * tracker that has both; otherwise the tracker's own rule holds. An unlisted service stores dates.
  */
-// lane-census: scope=issue service=jira,linear,monday,github
+// lane-census: scope=issue service=jira,linear,monday,azure_devops,github
 export function effectiveDueKind(
   service: string,
   meta: Readonly<Record<string, unknown>>,

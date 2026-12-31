@@ -1,11 +1,14 @@
 import type { Database } from "bun:sqlite";
+import type { AzureDevopsConfig } from "../config/azure-devops-toml.ts";
 import type { NimbusMondayToml } from "../config/monday-toml.ts";
 import type { DiscordHistoryDays } from "../config/nimbus-toml-discord.ts";
 import type { NimbusWorkdayToml } from "../config/nimbus-toml-workday.ts";
+import type { StrictConfig } from "../config/strict-section.ts";
 import { createAirflowSyncable } from "../connectors/airflow-sync.ts";
 import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
 import { createAthenaSyncable } from "../connectors/athena-sync.ts";
 import { createAwsSyncable } from "../connectors/aws-sync.ts";
+import { createAzureDevopsSyncable } from "../connectors/azure-devops-sync.ts";
 import { createAzureSyncable } from "../connectors/azure-sync.ts";
 import { createBigquerySyncable } from "../connectors/bigquery-sync.ts";
 import { createBitbucketSyncable } from "../connectors/bitbucket-sync.ts";
@@ -91,6 +94,8 @@ export type ConnectorMeshSyncableOptions = {
   discordHistoryDays: DiscordHistoryDays;
   /** `[monday]`, read per sync; absent means the defaults. */
   mondayConfig?: () => NimbusMondayToml;
+  /** `[azure_devops]`, read per sync. */
+  azureDevopsConfig: () => StrictConfig<AzureDevopsConfig>;
   /** `[briefing] snapshot_interval_minutes`, read per sync (Phase 10 MB1); absent means 15. */
   briefingSnapshotIntervalMinutes?: () => number;
   /** `[finops] max_series`, read per sync (Phase 10 FO2); absent means 500. */
@@ -180,6 +185,7 @@ export function registerConnectorMeshSyncables(
       ...(options.mondayConfig === undefined ? {} : { config: options.mondayConfig }),
     }),
   );
+  syncScheduler.register(createAzureDevopsSyncable({ config: options.azureDevopsConfig }));
   syncScheduler.register(
     createJiraSyncable({
       ensureJiraMcpRunning: syncNeedsNoChild,

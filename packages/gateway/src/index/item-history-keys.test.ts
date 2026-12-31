@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { gitlabMrMetadata } from "../connectors/_lib/gitlab/events.ts";
+import { upsertTicket } from "../connectors/azure-devops/item-row.ts";
 import { mapBigeyeIssueToItem } from "../connectors/bigeye-dq-mapping.ts";
 import { bitbucketPrMetadata } from "../connectors/bitbucket-sync.ts";
 import {
@@ -235,6 +236,32 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
       Date.parse("2026-04-02T00:00:00Z"),
     );
     return storedMetadata(db, "monday");
+  },
+  "azure_devops:issue": async () => {
+    const db = createMemoryIndexDb();
+    upsertTicket(
+      syncTestContext(db, createStubVault({}), "azure_devops"),
+      {
+        id: 1,
+        fields: {
+          "System.WorkItemType": "Bug",
+          "System.Title": "t",
+          "System.State": "Closed",
+          "System.CreatedDate": "2026-03-01T12:00:00Z",
+          "System.ChangedDate": "2026-04-01T12:00:00Z",
+          "System.Parent": 2,
+          "Microsoft.VSTS.Common.ClosedDate": "2026-04-01T12:00:00Z",
+          "Microsoft.VSTS.Scheduling.DueDate": "2026-04-05T00:00:00Z",
+        },
+      },
+      {
+        org: "acme",
+        project: { id: "p", name: "Pay" },
+        types: { hidden: new Set(), category: () => "Completed", closedStates: [] },
+        now: Date.parse("2026-04-02T00:00:00Z"),
+      },
+    );
+    return storedMetadata(db, "azure_devops");
   },
   "jira:alert": async () =>
     (mapJsmAlertToItem(

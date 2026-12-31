@@ -1,0 +1,149 @@
+/**
+ * The Azure DevOps sync (reads only): the tickets of the projects the token can see. Every 15 minutes it follows
+ * each project's change stream; once a day, and on a sync by hand, it also reads the project list and asks which
+ * tickets are assigned to the owner.
+ */
+
+import type { AzureDevopsConfig } from "../config/azure-devops-toml.ts";
+import type { StrictConfig } from "../config/strict-section.ts";
+import { mayNotRead, roundFailed } from "../sync/request-failed.ts";
+import { stoppableSync } from "../sync/stoppable-run.ts";
+import {
+  RateLimitError,
+  type Syncable,
+  type SyncContext,
+  SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+  UnauthenticatedError,
+} from "../sync/types.ts";
+import { FIRST_SYNC_DAYS, readChanges } from "./azure-devops/changes.ts";
+import { type AdoCursor, decodeCursor, encodeCursor, freshCursor } from "./azure-devops/cursor.ts";
+import { fetchTicket } from "./azure-devops/fetch-one.ts";
+import { askMine, MINE_PER_PROJECT, replaceMyWork } from "./azure-devops/mine.ts";
+import { refreshProjects } from "./azure-devops/projects.ts";
+import { type AdoCreds, type AdoFetch, AdoNotAllowed } from "./azure-devops/request.ts";
+import { AdoRun, type TypesMemory } from "./azure-devops/run.ts";
+import { defaultSyncIntervalMsForService } from "./connector-catalog.ts";
+
+export { type AzureDevopsReport, azureDevopsReport } from "./azure-devops/cursor.ts";
+export {
+  azureDevopsConfiguredOrg,
+  azureDevopsFetchOneUrlIsSupported,
+} from "./azure-devops/fetch-one.ts";
+export { parseOrg } from "./azure-devops/org.ts";
+export { type AdoFetch, AdoNotAllowed, isHttpFailure } from "./azure-devops/request.ts";
+export { lookUpTokenOwner, SIGN_IN_WHAT } from "./azure-devops/sign-in.ts";
+
+const SERVICE_ID = "azure_devops";
+
+export type AzureDevopsSyncDeps = {
+  /** Read at every run, so an edit takes effect on the next one. */
+  readonly config: () => StrictConfig<AzureDevopsConfig>;
+  /** Test seams. */
+  readonly fetch?: AdoFetch;
+  readonly now?: () => number;
+};
+
+type SignedIn = AdoCreds & { readonly userId: string };
+
+async function readSignIn(ctx: SyncContext): Promise<SignedIn | null> {
+  const [org, token, userId] = await Promise.all([
+    ctx.getSecret("org"),
+    ctx.getSecret("token"),
+    ctx.getSecret("user_id"),
+  ]);
+  return org && token && userId ? { org, token, userId } : null;
+}
+
+function floorOf(ctx: SyncContext, now: number): number {
+  const asked = ctx.historyFloorMs;
+  return asked !== undefined && Number.isFinite(asked) ? asked : now - FIRST_SYNC_DAYS * 86_400_000;
+}
+
+/** The error the scheduler acts on, with the place reached; anything unknown is passed on as it is. */
+function stopped(err: unknown, state: AdoCursor): unknown {
+  const resumeCursor = encodeCursor(state);
+  if (err instanceof RateLimitError) {
+    return new RateLimitError(err.retryAfter, err.message, { resumeCursor });
+  }
+  if (err instanceof UnauthenticatedError) {
+    return new UnauthenticatedError(err.message, { resumeCursor });
+  }
+  if (err instanceof AdoNotAllowed) {
+    return roundFailed(mayNotRead("Azure DevOps projects", "projects").message, resumeCursor);
+  }
+  return err instanceof SyncRequestFailedError ? roundFailed(err.message, resumeCursor) : err;
+}
+
+/** Whether every project was read; if not, the next run goes on. */
+async function readRound(run: AdoRun, projects: readonly string[] | null): Promise<boolean> {
+  await refreshProjects(run, projects);
+  const finished = await readChanges(run);
+  if (finished) await askMine(run);
+  return finished;
+}
+
+export function createAzureDevopsSyncable(deps: AzureDevopsSyncDeps): Syncable {
+  const { config, fetch, now = Date.now } = deps;
+  const memory: TypesMemory = new Map();
+
+  const sync = async (
+    ctx: SyncContext,
+    cursor: string | null,
+    signal: AbortSignal,
+  ): Promise<SyncResult> => {
+    const t0 = performance.now();
+    const signedIn = await readSignIn(ctx);
+    if (signedIn === null) return syncNoopResult(cursor, t0);
+
+    const account = `${signedIn.userId}@${signedIn.org}`;
+    const stored = decodeCursor(cursor);
+    const state = stored?.account === account ? stored : freshCursor(account, floorOf(ctx, now()));
+    const setting = config();
+    state.refused = setting.kind === "error" ? setting.message : null;
+    // The list is a limit: a typing error in it must neither read more than was meant nor remove anything.
+    if (setting.kind === "error") {
+      throw roundFailed(
+        `[azure_devops] in nimbus.toml is refused: ${setting.message}`,
+        encodeCursor(state),
+      );
+    }
+    if (ctx.forced === true) memory.clear();
+    const run = new AdoRun({ ctx, creds: signedIn, state, now, memory, fetch, signal });
+    const finished = await readRound(run, setting.config.projects).catch((err: unknown) => {
+      throw stopped(err, state);
+    });
+    replaceMyWork(run, signedIn.userId);
+    return {
+      cursor: encodeCursor(state),
+      itemsUpserted: run.upserted,
+      itemsDeleted: run.deleted,
+      hasMore: !finished,
+      durationMs: Math.round(performance.now() - t0),
+      ...(state.mineCapped
+        ? {
+            truncated: `more than ${String(MINE_PER_PROJECT)} tickets are assigned to you in one project`,
+          }
+        : {}),
+    };
+  };
+
+  const { sync: run, abortForRemoval } = stoppableSync(sync);
+  // Counted, not a flag: the same object may be registered again after a new sign-in.
+  let removals = 0;
+  return {
+    serviceId: SERVICE_ID,
+    defaultIntervalMs: defaultSyncIntervalMsForService(SERVICE_ID),
+    initialSyncDepthDays: FIRST_SYNC_DAYS,
+    sync: run,
+    fetchOne: (ctx, url) => {
+      const at = removals;
+      return fetchTicket(ctx, url, { config, memory, now, fetch, removed: () => removals !== at });
+    },
+    abortForRemoval: async () => {
+      removals += 1;
+      await abortForRemoval();
+    },
+  };
+}

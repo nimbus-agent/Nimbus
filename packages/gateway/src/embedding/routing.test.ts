@@ -18,7 +18,7 @@ describe("embedding/routing", () => {
     expect(SUPPORTED_EMBEDDING_DIMS.has(512)).toBe(false);
   });
 
-  test("PROSE_HEAVY_TYPES exact membership (28 entries)", () => {
+  test("PROSE_HEAVY_TYPES exact membership (29 entries)", () => {
     const expected = new Set([
       "slack:message",
       "discord:message",
@@ -32,6 +32,7 @@ describe("embedding/routing", () => {
       "pagerduty:incident",
       "linear:issue",
       "monday:issue",
+      "azure_devops:issue",
       "jira:issue",
       "github:issue",
       "gitlab:issue",

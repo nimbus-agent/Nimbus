@@ -183,7 +183,7 @@ one.
 **Two eligibility reasons, reported separately.** A row is recoverable when `body_complete = 0`
 **OR** its service's `metadata.meta_v` is below the version that service must carry —
 `REBODY_META_TARGETS` (a type-scoped list) in `ipc/index-rebody-rpc/eligibility.ts`. Service-wide today:
-`jira`, `linear` and `monday` at `TICKET_META_VERSION` (`connectors/ticket-depth.ts`) and `pagerduty` at
+`jira`, `linear`, `monday` and `azure_devops` at `TICKET_META_VERSION` (`connectors/ticket-depth.ts`) and `pagerduty` at
 `PAGERDUTY_INCIDENT_META_VERSION`; type-scoped: `pr` on `github`/`bitbucket`/`gitlab` at
 `PR_META_VERSION` (`connectors/pr-meta.ts`) and `git_commit` on `filesystem` at
 `GIT_COMMIT_META_VERSION` (`connectors/git-commit-meta.ts`) and `email` on `outlook` at
@@ -202,7 +202,7 @@ the connector facts a consumer selects on. Locked by "metadata survives every in
 `index/item-store.test.ts`.
 
 **`--since <days>`** widens the **cold-start** window for one run via the optional
-`SyncContext.historyFloorMs` (epoch ms). Opt-in per connector: jira, linear, monday, pagerduty, sentry and the extension sync
+`SyncContext.historyFloorMs` (epoch ms). Opt-in per connector: jira, linear, monday, azure_devops, pagerduty, sentry and the extension sync
 read it, every other connector ignores it and keeps its own `initialSyncDepthDays`. An established cursor always
 wins (it is more recent by construction), so it can never cause a re-walk on a later tick. The
 scheduler holds the floor **in memory only** (`SyncScheduler.setHistoryFloor`) and consumes it on a

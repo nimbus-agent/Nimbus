@@ -389,6 +389,7 @@ describe("the snapshot interval", () => {
         pagerdutyMaxPagesPerSync: 1,
         workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
         discordHistoryDays: 90,
+        azureDevopsConfig: () => ({ kind: "ok", config: { projects: null } }),
         briefingSnapshotIntervalMinutes: () => {
           asked += 1;
           return 240;

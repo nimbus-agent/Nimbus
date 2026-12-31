@@ -256,6 +256,7 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
   confluence: "--username <email> --token <api_token> --api-base <url>",
   bitbucket: "--username <atlassian_email> --token <api_token>",
   sentry: "--token <token> --sentry-org <slug>",
+  azure_devops: "--org <organization> --token <token>",
   jenkins: "--username <user> --token <api_token> --api-base <url>",
   grafana: "--api-base <url> --token <api_token>",
   backstage: "--api-base <url> --token <token>",

@@ -12,16 +12,28 @@ import {
 } from "./registry.ts";
 
 describe("the tracker list", () => {
-  test("lists Jira, Linear, monday.com and GitHub, in the order briefs show them", () => {
-    expect(TRACKERS.map((t) => t.service)).toEqual(["jira", "linear", "monday", "github"]);
+  test("lists Jira, Linear, monday.com, Azure DevOps and GitHub, in the order briefs show them", () => {
+    expect(TRACKERS.map((t) => t.service)).toEqual([
+      "jira",
+      "linear",
+      "monday",
+      "azure_devops",
+      "github",
+    ]);
     expect(TRACKERS.map(issueType)).toEqual([
       "jira:issue",
       "linear:issue",
       "monday:issue",
+      "azure_devops:issue",
       "github:issue",
     ]);
-    expect(SNAPSHOT_SERVICES).toEqual(["jira", "linear", "monday", "github"]);
-    expect(STATUS_CATEGORY_TRACKERS.map((t) => t.label)).toEqual(["Jira", "Linear", "monday.com"]);
+    expect(SNAPSHOT_SERVICES).toEqual(["jira", "linear", "monday", "azure_devops", "github"]);
+    expect(STATUS_CATEGORY_TRACKERS.map((t) => t.label)).toEqual([
+      "Jira",
+      "Linear",
+      "monday.com",
+      "Azure DevOps",
+    ]);
   });
 
   test("cannot be changed at run time", () => {
@@ -62,6 +74,7 @@ describe("effectiveDueKind", () => {
   test("takes the tracker's own rule when the row says nothing", () => {
     expect(effectiveDueKind("jira", {})).toBe("date");
     expect(effectiveDueKind("linear", {})).toBe("date");
+    expect(effectiveDueKind("azure_devops", {})).toBe("date");
     expect(effectiveDueKind("github", {})).toBe("instant");
     expect(effectiveDueKind("unlisted", {})).toBe("date");
   });

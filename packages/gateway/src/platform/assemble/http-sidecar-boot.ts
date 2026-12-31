@@ -10,6 +10,10 @@ import { BriefRunController } from "../../briefs/brief-run-store.ts";
 import { saveBriefReport } from "../../briefs/brief-save.ts";
 import { runSynthesis } from "../../briefs/brief-synthesis.ts";
 import type { loadNimbusBriefsFromConfigDir } from "../../config/nimbus-toml.ts";
+import {
+  azureDevopsConfiguredOrg,
+  azureDevopsFetchOneUrlIsSupported,
+} from "../../connectors/azure-devops-sync.ts";
 import { bitbucketFetchOneUrlIsSupported } from "../../connectors/bitbucket-sync.ts";
 import { readConnectorSecret } from "../../connectors/connector-vault.ts";
 import { githubFetchOneUrlIsSupported } from "../../connectors/github-sync.ts";
@@ -171,6 +175,7 @@ export async function httpOriginFor(
     case "bitbucket":
     // https only: its address is written by sign-in as https.
     case "monday":
+    case "azure_devops":
       return null;
   }
   if (raw === null || raw.trim() === "") {
@@ -214,13 +219,20 @@ async function buildHttpOriginMap(
   return map;
 }
 
+/** The one account whose addresses a service fetches, read fresh per call; null when not signed in. */
+type SignedInAccounts = {
+  readonly jiraBaseUrl: string | null;
+  readonly mondayBaseUrl: string | null;
+  readonly azureOrg: string | null;
+};
+
 /**
  * Whether `service`'s `fetchOne` would make an outbound request for `url` — i.e. whether
  * `targetedFetch` should append an egress row before attempting it (I29 Critical 2). Delegates to
  * each connector's own exported, pure, network-free URL-shape parser (never a reimplementation
  * here), so this can never disagree with what `fetchOne` itself would decide.
  *
- * `jiraBaseUrl` — resolved fresh per call by the caller, alongside the host map (see
+ * `accounts.jiraBaseUrl` — resolved fresh per call by the caller, alongside the host map (see
  * `bootTargetedFetchIntoHttpSidecar`) — lets the `jira` case also apply `fetchOneIssue`'s own
  * base-URL match, so a caller URL whose spelling diverges from the configured `jira.base_url`
  * (e.g. a context path the caller's URL omits) is declined HERE too, before the egress append —
@@ -230,8 +242,7 @@ async function buildHttpOriginMap(
 function fetchOneUrlIsSupported(
   service: FetchableService,
   url: string,
-  jiraBaseUrl: string | null,
-  mondayBaseUrl: string | null,
+  accounts: SignedInAccounts,
 ): boolean {
   switch (service) {
     case "github":
@@ -243,9 +254,11 @@ function fetchOneUrlIsSupported(
     case "jenkins":
       return jenkinsFetchOneUrlIsSupported(url);
     case "jira":
-      return jiraFetchOneUrlIsSupported(url, jiraBaseUrl);
+      return jiraFetchOneUrlIsSupported(url, accounts.jiraBaseUrl);
     case "monday":
-      return mondayFetchOneUrlIsSupported(url, mondayBaseUrl);
+      return mondayFetchOneUrlIsSupported(url, accounts.mondayBaseUrl);
+    case "azure_devops":
+      return azureDevopsFetchOneUrlIsSupported(url, accounts.azureOrg);
   }
 }
 
@@ -305,11 +318,12 @@ export function buildTargetedFetchItem(deps: {
   // `callerLabel` is threaded, not dropped: a closure taking only `url` would stay assignable to
   // the `(url, callerLabel?)` type and silently leave every targeted-fetch row unattributed.
   return async (url: string, callerLabel?: string): Promise<TargetedFetchOutcome> => {
-    const [hostMap, httpOrigins, jiraBaseUrl, mondayBaseUrl] = await Promise.all([
+    const [hostMap, httpOrigins, jiraBaseUrl, mondayBaseUrl, azureOrg] = await Promise.all([
       deriveFetchHostMap(vault),
       buildHttpOriginMap(vault),
       jiraConfiguredBaseUrl(vault),
       mondayConfiguredBaseUrl(vault),
+      azureDevopsConfiguredOrg(vault),
     ]);
     return targetedFetch(
       {
@@ -318,7 +332,7 @@ export function buildTargetedFetchItem(deps: {
         contextFor: (service) => syncScheduler.syncContextFor(service),
         httpOriginFor: (service) => httpOrigins.get(service) ?? null,
         urlIsSupported: (service, u) =>
-          fetchOneUrlIsSupported(service, u, jiraBaseUrl, mondayBaseUrl),
+          fetchOneUrlIsSupported(service, u, { jiraBaseUrl, mondayBaseUrl, azureOrg }),
         appendEgress: (row) => recordSyncEgress(db, { ...row, now: Date.now() }),
         appendOutcome: (row) => recordFetchOutcomeEgress(db, { ...row, now: Date.now() }),
         warn: (err, message) => logger.warn(err, message),

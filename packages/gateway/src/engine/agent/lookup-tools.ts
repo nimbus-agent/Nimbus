@@ -36,6 +36,7 @@ export function createLookupTools(deps: { readonly localIndex: LocalIndex }) {
             microsoftUserId: p.microsoftUserId,
             discordUserId: p.discordUserId,
             mondayUserId: p.mondayUserId,
+            azureDevopsId: p.azureDevopsId,
             linked: p.linked,
           })),
         };

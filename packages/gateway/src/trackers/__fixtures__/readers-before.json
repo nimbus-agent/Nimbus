@@ -1,7 +1,7 @@
 {
   "tables": {
-    "ticketSources": ["jira", "linear", "monday", "github"],
-    "snapshotServices": ["jira", "linear", "monday", "github"],
+    "ticketSources": ["jira", "linear", "monday", "azure_devops", "github"],
+    "snapshotServices": ["jira", "linear", "monday", "azure_devops", "github"],
     "snapshotAccepts": [
       ["jira", true],
       ["linear", true],
@@ -20,6 +20,10 @@
       },
       {
         "service": "monday",
+        "requiredMetaVersion": 2
+      },
+      {
+        "service": "azure_devops",
         "requiredMetaVersion": 2
       },
       {
@@ -63,6 +67,7 @@
       ["jira:issue", "ticket"],
       ["github:issue", "ticket"],
       ["monday:issue", "ticket"],
+      ["azure_devops:issue", "ticket"],
       ["gitlab:issue", "ticket"],
       ["github:commit", "commit"],
       ["gitlab:commit", "commit"],
@@ -79,6 +84,7 @@
       "jira:issue",
       "github:issue",
       "monday:issue",
+      "azure_devops:issue",
       "gitlab:issue"
     ],
     "glossaryTypes": [
@@ -92,14 +98,23 @@
       "jira:issue",
       "github:issue",
       "monday:issue",
+      "azure_devops:issue",
       "gitlab:issue",
       "github:commit",
       "gitlab:commit",
       "filesystem:git_commit"
     ],
-    "ticketTypes": ["linear:issue", "jira:issue", "github:issue", "monday:issue", "gitlab:issue"],
+    "ticketTypes": [
+      "linear:issue",
+      "jira:issue",
+      "github:issue",
+      "monday:issue",
+      "azure_devops:issue",
+      "gitlab:issue"
+    ],
     "proseHeavy": [
       "apple:email",
+      "azure_devops:issue",
       "bitbucket:issue",
       "bitbucket:review_comment",
       "confluence:page",
@@ -129,6 +144,32 @@
       "zoom:transcript"
     ],
     "itemHistory": [
+      [
+        "azure_devops:issue",
+        {
+          "keys": [
+            {
+              "key": "status"
+            },
+            {
+              "key": "status_category",
+              "always": true
+            },
+            {
+              "key": "resolved_at_ms"
+            },
+            {
+              "key": "due_at_ms"
+            }
+          ],
+          "born": {
+            "key": "created_at_ms",
+            "kind": "ms"
+          },
+          "modifiedAtTracksChange": true,
+          "sourceAt": []
+        }
+      ],
       [
         "bigeye:data_quality_test",
         {
@@ -593,7 +634,7 @@
     ],
     "premortemCatalog": {
       "displayName": "Pre-mortem",
-      "description": "Risk brief for a Jira epic, Linear project or monday.com parent item from similar past ones; proposes paused watchers.",
+      "description": "Risks for a Jira epic, Linear project, monday.com parent item or Azure DevOps epic; proposes paused watchers.",
       "category": "operations",
       "roles": ["manager", "engineer"],
       "params": [
@@ -630,7 +671,7 @@
       },
       {
         "category": "missing_entity_type",
-        "detail": "Tickets you moved or commented on are absent and cannot be listed: ticket comments are not indexed as items, and Jira, Linear and monday.com are indexed with only a ticket's current status rather than its transitions, so there is no record of a status change. Only tickets you OPENED in the window appear above.",
+        "detail": "Tickets you moved or commented on are absent and cannot be listed: ticket comments are not indexed as items, and Jira, Linear, monday.com and Azure DevOps are indexed with only a ticket's current status rather than its transitions, so there is no record of a status change. Only tickets you OPENED in the window appear above.",
         "remediation": "No action available today — no connector indexes ticket comments or status transitions as their own item type."
       }
     ]
@@ -644,7 +685,7 @@
       "gaps": [
         {
           "category": "missing_connector",
-          "detail": "No ticket source is connected (jira, linear, monday, github).",
+          "detail": "No ticket source is connected (jira, linear, monday, azure_devops, github).",
           "remediation": "Run `nimbus connector auth jira`."
         },
         {
@@ -683,7 +724,7 @@
       "freshness": [
         {
           "section": "Tickets",
-          "text": "jira not connected, linear not connected, monday not connected, github not connected"
+          "text": "jira not connected, linear not connected, monday not connected, azure_devops not connected, github not connected"
         }
       ]
     },
@@ -847,7 +888,7 @@
       "freshness": [
         {
           "section": "Tickets",
-          "text": "jira 1 h ago, linear not connected, monday not connected, github 1 h ago; snapshot 1 h ago"
+          "text": "jira 1 h ago, linear not connected, monday not connected, azure_devops not connected, github 1 h ago; snapshot 1 h ago"
         }
       ]
     },
@@ -938,6 +979,11 @@
             },
             {
               "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
+            },
+            {
+              "service": "azure_devops",
               "rows": 0,
               "capturedAtMs": null
             },
@@ -1039,6 +1085,11 @@
               "capturedAtMs": null
             },
             {
+              "service": "azure_devops",
+              "rows": 0,
+              "capturedAtMs": null
+            },
+            {
               "service": "github",
               "rows": 7,
               "capturedAtMs": 1794470400000
@@ -1124,6 +1175,11 @@
             },
             {
               "service": "monday",
+              "rows": 0,
+              "capturedAtMs": null
+            },
+            {
+              "service": "azure_devops",
               "rows": 0,
               "capturedAtMs": null
             },
@@ -2056,8 +2112,8 @@
         "gaps": [
           {
             "category": "missing_relation_emit",
-            "detail": "`asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects and monday.com parent items (`PROJ-120`, `linear:<project>`, `monday:<item id>`).",
-            "remediation": "Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`."
+            "detail": "`asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects, monday.com parent items and Azure DevOps epics (`PROJ-120`, `linear:<project>`, `monday:<item id>`, `AB#120`).",
+            "remediation": "Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`, or the number of an Azure DevOps epic, e.g. `AB#120` or `azure_devops:120`."
           },
           {
             "category": "missing_relation_emit",
@@ -2069,7 +2125,7 @@
           },
           {
             "category": "missing_connector",
-            "detail": "Pre-mortem covers Jira epics, Linear projects and monday.com parent items only; no other tracker is read for this brief."
+            "detail": "Pre-mortem covers Jira epics, Linear projects, monday.com parent items and Azure DevOps epics only; no other tracker is read for this brief."
           },
           {
             "category": "missing_relation_emit",
@@ -2091,7 +2147,7 @@
         "themes": [],
         "watchers": 0
       },
-      "text": "# Pre-mortem: asana:123\n\n## Gaps\n\n- `asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects and monday.com parent items (`PROJ-120`, `linear:<project>`, `monday:<item id>`). (Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem covers Jira epics, Linear projects and monday.com parent items only; no other tracker is read for this brief.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
+      "text": "# Pre-mortem: asana:123\n\n## Gaps\n\n- `asana:123` is not a supported tracker reference — pre-mortem covers Jira epics, Linear projects, monday.com parent items and Azure DevOps epics (`PROJ-120`, `linear:<project>`, `monday:<item id>`, `AB#120`). (Pass a Jira epic key, e.g. `PROJ-120` or `jira:PROJ-120`, or a Linear project, e.g. `linear:<slug id>`, or a monday.com item that has subitems, e.g. `monday:<item id>`, or the number of an Azure DevOps epic, e.g. `AB#120` or `azure_devops:120`.)\n- \"Comparable\" means these epics touched some of the same services. It does not mean they were architecturally or organisationally similar, and these are correlations, not causes.\n- Theme confidence tops out at 0.86, not 1.0: Jira ticket comments are not indexed, so a blocker argued out entirely in a Jira comment thread is invisible to theme extraction.\n- Pre-mortem covers Jira epics, Linear projects, monday.com parent items and Azure DevOps epics only; no other tracker is read for this brief.\n- Deploy failure is a watcher condition kind, not one of the five risks above: no deploy-failure risk is computed, so nothing is reported about deploy outcomes in this brief. The paused deploy-failure watcher proposed beside each incident watcher matches only deployments a CI job annotated through `POST /v1/deployments` for a configured service (`deployment.annotate` over local IPC maps no service, so it matches no service-scoped watcher); a deploy that only a connector indexed (Vercel, Prefect) records no `metadata.conclusion` and matches nothing.\n\n_generated in 0.0 s_"
     },
     "missingJira": "pre-mortem: 'NOPE-1' was not found in the local Jira index",
     "notAnEpic": "pre-mortem: 'PROJ-10' is indexed with type `Task`, not the literal Jira type `Epic` pre-mortem requires (a renamed or localized type name is not recognized)",

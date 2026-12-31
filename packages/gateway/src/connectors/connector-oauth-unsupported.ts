@@ -41,6 +41,7 @@ export const SIGN_IN_DETAILS: Partial<Record<ConnectorServiceId, string>> = {
   jenkins_billing: "uses the same credential as jenkins",
   linear: "uses an API key",
   monday: "uses a personal API token",
+  azure_devops: "uses an organization + a personal access token",
   jira: "uses email + API token + base URL",
   confluence: "uses email + API token + base URL",
   discord: "uses a bot token + opt-in",

@@ -108,7 +108,18 @@ export function findIssueEntityIds(
     if (row?.id !== undefined) ids.push(row.id);
   }
 
+  ids.push(...findAzureTicketEntityIds(db, refs.azureTickets));
   return Array.from(new Set(ids));
+}
+
+/** The indexed Azure DevOps tickets of these numbers: a number is unique in the connected organization. */
+function findAzureTicketEntityIds(db: Database, numbers: readonly number[]): string[] {
+  return numbers.flatMap((n) => {
+    const row = db
+      .query("SELECT id FROM graph_entity WHERE type = 'issue' AND external_id = ?")
+      .get(itemPrimaryKey("azure_devops", String(n))) as { id: string } | null;
+    return row === null ? [] : [row.id];
+  });
 }
 
 /**

@@ -33,22 +33,27 @@ const GLOSSARY_BEFORE = [
   "filesystem:git_commit",
 ];
 
-/** What joined after those lists, deliberately, is named in one place. */
-const asBefore = (types: Iterable<string>): string[] =>
-  [...types].filter((t) => !JOINED_LATER_TYPES.has(t));
+/**
+ * What joined after those lists, deliberately. Azure DevOps came with the passes already reading it: none of its rows
+ * can lie behind a pass's place, so it is not in `JOINED_LATER_TYPES`.
+ */
+const LATER: ReadonlySet<string> = new Set([...JOINED_LATER_TYPES, "azure_devops:issue"]);
+const asBefore = (types: Iterable<string>): string[] => [...types].filter((t) => !LATER.has(t));
 
-test("the decisions set is exactly today's list, in today's order, and monday.com", () => {
+test("the decisions set is exactly the old list, in its order, and the trackers that came later", () => {
   expect(asBefore(sourceTypesFor("decisions"))).toEqual(DECISIONS_BEFORE);
   expect(asBefore(DECISION_SOURCE_TYPES)).toEqual(DECISIONS_BEFORE);
   expect([...JOINED_LATER_TYPES]).toEqual(["monday:issue"]);
   expect(DECISION_SOURCE_TYPES.has("monday:issue")).toBe(true);
   expect(sourceKindOf("monday:issue")).toBe("ticket");
+  expect(DECISION_SOURCE_TYPES.has("azure_devops:issue")).toBe(true);
 });
 
-test("the glossary set is exactly today's list, in today's order, and monday.com", () => {
+test("the glossary set is exactly the old list, in its order, and the trackers that came later", () => {
   expect(asBefore(sourceTypesFor("glossary"))).toEqual(GLOSSARY_BEFORE);
   expect(asBefore(GLOSSARY_SOURCE_TYPES)).toEqual(GLOSSARY_BEFORE);
   expect(GLOSSARY_SOURCE_TYPES.has("monday:issue")).toBe(true);
+  expect(GLOSSARY_SOURCE_TYPES.has("azure_devops:issue")).toBe(true);
 });
 
 test("doc kind is the three long-form sources", () => {

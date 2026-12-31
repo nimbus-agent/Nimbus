@@ -385,10 +385,10 @@ export const AGENT_CATALOG = Object.freeze({
   // Not a pure read: it writes paused watchers, which the description states.
   "agents.premortem": entry({
     displayName: "Pre-mortem",
-    description: `Risk brief for a ${joinWords(
+    description: `Risks for a ${joinWords(
       EPIC_TRACKERS.map((t) => t.label),
       "or",
-    )} from similar past ones; proposes paused watchers.`,
+    )}; proposes paused watchers.`,
     category: "operations",
     roles: ["manager", "engineer"],
     params: [

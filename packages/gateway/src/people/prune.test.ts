@@ -20,6 +20,7 @@ const ACCOUNT_OF_SERVICE = [
   ["teams", "microsoftUserId"],
   ["discord", "discordUserId"],
   ["monday", "mondayUserId"],
+  ["azure_devops", "azureDevopsId"],
 ] as const;
 const ACCOUNTS = [...new Set(ACCOUNT_OF_SERVICE.map(([, field]) => field))];
 

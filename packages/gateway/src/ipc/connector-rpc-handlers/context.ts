@@ -3,6 +3,7 @@
 // logic here would silently bypass the floor — put runtime logic in a separate, covered module.
 
 import type { PKCEOptions, PKCEResult } from "../../auth/pkce.ts";
+import type { AdoFetch } from "../../connectors/azure-devops-sync.ts";
 import type {
   ConnectorOAuthProfile,
   ConnectorServiceId,
@@ -79,6 +80,8 @@ export type ConnectorRpcHandlerContext = {
   appendProbeEgress?: (serviceId: ConnectorServiceId) => void;
   /** Test seam: the request `connector.auth monday` makes. */
   mondayFetch?: MondayFetch;
+  /** Test seam: the requests `connector.auth azure_devops` makes. */
+  azureDevopsFetch?: AdoFetch;
   /**
    * Test seam. Omitted in production, where `auth.ts` runs the real `runPKCEFlow` — a loopback
    * callback server, the owner's browser, and the provider's token endpoint. Injected so the half

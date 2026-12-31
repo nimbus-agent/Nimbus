@@ -19,6 +19,10 @@ import {
 } from "../item-parent-v113-sql.ts";
 import { LAN_PEER_PROTO_V95_SQL } from "../lan-peer-proto-v95-sql.ts";
 import { LLM_CONTEXT_WINDOW_V16_ALTER_SQL, LLM_MODELS_V16_SQL } from "../llm-models-v16-sql.ts";
+import {
+  PERSON_AZURE_DEVOPS_V129_ALTER_SQL,
+  PERSON_AZURE_DEVOPS_V129_DESCRIPTION,
+} from "../person-azure-devops-v129-sql.ts";
 import { PERSON_HANDLES_V5_ALTER_SQL } from "../person-handles-v5-sql.ts";
 import { PERSON_LINKED_V4_ALTER_SQL } from "../person-linked-v4-sql.ts";
 import {
@@ -239,5 +243,21 @@ export function migrateIndexedV124ToV125(db: Database, now: number): void {
     if (!present) dbExec(db, PERSON_MONDAY_ID_V125_ALTER_SQL);
     dbExec(db, "PRAGMA user_version = 125");
     recordMigration(db, 125, CALL_BUDGET_V125_DESCRIPTION, now);
+  });
+}
+
+/** V129 - `person.azure_devops_id`. */
+export function migrateIndexedV128ToV129(db: Database, now: number): void {
+  dbTransaction(db, () => {
+    const probe = db.prepare("PRAGMA table_info(person)");
+    let present: boolean;
+    try {
+      present = (probe.all() as Array<{ name: string }>).some((r) => r.name === "azure_devops_id");
+    } finally {
+      probe.finalize();
+    }
+    if (!present) dbExec(db, PERSON_AZURE_DEVOPS_V129_ALTER_SQL);
+    dbExec(db, "PRAGMA user_version = 129");
+    recordMigration(db, 129, PERSON_AZURE_DEVOPS_V129_DESCRIPTION, now);
   });
 }

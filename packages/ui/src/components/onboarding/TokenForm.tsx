@@ -14,9 +14,24 @@ const INPUT: React.CSSProperties = {
   marginTop: 4,
 };
 
+/** What a service asks for beside the token, and what its owner should know about the token. */
+type TokenKind = { readonly organization: boolean; readonly note: string };
+
+const ANY_TOKEN: TokenKind = {
+  organization: false,
+  note: "A personal token can do everything its user can. Nimbus writes only what you approve.",
+};
+const KINDS: Readonly<Record<string, TokenKind>> = {
+  azure_devops: {
+    organization: true,
+    note: "Make the token for this one organization, with the rights Work Items (Read) and Project and Team (Read).",
+  },
+};
+
 /**
- * Sign-in with one personal API token (monday.com), sent ONCE to `connector.auth` and cleared from
- * state whatever the answer. The token never leaves this component except in that one call.
+ * Sign-in with one personal API token (monday.com; Azure DevOps with its organization), sent ONCE to
+ * `connector.auth` and cleared from state whatever the answer. The token never leaves this component
+ * except in that one call.
  */
 export function TokenForm({
   serviceId,
@@ -27,10 +42,12 @@ export function TokenForm({
   readonly displayName: string;
   readonly onConnected: () => void;
 }): ReactNode {
+  const { organization, note } = KINDS[serviceId] ?? ANY_TOKEN;
+  const [org, setOrg] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = token.trim() !== "" && !busy;
+  const ready = token.trim() !== "" && (!organization || org.trim() !== "") && !busy;
 
   const submit = async (): Promise<void> => {
     if (!ready) return;
@@ -40,12 +57,14 @@ export function TokenForm({
     try {
       await createIpcClient().call("connector.auth", {
         service: serviceId,
+        ...(organization ? { org: org.trim() } : {}),
         personalAccessToken: token.trim(),
       });
       ok = true;
     } catch (e) {
       setError(plainError(e));
     } finally {
+      setOrg("");
       setToken("");
       setBusy(false);
     }
@@ -55,6 +74,19 @@ export function TokenForm({
 
   return (
     <div style={{ marginTop: 8, fontSize: 12 }}>
+      {organization && (
+        <label style={{ display: "block", marginBottom: 6 }}>
+          <span>Organization (name or address)</span>
+          <input
+            aria-label={`${displayName} organization`}
+            type="text"
+            autoComplete="off"
+            value={org}
+            onChange={(e) => setOrg(e.target.value)}
+            style={INPUT}
+          />
+        </label>
+      )}
       <label style={{ display: "block" }}>
         <span>Personal API token</span>
         <input
@@ -66,9 +98,7 @@ export function TokenForm({
           style={INPUT}
         />
       </label>
-      <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-fg-muted)" }}>
-        A personal token can do everything its user can. Nimbus writes only what you approve.
-      </div>
+      <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-fg-muted)" }}>{note}</div>
       {error !== null && (
         <div role="alert" style={{ color: "var(--color-error)", marginTop: 6 }}>
           {error}

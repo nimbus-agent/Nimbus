@@ -148,6 +148,7 @@ A new table goes on the page of its topic, under a heading with its name or in a
 
 | Version | What |
 | --- | --- |
+| V129 | [a person's Azure DevOps account (2026-12-30)](./schema/sync-and-connectors.md#v129--a-persons-azure-devops-account-2026-12-30) |
 | V128 | [CloudWatch is asked every 2 minutes (2026-12-30)](./schema/sync-and-connectors.md#v128--cloudwatch-is-asked-every-2-minutes-2026-12-30) |
 | V127 | [what was decided about each monitoring alert (2026-12-30)](./schema/briefings-and-incidents.md#v127--what-was-decided-about-each-monitoring-alert-2026-12-30) |
 | V126 | [the order in which items arrived (2026-12-27)](./schema/items-and-search.md#v126--the-order-in-which-items-arrived-2026-12-27) |
