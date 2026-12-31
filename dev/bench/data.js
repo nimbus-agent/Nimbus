@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798707958988,
+  "lastUpdate": 1798711330335,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7bd3077819a58fb4869d89c4d564f51035cba116",
-          "message": "feat: Backstage as a service source, and catalog_ref (Phase 8 S1c) (#2271)\n\nPhase 8 S1c adds an optional, read-only Backstage connector and the\n`catalog_ref` key.\n\n**What you can do now:**\n- `nimbus connector auth backstage --api-base <url> --token <token>`\nconnects a self-hosted Backstage. The base URL must be https, or http to\nthis machine. The token is probed against the catalog before it is\nstored, with one egress row first (I29).\n- Every hour, the catalog's Components, Systems and Groups are indexed\nas `backstage:catalog_entity` items, through the same entity mapping\n`catalog-info.yaml` uses (`entityOf`).\n- `nimbus services` merges Backstage between `nimbus.toml` and\n`catalog-info.yaml`, field by field. `--source backstage` filters by it.\n- `catalog_ref = \"[kind:][namespace/]name\"` in `[ci.service.<id>]` ties\na declared service to a differently named entity, and `show` prints it.\n- A Component no declared service claims becomes its own service, with\nits repositories. It is named `<namespace>/<name>` when its name is\ntaken.\n\n**Gateway-only:** gateway syncs call REST directly, so there is no\n`nimbus-mcp-servers` release, as for `openai_billing`.\n\n**Never empties the catalog.** Every page is read and validated before\nanything is written. Nothing is pruned when:\n- the request fails, returns a 401, 403 or 429, or the body is not `{\nitems }`;\n- the run was cut short by a repeated cursor, the 10-page cap or the\n5,000-entity cap;\n- the read came back empty, which is what Backstage's permission\nframework returns to a narrowed token;\n- the read held an entity that could not be parsed.\n\nIn those cases the sync logs why and reports `SyncResult.truncated`.\n\n**Refactors to respect baselined files:**\n- `auth.ts`'s shared `verifyBeforeStore` / `registerAndSucceed` tail\nmoved verbatim to `auth-verify.ts`, and the I29 test and docs now point\nthere.\n- `safeBase` moved to `connectors/safe-base-url.ts`, shared with\nJenkins, which now also refuses userinfo, a query or a fragment.\n- `connectors/catalog-syncables.ts` registers Monte Carlo, Bigeye and\nBackstage.\n\n**Final review (opus), all fixed test-first:**\n- The I29 test still pointed at `auth.ts` after the move. This was\nCritical; it would have turned CI red.\n- The probe followed redirects with the token.\n- Stale I29 wiring references in docs and comments.\n- Truncation surfaced nowhere.\n- An empty or unreadable read would prune everything.\n- `safeBase` accepted a bare `?` or `#`.\n\n**Deferred minors:**\n- `modifiedAt` is set to now on every hourly upsert.\n- Jenkins's gap text for the new refusals.\n- An HTML 200 to the probe reads as verified.\n- `bytesTransferred` counts UTF-16 units.\n\n**Not built:** the `catalog.entity.update` write, and fetching\nrepository files for repositories only Backstage names.\n\n`bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a read-only Backstage catalog source with hourly synchronization\nof components, systems, and groups.\n* Backstage service details can include ownership, system, lifecycle,\nrepository, and catalog reference information.\n* Added `backstage` as a source for `nimbus services`, including\n`catalog_ref` matching and display.\n* Added Backstage connector authentication using an instance URL and API\ntoken.\n* **Bug Fixes**\n* Improved URL validation and same-origin request safeguards for\nconnector connections.\n* Incomplete or invalid Backstage catalog reads no longer prune\npreviously synced items.\n* **Documentation**\n* Updated connector setup, service-source, and architecture\ndocumentation.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T07:02:13Z",
-          "tree_id": "beceec7950c8a88361832d588b2b633d0303fd9a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7bd3077819a58fb4869d89c4d564f51035cba116"
-        },
-        "date": 1796108968828,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.17512010000047,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.03602625000386,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 304.1435201999942,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "44fef91627217f2f50a44208805995e76618ec11",
+          "message": "fix(engine): an approval counts only for the account it was asked under (#2954)\n\nA change that was approved while somebody signed in to another account of the same connector went to the new account. The question showed the old account's item; the call was made with the credential stored by then. Nothing compared the two.\n\nNow an approval counts for the account it was asked under. Every new, changed, blanked or removed credential counts up a number per connector, also for extensions and the owner's own MCP servers. An infrastructure run (`iac.*`) also watches AWS, Azure, Google Cloud and HashiCorp Vault, whose credentials it uses; a restored backup counts for every connector. The executor reads it before the first read for the question and again after the answer; when it moved, nothing is sent, the refusal is recorded and ledgered as blocked, and the text says to ask again (I2). The model door and the outside-agent door report it as a refusal, not as a decline.\n\n**Limits:** a new token of the same account refuses too. A sign-in after the answer, while the call is already on its way, does not stop it. The cloud command lines' own sign-ins are not seen.\n\n**Found by** a review of the coming Azure DevOps ticket changes, where every organization numbers its tickets from 1.\n\n**Who must act:** nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T11:53:30+02:00",
+          "tree_id": "d6df98e9f7380e9691a28a3405cf4de02fcb0959",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/44fef91627217f2f50a44208805995e76618ec11"
+        },
+        "date": 1798711322500,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 227.54329524999667,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 228.47382939999588,
             "unit": "ms"
           }
         ]
