@@ -85,7 +85,7 @@
       "dependencies": {
         "@mastra/core": "^1.91.0",
         "@mastra/mcp": "^2.13.2",
-        "@nimbus-dev/connectors": "^0.41.0",
+        "@nimbus-dev/connectors": "^0.41.1",
         "@nimbus-dev/registry-format": "workspace:*",
         "@nimbus-dev/sdk": "^4.2.0",
         "@noble/hashes": "^2.5.1",
@@ -566,7 +566,7 @@
 
     "@nimbus-dev/client": ["@nimbus-dev/client@0.35.1", "", { "dependencies": { "@nimbus-dev/sdk": "^4.2.0" } }, "sha512-bLAmqvBmmXxpzCEz6FJBivIgwWqHqMJrFd2SBiJB/Z4klwi/NTXWQIeITTPB81yKFs/u/w3cVZNCVX4r5JiDmQ=="],
 
-    "@nimbus-dev/connectors": ["@nimbus-dev/connectors@0.41.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "1.32.3", "@nimbus-dev/sdk": "^4.2.0", "@types/nodemailer": "^8.0.2", "zod": "^4.6.7" }, "optionalDependencies": { "hyparquet": "^1.35.3", "imapflow": "^2.15.3", "nodemailer": "^10.6.11", "tsdav": "^2.5.3" }, "bin": { "nimbus-connector": "standalone/src/bin.ts" } }, "sha512-+DcEcdkmpqs/5qE4O6vqQ6QStzvIJDlroo9YVa1mNdl3nysdoEsYBuxzrOqUC+e3gDZKB1V/cf5pAzMlTcCUag=="],
+    "@nimbus-dev/connectors": ["@nimbus-dev/connectors@0.41.1", "", { "dependencies": { "@modelcontextprotocol/sdk": "1.32.3", "@nimbus-dev/sdk": "^4.2.0", "@types/nodemailer": "^8.0.2", "zod": "^4.6.7" }, "optionalDependencies": { "hyparquet": "^1.35.3", "imapflow": "^2.15.3", "nodemailer": "^10.6.11", "tsdav": "^2.5.3" }, "bin": { "nimbus-connector": "standalone/src/bin.ts" } }, "sha512-ETgCOnBC1cH06urPBZzVcNyKTvIO/wDKPr4q3R0zPSFAY5GDy0SyWT24Tjfxk3TlgMMjGNxlN5VUCnJd/w47Gg=="],
 
     "@nimbus-dev/registry-format": ["@nimbus-dev/registry-format@workspace:packages/registry-format"],
 

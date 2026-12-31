@@ -3,7 +3,8 @@
   person or to nobody. They work in your own workflows, and the model and an outside agent may propose them once you
   switched them on by name with `nimbus connector writes enable azure_devops --wave 2`. The question shows the ticket
   as it is now. A change is sent only for the version it showed: a ticket somebody changed meanwhile is left alone.
-  With a list of projects under `[azure_devops]`, only those can be written to. The connector library is 0.41.0.
+  With a list of projects under `[azure_devops]`, only those can be written to. The connector library is 0.41.1; with
+  it every connector whose change times out says that the change may have been applied, not only that it failed.
   **Stated bounds:** a person is given by sign-in address, and the model or an agent may name only somebody Nimbus
   knows from Azure DevOps. A comment is added even when the ticket changed meanwhile. A mention in a text notifies
   that person. For a bug, the description means its repro steps. Links, parents, due dates, tags and attachments
