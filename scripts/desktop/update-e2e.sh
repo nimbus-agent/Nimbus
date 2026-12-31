@@ -45,6 +45,9 @@ case "${RUNNER_OS:-}" in
     app_runs() { tasklist //FI "IMAGENAME eq nimbus-desktop.exe" | grep -qi nimbus-desktop; }
     install_old() { MSYS_NO_PATHCONV=1 "$ARTIFACT" /S; }
     start_app() { powershell -NoProfile -Command "Start-Process -FilePath '$(cygpath -w "$APP_DIR/nimbus-desktop.exe")' -ArgumentList '--hidden'"; }
+    # What the installer writes after its files. Asking the command itself would be in its way: a
+    # nimbus.exe that runs cannot be replaced, and the installer then waits for an answer.
+    installed_is() { reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus' //v DisplayVersion 2>/dev/null | tr -d '\r' | grep -qE "[[:space:]]${1//./\\.}\$"; }
     kill_all() { for n in nimbus-desktop nimbus-gateway nimbus; do taskkill //F //T //IM "$n.exe" >/dev/null 2>&1 || true; done; }
     remove_app() {
       MSYS_NO_PATHCONV=1 "$APP_DIR/uninstall.exe" /S
@@ -57,6 +60,7 @@ case "${RUNNER_OS:-}" in
     APP=/Applications/Nimbus.app
     DATA_DIRS=("$HOME/Library/Application Support/Nimbus")
     nimbus() { "$APP/Contents/MacOS/nimbus" "$@"; }
+    installed_is() { cli_is "$1"; }
     app_runs() { pgrep -f "^$APP/Contents/MacOS/nimbus-desktop" >/dev/null; }
     install_old() { ditto "$ARTIFACT" "$APP"; }
     start_app() { open -g -a "$APP" --args --hidden; }
@@ -67,6 +71,7 @@ case "${RUNNER_OS:-}" in
     APP="$HOME/Nimbus.AppImage"
     DATA_DIRS=("${XDG_DATA_HOME:-$HOME/.local/share}/nimbus" "${XDG_CONFIG_HOME:-$HOME/.config}/nimbus")
     nimbus() { "$APP" --cli "$@"; }
+    installed_is() { cli_is "$1"; }
     app_runs() { pgrep -x nimbus-desktop >/dev/null; }
     install_old() { install -m 0755 "$ARTIFACT" "$APP"; }
     start_app() { (setsid "$APP" --hidden >/dev/null 2>&1 &); }
@@ -117,8 +122,9 @@ run_update() {
   nimbus update --yes </dev/null || code=$?
   [ "$code" = 0 ] || fail "nimbus update --yes exited $code"
   ok "nimbus update --yes exited 0"
-  wait_for "the command is $NEW" 240 cli_is "$NEW"
+  wait_for "$NEW is installed" 240 installed_is "$NEW"
   wait_for "the app runs again" 120 app_runs
+  cli_is "$NEW" || fail "the command is '$(cli_version)', not $NEW"
   wait_for "the running gateway is $NEW" 180 gateway_is "$NEW"
 }
 
