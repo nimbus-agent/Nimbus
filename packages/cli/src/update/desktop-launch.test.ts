@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
-import { appEnvironment, launchPlan, startApp } from "./desktop-launch.ts";
+import { appEnvironment, currentLaunchInput, launchPlan, startApp } from "./desktop-launch.ts";
 
 const FLAGS = ["--hidden", "--update-requested"];
 
@@ -44,6 +45,15 @@ describe("launchPlan", () => {
         refusal: expect.stringContaining("not running from the Nimbus AppImage"),
       });
     }
+  });
+});
+
+test("the current input is this process, by its real path", () => {
+  const input = currentLaunchInput();
+  expect(input).toEqual({
+    platform: process.platform,
+    execPath: realpathSync(process.execPath),
+    env: process.env,
   });
 });
 
