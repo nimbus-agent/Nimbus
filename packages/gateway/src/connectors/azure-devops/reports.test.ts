@@ -6,6 +6,7 @@ import { buildChangelogBrief } from "../../agents/changelog.ts";
 import { runExcellence } from "../../agents/excellence.ts";
 import { build as standup } from "../../agents/testing/standup.test-helpers.ts";
 import {
+  configMap,
   resolverFor,
   serviceConfig,
   writeDeployment,
@@ -119,8 +120,8 @@ describe("a service with a repository in Azure Repos", () => {
       writeDeployment(w.db, resolverFor(cfg), { sha: SHA, startedAtMs: NOW - HOUR });
       const input = {
         cfg,
+        configs: configMap(cfg),
         triggerItemId: "pagerduty:x",
-        triggerService: "pagerduty",
         openedAtMs: NOW,
       };
       return changeLane(w.db, input).gaps.map((g) => g.detail);
