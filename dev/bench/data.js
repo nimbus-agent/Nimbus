@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798695255320,
+  "lastUpdate": 1798697469133,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a29bf2ecddd089e8eb2784b1aa448bdc97947e75",
-          "message": "feat(gateway): fetch CODEOWNERS and catalog-info.yaml for declared services (Phase 8 S1b) (#2265)\n\nPhase 8 (Engineering Excellence), slice S1b: fetch `CODEOWNERS` and\n`catalog-info.yaml` for the repositories declared services bind, and\nparse them. This slice only adds the data and the parsers; S1c/S1d build\nthe services, teams and the \"who owns this file?\" views on top of it.\n\n**What changes**\n- **Fetching during sync.**\n- Covers every GitHub or GitLab repository a `nimbus.toml` service\nbinds. Bound repositories are read from the `service` items, so sync\nreads no config.\n- Requests only a fixed allowlist from the default branch: `CODEOWNERS`\nin each forge's documented locations, plus `catalog-info.yaml` / `.yml`.\n  - Limits:\n    - three repos per tick;\n    - one awaited rate-limit token per request;\n    - each repo at most every 6 hours;\n    - a repo is recorded only when all of its paths were fetched.\n  - The GitHub pass runs on both the 200 and the 304 path.\n- **`repo_file` (schema V111).**\n- One row per (repo, path), with status `found` / `missing` / `over_cap`\n(over 64 KiB; content never stored) / `error`.\n- A repo that was never fetched has no row, so \"no CODEOWNERS\" and \"not\nfetched yet\" stay distinguishable.\n- When every path returns 404, one probe of the repository itself\ndecides between `missing` and \"repository not found or not accessible\",\nso a private, renamed or mistyped repo never reads as \"has no\nCODEOWNERS\".\n- An invalid repo id is never requested. Binary (NUL) or non-UTF-8\ncontent is an error. Error details are fixed strings, never request\nmessages, which could carry the Vault-stored API base.\n- **Who can write it.**\n- Written only by `servicecatalog/repo-file-store.ts` (new static rule\n`repo-file-confined`).\n- Sync reaches it through bound capabilities: `repoFileDue`,\n`recordOwnRepoFiles`, `pruneUnboundRepoFiles`.\n- Both owner erasures, `nimbus data delete` and connector removal, drop\nthat provider's rows. Rows of unbound repos are pruned.\n- **Auth handling.** A GitHub 401 is the sync's `UnauthenticatedError`.\nA GitLab 401/403 is an `error` row, because GitLab side passes never\nfeed credential health.\n- **Parsers.**\n  - `servicecatalog/codeowners.ts`:\n- GitHub and GitLab semantics: last match wins, and GitLab sections each\npick their own last match, with section default owners, combined across\nsections;\n    - escaped spaces;\n    - `docs/*` matches direct children only;\n    - a segment-walker matcher that never builds a regex from a pattern;\n    - `effectiveCodeowners` picks the file in each forge's search order.\n  - `servicecatalog/catalog-info.ts`:\n    - `js-yaml` with `CORE_SCHEMA`;\n    - 100-document cap;\n- only the Backstage kinds and annotations later slices read; a\nPagerDuty integration key is never kept;\n    - every failure becomes an error entry, never a throw.\n- **Pure moves to respect the size caps** (behaviour unchanged):\n- `github-sync.ts` gave its PR-file pass and REST helpers to\n`github-side-passes.ts` / `github-rest-support.ts`;\n- `index/migrations/runner.ts` gave the V52 backfill to\n`resolve-key-backfill.ts`;\n- `item-store.ts` gave its LIKE helpers to `like-pattern.ts`\n(re-exported);\n  - the sync-capability names list moved to a fixture.\n\nNo invariant, IPC method, CLI command or HITL type. The fetches are part\nof the sync run, which is already egress-ledgered (I29).\n\n**Review**\n- The plan was approved by Antigravity in round 3. The spec was\ncorrected at planning: gateway sync calls forge REST directly, so no\nconnector-package release is needed.\n- A fresh whole-branch review found three Important issues, all fixed\nwith tests that failed first:\n  - erasure left fetched files behind;\n  - an unreachable repo read as \"no CODEOWNERS\";\n  - GitLab sections were flattened.\n- Five minors were also fixed: escaped spaces, NUL content, repo id\nvalidation, a docstring placement and a duplicated constant.\n- Deferred minors:\n  - a GitLab file body is read fully before the size check;\n  - rate-limit tokens are taken per path, not per repo;\n  - a cosmetic error label.\n\n**Tests:** `servicecatalog`, `sync`, `connectors`, `index`, `commands`\nand the static invariants pass 12037, 0 fail. `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* GitHub and GitLab syncs fetch allowlisted `CODEOWNERS` and\n`catalog-info.yaml` files from repositories linked to declared services.\nUp to three repositories are processed per sync tick, with each\nrepository refreshed no more than once every six hours.\n* Added support for parsing catalog metadata and CODEOWNERS rules.\nParsed information is not yet displayed in app views.\n* **Documentation**\n* Updated schema, architecture, roadmap, changelog, and security\ndocumentation to describe repository-file indexing and its current\nlimitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T02:02:07Z",
-          "tree_id": "7f8d4115f45388aaa45b1bae0b025d5c2a4629e6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a29bf2ecddd089e8eb2784b1aa448bdc97947e75"
-        },
-        "date": 1796090984388,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.1070351999975,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.57277805000268,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 204.970476050003,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "334a4f1622fc680bb70c979e0b92cf338a2e9e29",
+          "message": "feat(incident): every deployment that may matter, with the reasons for and against it (#2947)\n\nAn incident record named one deployment: the last one before the alert. When that was the wrong one, nothing pointed to the others, and a rollback proposal carried a \"confidence\" number that nobody could check. A record now lists every deployment of the window, each with the facts that speak for and against it, and a proposal shows those facts instead of the number.\n\n**What a person sees**\n- \"Deployments that may matter\" in `nimbus incident show` and `investigate`, under \"Candidate causes\" in the post-mortem draft, in the pushed on-call brief and on the desktop Incidents page: the deployments of the service, and of the services it directly depends on, that started in the window before the alert. At most five of each; the rest are counted.\n- Reasons for: how long before the alert, an alert during the rollout, new Sentry errors between its start and the alert, a failed CI run. Reasons against: an unsuccessful report, the same commit as the last successful deployment before it.\n- \"More than timing\" comes first: deployments undone after the alert, by a rollback Nimbus ran, by an earlier commit deployed again or by a merged revert.\n- A proposal says \"Nimbus ran a rollback of this application here before\" and gives the same reasons. The JSON key `confidence` stays and is always null. A pushed brief carries a rollback before a repeated action.\n\n**How it works.** The reasons known when the incident opened are stored in the record as codes. What happened to a deployment later changes, so it is read on every showing and never stored. An older record gets its list worked out on the spot and says so. One renderer writes the block for every place. It is a reserved section, so a model neither sees nor rewrites it. No network, no model, no new table, IPC method or right.\n\n**Speed.** The pull requests of all listed deployments are found in one pass: 36 ms on an index with 100,000 pull requests, 330 ms before that change.\n\n**Three small errors fixed on the way.** Update drafts said \"finished N min before\" and on-call headlines counted from the end of a deployment, while the record counts from its start: all count from the start now. `nimbus why` picked any of several deployments close to an incident; it names the newest.\n\n**Bounds.** Everything listed is timing, not a proven cause, and undoing a deployment is often a precaution. Only services in `nimbus.toml` count. A deployment reported without a run id is replaced by the next report of the same commit, so an undone one cannot be seen; the list says how many that concerns. New errors need `sentry_projects`. A revert is recognised by its title. Briefs pushed before this keep their old text.\n\nWho must act: nobody. Open records get one new version when they are next assembled. Sending the run id with a deployment report lets Nimbus recognise undone deployments.\n\nNext, as a pull request of its own: marking the cause in the post-mortem and a report on how often the listed order was right.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T07:59:23+02:00",
+          "tree_id": "c17677b0e2a2887cafdbe428bf8c5d9ee8f3e1af",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/334a4f1622fc680bb70c979e0b92cf338a2e9e29"
+        },
+        "date": 1798697461757,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 241.96575895000296,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 242.22222204999744,
             "unit": "ms"
           }
         ]
