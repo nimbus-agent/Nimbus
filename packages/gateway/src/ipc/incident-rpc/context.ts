@@ -51,7 +51,7 @@ export interface IncidentRpcCtx {
 
 /** Null when the settings cannot be read. */
 export function readServiceConfigs(ctx: {
-  readonly serviceConfigs?: IncidentRpcCtx["serviceConfigs"] | undefined;
+  readonly serviceConfigs?: IncidentRpcCtx["serviceConfigs"];
 }): ReadonlyMap<string, ServiceConfig> | null {
   try {
     return ctx.serviceConfigs === undefined ? null : ctx.serviceConfigs();

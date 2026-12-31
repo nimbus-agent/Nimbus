@@ -52,7 +52,7 @@ function sourcesOf(r: CandidateReason, ci: CiView | null): string {
   if (r.code !== "new_errors_after_start") return "";
   const more = r.total - r.errors.length;
   const links = r.errors.map((e) => hardenedTitleLink(e.title, e.url)).join(", ");
-  return `: ${links}${more > 0 ? ` and ${String(more)} more` : ""}`;
+  return more > 0 ? `: ${links} and ${String(more)} more` : `: ${links}`;
 }
 
 /** Not when a reason names the run already. */
