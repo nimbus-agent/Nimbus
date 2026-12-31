@@ -55,8 +55,8 @@ async function tryProject(
     if (!(await part.read(run, project))) return "unfinished";
     kept.trouble = undefined;
     return null;
-  } catch (caught) {
-    const err = await tellRefusal(run, part, project, caught);
+  } catch (error_) {
+    const err = await tellRefusal(run, part, project, error_);
     if (err instanceof AdoNotAllowed) kept.trouble = "not_allowed";
     else if (err instanceof SyncRequestFailedError) kept.trouble = "failed";
     else throw err;
