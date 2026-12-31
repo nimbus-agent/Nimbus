@@ -107,29 +107,15 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
   // no change to the repo (#1833). Both sit only under developer tools, and nothing that ships
   // contains either package.
   {
-    ghsa: "GHSA-3g3m-2fjr-6pw4",
-    package: "glob",
-    severity: "moderate",
-    noFixReason:
-      "The advisory covers >=9.0.0 <=14.0.1 and 10.5.0 is installed. Its only dependent, test-exclude 7.0.2, requires glob ^10.4.1, so a fixed glob is a major above what it accepts, and overriding a major under the coverage instrumenter risks the coverage gate for no reachable benefit. Rechecked 2026-12-01: test-exclude 8.0.0 takes glob ^13.0.6, but babel-plugin-istanbul 8.0.0 (latest) still requires test-exclude ^7.0.1, so nothing we install takes it yet. Accepted first on 2026-10-31 and again on 2026-12-30: the advisory now covers >=9.0.0 <13.0.7, and babel-plugin-istanbul 8.0.0 is still the latest and still requires test-exclude ^7.0.1.",
-    reachability:
-      "Dev-only: `bun why glob` gives the sole chain nimbus > babel-plugin-istanbul > test-exclude > glob. The flaw needs a caller that passes an AbortSignal to stop a traversal, and test-exclude's two glob calls pass none. Its patterns are this repository's own coverage config, run in CI over this repository's own tree.",
-    unblockedBy:
-      "test-exclude releases with a fixed glob and babel-plugin-istanbul takes it. Either way `bun audit` stops reporting this and the row must be deleted.",
-    acceptedOn: "2026-12-30",
-    recheckBy: "2027-01-31",
-    owner: "asafgolombek",
-  },
-  {
     ghsa: "GHSA-c859-jr93-m5j4",
     package: "minimatch",
     severity: "moderate",
     noFixReason:
-      "The advisory covers >=7.4.0 <=11.0.7 (first fix 11.0.8), and 10.2.6 and 9.0.9 are installed, through the same dependents as GHSA-g3hv-75wg-m249: @stryker-mutator/core 10.1.1 requires ~10.2.4, test-exclude 7.0.2 ^10.2.2 and glob 10.5.0 ^9.0.4, so a fix needs each to move a major. Accepted first on 2026-12-02 and again on 2026-12-30: @stryker-mutator/core 10.3.0 (latest) still requires ~10.2.4 and test-exclude 8.0.0 (latest) ^10.2.2.",
+      "The advisory covers >=7.4.0 <=11.0.7 (first fix 11.0.8), and 10.2.6 is installed, through the same dependents as GHSA-g3hv-75wg-m249: @stryker-mutator/core 10.1.1 requires ~10.2.4 and test-exclude 7.0.2 ^10.2.2, so a fix needs each to move a major (glob is overridden to 15 since 2026-12-30 and brings a fixed one). Accepted first on 2026-12-02 and again on 2026-12-30: @stryker-mutator/core 10.3.0 (latest) still requires ~10.2.4 and test-exclude 8.0.0 (latest) ^10.2.2.",
     reachability:
-      "Dev-only, the same chains as GHSA-g3hv-75wg-m249. The flaw is in minimatch.escape(), which none of the three dependents' code paths here pass user or network input to; their patterns are this repository's own coverage and mutation config.",
+      "Dev-only, the same chains as GHSA-g3hv-75wg-m249. The flaw is in minimatch.escape(), which neither dependent's code paths here pass user or network input to; their patterns are this repository's own coverage and mutation config.",
     unblockedBy:
-      "@stryker-mutator/core and test-exclude release with minimatch >=11.0.8, and glob with them. Then `bun audit` stops reporting this and the row must be deleted.",
+      "@stryker-mutator/core and test-exclude release with minimatch >=11.0.8. Then `bun audit` stops reporting this and the row must be deleted.",
     acceptedOn: "2026-12-30",
     recheckBy: "2027-01-31",
     owner: "asafgolombek",
@@ -139,11 +125,11 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     package: "minimatch",
     severity: "moderate",
     noFixReason:
-      "The advisory covers <11.0.1, and 10.2.6 and 9.0.9 are installed. Their dependents pin below the fix: @stryker-mutator/core 10.0.0 requires ~10.2.4, test-exclude requires ^10.2.2, and glob 10.5.0 requires ^9.0.4, so a fix needs each of them to move a major. Rechecked 2026-12-01: @stryker-mutator/core 10.1.1 (latest) still requires ~10.2.4 and test-exclude 8.0.0 still ^10.2.2. Accepted first on 2026-10-31 and again on 2026-12-30: @stryker-mutator/core 10.3.0 (latest) still requires ~10.2.4.",
+      "The advisory covers <11.0.1, and 10.2.6 is installed. Their dependents pin below the fix: @stryker-mutator/core 10.0.0 requires ~10.2.4 and test-exclude requires ^10.2.2 (glob is overridden to 15 since 2026-12-30 and brings a fixed one), so a fix needs each of them to move a major. Rechecked 2026-12-01: @stryker-mutator/core 10.1.1 (latest) still requires ~10.2.4 and test-exclude 8.0.0 still ^10.2.2. Accepted first on 2026-10-31 and again on 2026-12-30: @stryker-mutator/core 10.3.0 (latest) still requires ~10.2.4.",
     reachability:
-      "Dev-only: `bun why minimatch` gives only babel-plugin-istanbul > test-exclude and glob, and @stryker-mutator/core. The denial of service needs a hostile pattern. Every pattern these tools match comes from this repository's own coverage and mutation config, not from any user or network input, and the worst case is a slow developer or CI run.",
+      "Dev-only: `bun why minimatch` gives only babel-plugin-istanbul > test-exclude and @stryker-mutator/core (glob's own copy is fixed). The denial of service needs a hostile pattern. Every pattern these tools match comes from this repository's own coverage and mutation config, not from any user or network input, and the worst case is a slow developer or CI run.",
     unblockedBy:
-      "@stryker-mutator/core and test-exclude release with minimatch >=11.0.1, and glob with them. Either way `bun audit` stops reporting this and the row must be deleted.",
+      "@stryker-mutator/core and test-exclude release with minimatch >=11.0.1. Either way `bun audit` stops reporting this and the row must be deleted.",
     acceptedOn: "2026-12-30",
     recheckBy: "2027-01-31",
     owner: "asafgolombek",
