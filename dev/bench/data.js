@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798678507146,
+  "lastUpdate": 1798680414157,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "1139424449@qq.com",
-            "name": "sakaintp",
-            "username": "sakaintp"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8ef2edda3136e0027fe59145921735ad106bb468",
-          "message": "fix(gateway): request Jenkins fullName in job trees (#2254)\n\n## Summary\n\n- Request Jenkins' case-sensitive `fullName` field at all four levels of\nthe jobs API tree.\n- Add a regression test with a fake response that only exposes\n`fullName` when all four levels request it, preserving distinct paths\nfor same-named folder jobs.\n\n## Related Issue\n\nCloses #2212\n\n## Type of Change\n\n- [x] Bug fix (non-breaking change that fixes an issue)\n- [ ] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [ ] Test improvement\n- [ ] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [ ] `bun run typecheck` passes with zero errors — **not completed\nlocally: `tsc` exceeded the machine's 2 GiB cgroup limit and was killed\nbefore reporting diagnostics; CI must verify this**\n- [ ] `bun run lint` passes (Biome — format + lint) — **the two changed\nfiles pass targeted Biome; full-repository lint is left to CI**\n- [ ] All existing tests pass (`bun test`) — **141 focused Jenkins tests\npass; full repository suite is left to CI**\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached in the Screenshots / Output section\nbelow\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n\n## Testing\n\nLinux, Bun 1.4.2:\n\n- The new regression and corrected tree assertion both failed against\nunchanged main, returning `['build', 'build']` instead of the\nfolder-qualified paths.\n- `bun test\npackages/gateway/test/unit/connectors/jenkins-api-jobs.test.ts\npackages/gateway/test/unit/connectors/jenkins-sync.test.ts\npackages/gateway/src/connectors/jenkins-sync.test.ts\npackages/gateway/src/connectors/jenkins-sync.coverage.test.ts\npackages/gateway/src/connectors/jenkins-cost-sync.test.ts\npackages/gateway/src/connectors/jenkins-cost-sync.branches.test.ts\npackages/gateway/src/config/cost-jenkins-toml.test.ts`: **141 pass, 0\nfail**.\n- Biome check of the two changed files: passed.\n- `git diff --check`: passed.\n- `bun run preflight:fast` and the Gateway-only `tsc --noEmit` were\nattempted under the required 2 GiB cgroup; TypeScript was OOM-killed. No\ntypecheck success is claimed.\n\n## Notes for Reviewers\n\nThe maintainer assigned #2212 and confirmed this implementation plan in\nthe issue. No live Jenkins or paid model API was used; the test\nsimulates Jenkins' requested-field filtering. AI assistance was used for\ninvestigation, implementation, tests, and this PR description; the issue\nand timeline, final diff, and reported test results were checked against\nthe actual checkout.",
-          "timestamp": "2026-11-30T10:27:56Z",
-          "tree_id": "dc2ad007b710ded48c933d0729204b964ff65b49",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8ef2edda3136e0027fe59145921735ad106bb468"
-        },
-        "date": 1796034962739,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 198.3615523499995,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 197.24298494999783,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 302.0358573000136,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dade995fa757c5f1769160e55bf7ba4ff6a3bf88",
+          "message": "feat(security): AWS Security Hub's findings in both security reports (#2935)\n\nFourth of five pull requests for security findings (GitHub's alerts #2900, GuardDuty and the records of severe threats before this one).\n\n## What a user gets\n\nWith `security_hub = true` under `[aws_security]`, Nimbus reads the open findings of AWS Security Hub every hour: checks that failed and vulnerabilities, rated medium, high or critical. Off by default. It uses one read command of the installed `aws` program and changes nothing in AWS.\n\n- `nimbus posture` ranks them among the cloud risks; a vulnerability with a known exploit counts one and a half times.\n- `nimbus security` lists them without a repository, with resource, account and Region, because Security Hub names no repository. A report about one repository, service or team only says how many there are.\n- Both reports name each Region that was not read whole, with the reason and, where there are too many findings, down to which severity they were read. A model may not drop that sentence.\n- In `nimbus posture` an account can now also be named by the name Security Hub gives it.\n\n## How\n\n- Six questions per Region, critical first. The first one that is cut ends the Region's turn, so what is missing is always the least severe.\n- A finding is deleted only when its Region answered and did not return it, or when the Region left the settings. A Region that was cut answered, so what no longer fits goes too; one that failed, was refused or sent a damaged page keeps everything. Switched off, all of them go at the next start of the gateway.\n- Only a finding that changed is written; Security Hub stamps every check anew each day.\n- What GuardDuty and Security Hub share moved out of GuardDuty's files (`connectors/_lib/aws-security-run.ts`, `agents/_lib/aws-security-coverage.ts`); GuardDuty's reports read as before.\n- No migration, no new invariant.\n\n## Stated bounds\n\nAt most 2,000 findings of a Region. Low and informational ones are not read, nor are threats that other products report to Security Hub. A finding that Wiz reports too is listed twice. No link to the AWS console. The newer Security Hub with its own finding format is not read. The deployment check of `nimbus incident security` compares repositories, so it does not name Security Hub.\n\n## Tests\n\nThe sync against real SQLite and a stand-in for Security Hub; the installed `aws` program (2.34.0) against a local server with made-up keys: 2,150 findings with page tokens of 8,000 characters took 15 seconds, a second run wrote nothing, and a refused Region, one where Security Hub is off, a damaged answer and a lost connection were each reported as what they are. **Not run against a real AWS account.**\n\n**Who must act:** nobody. Who wants it sets `[aws_security]`, allows the credentials `securityhub:GetFindings`, and restarts the gateway. A team policy with a connector allowlist must also name `securityhub`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T03:16:13+02:00",
+          "tree_id": "ca93b2b1c00c8e473d084ad7e6ae5f3f00f87f54",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/dade995fa757c5f1769160e55bf7ba4ff6a3bf88"
+        },
+        "date": 1798680404512,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 311.4409701000006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 309.3580903500027,
             "unit": "ms"
           }
         ]
