@@ -188,7 +188,25 @@ describe("the end of the wait", () => {
   test("an app that goes quiet for a minute", async () => {
     const h = harness([{ phase: "downloading" }]);
     expect(await runDesktopUpdate(h.deps)).toBe(1);
-    expect(h.lines.at(-1)).toContain("stopped answering");
+    expect(h.lines.at(-1)).toContain("does not finish");
+  });
+
+  test("a refusal in the same millisecond as the acceptance is not missed", async () => {
+    const h = harness([
+      { phase: "accepted", at: 5 },
+      { phase: "failed", error: "an update is already running", at: 5 },
+    ]);
+    expect(await runDesktopUpdate(h.deps)).toBe(1);
+    expect(h.lines.at(-1)).toContain("an update is already running");
+  });
+
+  test("an install that hangs ends the wait after ten minutes, signs of life or not", async () => {
+    const h = harness(Array.from({ length: 4000 }, (): Step => ({ phase: "installing" })));
+    const from = h.state.clock;
+    expect(await runDesktopUpdate(h.deps)).toBe(1);
+    expect(h.state.clock - from).toBeGreaterThanOrEqual(600_000);
+    expect(h.state.clock - from).toBeLessThan(610_000);
+    expect(h.lines.at(-1)).toContain("does not finish");
   });
 
   test("signs of life keep a slow download going", async () => {
