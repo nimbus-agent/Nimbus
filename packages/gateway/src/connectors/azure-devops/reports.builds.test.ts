@@ -159,8 +159,8 @@ describe("reports", () => {
   test("an incident's record is made of pull requests, so it says nothing of builds", async () => {
     const w = await withoutRight();
     writeDeployment(w.db, resolverFor(azure), { sha: "c".repeat(40), startedAtMs: NOW - HOUR });
-    const input = { triggerItemId: "pagerduty:x", triggerService: "pagerduty", openedAtMs: NOW };
-    const { gaps } = changeLane(w.db, { cfg: azure, ...input });
+    const input = { cfg: azure, configs: configMap(azure), openedAtMs: NOW };
+    const { gaps } = changeLane(w.db, { ...input, triggerItemId: "pagerduty:x" });
     expect(gaps.map((g) => g.detail).join()).not.toContain("Azure DevOps");
   });
 });
