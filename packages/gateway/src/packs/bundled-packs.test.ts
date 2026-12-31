@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CATALOG_AGENT_NAMES } from "../catalog/agent-catalog.ts";
+import { CATALOG_AGENT_NAMES, listCatalogAgents } from "../catalog/agent-catalog.ts";
 import { builtinCatalogConnectorIds } from "../catalog/catalog-list.ts";
 import { mergeLayerDocs, parseLayerDoc } from "../config/layered-merge.ts";
 import { checkPackFragment } from "../config/pack-settable.ts";
@@ -18,8 +18,8 @@ afterEach(() => {
 });
 
 describe("BUNDLED_PACKS", () => {
-  test("holds pm, devops, developer and finops", () => {
-    expect([...BUNDLED_PACKS.keys()].sort()).toEqual(["developer", "devops", "finops", "pm"]);
+  test("holds pm, devops, secops, developer and finops", () => {
+    expect([...BUNDLED_PACKS.keys()]).toEqual(["pm", "devops", "secops", "developer", "finops"]);
     expect(BUNDLED_PACKS.get("pm")?.members).toEqual([]);
   });
 
@@ -76,6 +76,35 @@ describe("BUNDLED_PACKS", () => {
     for (const name of visible) expect(CATALOG_AGENT_NAMES).toContain(name);
   });
 
+  test("secops is 1.0.0, shows the security briefs and what stands next to a finding, and sets nothing else", () => {
+    const secops = BUNDLED_PACKS.get("secops");
+    expect(secops).toMatchObject({ name: "SecOps", version: "1.0.0", members: [] });
+    const r = checkPackFragment(secops?.defaults ?? "", checkPackFleetJobs);
+    if (!r.ok) throw new Error(r.problems.join());
+    const security = [
+      "security",
+      "posture",
+      "securityIncident",
+      "supplyChain",
+      "accessReview",
+      "depsUpdate",
+    ];
+    expect([...r.lists]).toEqual([["agents.visible", [...security, "oncall", "ownership", "why"]]]);
+    expect([r.scalars.size, r.jobNames, r.cost]).toEqual([0, [], false]);
+    // Shown or not, these six are served to the owner's own command line and desktop app alone.
+    const shown = listCatalogAgents().filter((a) => security.includes(a.name));
+    expect(shown.map((a) => a.surfaces)).toEqual(
+      security.map(() => ({ external: false, fleet: false })),
+    );
+  });
+
+  test("a word given to `nimbus init --role` means one pack only", () => {
+    const words = [...BUNDLED_PACKS.values()].flatMap((m) => [...new Set([m.id, ...m.roles])]);
+    const all = [...words, "engineering", "design", "other"];
+    expect(all.filter((w, i) => all.indexOf(w) !== i)).toEqual([]);
+    expect(words).toContain("security");
+  });
+
   test("every bundled pack passes checkPackFragment with checkPackFleetJobs", () => {
     for (const m of BUNDLED_PACKS.values()) {
       const r = checkPackFragment(m.defaults, checkPackFleetJobs);
@@ -93,7 +122,7 @@ describe("BUNDLED_PACKS", () => {
     }
   });
 
-  test("pm and devops install into one temp profile without conflict", () => {
+  test("all of them install into one temp profile without conflict", () => {
     const dir = mkdtempSync(join(tmpdir(), "nimbus-bundled-packs-"));
     dirs.push(dir);
     const store = createPackLayerStore({ configDir: dir });
@@ -102,5 +131,6 @@ describe("BUNDLED_PACKS", () => {
     }
     expect(store.readPackLayerText("default", "pm")).toContain("pm-decisions-nightly");
     expect(store.readPackLayerText("default", "devops")).toContain("devops-changelog-nightly");
+    expect(store.readPackLayerText("default", "secops")).toContain("securityIncident");
   });
 });

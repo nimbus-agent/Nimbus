@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "secops",
+  "name": "SecOps",
+  "version": "1.0.0",
+  "description": "Open security findings, cloud risks, one security incident, supply chain and unused access.",
+  "roles": ["secops", "security"],
+  "suggestedConnectors": [
+    "github",
+    "aws",
+    "okta",
+    "snyk",
+    "semgrep",
+    "sonarqube",
+    "wiz",
+    "gitguardian"
+  ],
+  "members": [],
+  "defaults": "[agents]\nvisible = [\"security\", \"posture\", \"securityIncident\", \"supplyChain\", \"accessReview\", \"depsUpdate\", \"oncall\", \"ownership\", \"why\"]\n"
+}

@@ -36,13 +36,14 @@ Every roadmap decision is evaluated against the project's non-negotiables:
 |---|---|---|
 | Developers | Their coding agent gets the organisation's context and a safe way to act ([Phase 28](./roadmap/phase-28-the-agent-door.md#phase-28--the-agent-door)) | The MCP server's read tools, and a write door for a subset of action types |
 | DevOps, SRE and platform teams | A team server that holds the production credentials, answers in chat and takes approvals there ([Phase 19](./roadmap/phase-19-the-platform-layer.md#team-server)) | A personal gateway, the Slack and Teams bot, and the on-call work (shipped with S4) |
+| Security teams | One place for the findings of every scanner and cloud, each with its owner and the change behind it ([order of work](./roadmap/devops-secops-finops-connectors.md)) | `nimbus security` and `nimbus posture` over the scanners, GitHub's alerts, Amazon GuardDuty and AWS Security Hub, a brief for one security incident, an incident record for a severe threat, supply chain and AWS access reviews, and the SecOps pack |
 | FinOps practitioners | Spend joined to the deploy, the pull request and the owner ([Phase 7](./roadmap/phase-07-the-cost-pack.md#phase-7--the-cost-pack)) | Vantage, Kubecost, OpenCost and cloud billing data, and `nimbus cost why`, which names the deploy, the pull request and the owning service ([Phase 7](./roadmap/phase-07-the-cost-pack.md#phase-7--the-cost-pack)) |
 
 **The shape.** Five parts, each with its state beside it:
 
 - **Core** — the index, the consent gate, the egress ledger and the sandbox. Shipped.
 - **Doors** — how a person or an agent reaches the core: the terminal (shipped), chat on Slack and Teams (shipped), the editor extension (shipped), the browser extension (shipped), the desktop app (in each release since v12.5.0, unsigned and labelled experimental), and the agent door, which is the MCP server (shipped: the read tools, and the connector writes the owner approved for agents by name; [Phase 28](./roadmap/phase-28-the-agent-door.md#phase-28--the-agent-door)).
-- **Packs** — what a role gets on top. The role-pack mechanism is shipped with four packs: Product, DevOps, Developer and FinOps. The Ops work is shipped (Phases 10 and 17).
+- **Packs** — what a role gets on top. The role-pack mechanism is shipped with five packs: Product, DevOps, SecOps, Developer and FinOps. The Ops work is shipped (Phases 10 and 17).
 - **Shapes** — a personal gateway (shipped) and a team server (planned, Phase 19).
 - **Ecosystem** — the registry, the SDKs and the connectors. The mechanisms are shipped; the official registry is served from GitHub Pages with one extension, and its own address is not live yet ([Owner's open items](#owners-open-items)).
 

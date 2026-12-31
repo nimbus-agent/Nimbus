@@ -28,6 +28,7 @@ describe("pack.* over a real socket", () => {
           "devops",
           "finops",
           "pm",
+          "secops",
         ]);
         expect(list.installed).toEqual([]);
 
