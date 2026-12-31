@@ -160,7 +160,9 @@ describe("macos-upgrade-smoke.sh, statically", () => {
     expect(libText).toContain('"$LOCAL_BIN/nimbus" doctor >"$tmp" 2>&1 </dev/null &');
     expect(libText).toContain('kill -KILL "$pid" 2>/dev/null || true');
     expect(libText).toContain('if grep -qF "Vector search:" <<<"$out"; then');
-    expect(scriptText).toContain('grep -qF "Installed with the Nimbus desktop app" <<<"$out"');
+    // Only looks: a tag's smoke must never install another release over the one it tests.
+    expect(scriptText).toContain('"$LOCAL_BIN/nimbus" update --check 2>&1');
+    expect(scriptText).toContain('grep -q "^latest: " <<<"$out"');
     expect(scriptText).toContain('grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$out"');
     expect(scriptText).toContain(
       'grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$out"',

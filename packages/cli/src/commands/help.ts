@@ -31,7 +31,7 @@ GETTING STARTED
   nimbus stop [--force]     Stop gateway. Refused while an approved infrastructure change runs; --force ends that change
   nimbus status [--verbose] [--drift] [--json]   Ping gateway; --verbose adds health + index metrics
   nimbus doctor             Bun version, data dir, Linux vault (secret-tool), gateway state + IPC
-  nimbus update             Check for a newer Nimbus release (in-place install not yet supported)
+  nimbus update             Update Nimbus, with the desktop app when it is installed (--check: only look)
   nimbus desktop            Open the installed Nimbus desktop app
   nimbus version            Show the installed Nimbus version (also: --version, -v)
   nimbus help               Show this message

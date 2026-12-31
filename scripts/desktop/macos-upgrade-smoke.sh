@@ -255,8 +255,10 @@ ok "the data sentinel survived"
 out="$(NIMBUS_QUIET=1 "$LOCAL_BIN/nimbus" --version 2>&1)" || { show "nimbus --version" "$out"; fail "nimbus --version failed"; }
 grep -qxF "$X" <<<"$out" || { show "nimbus --version" "$out"; fail "nimbus --version is not the staged CLI's $X"; }
 ok "nimbus --version is $X"
-out="$("$LOCAL_BIN/nimbus" update 2>&1 </dev/null)" || true
-grep -qF "Installed with the Nimbus desktop app" <<<"$out" || { show "nimbus update" "$out"; fail "nimbus update does not name the desktop app"; }
+# Only the desktop channel names a "latest:" version here without asking a gateway; --check installs
+# nothing. The update itself is scripts/desktop/update-e2e.sh's.
+out="$("$LOCAL_BIN/nimbus" update --check 2>&1 </dev/null)" || true
+grep -qF "current: $X" <<<"$out" && grep -q "^latest: " <<<"$out" || { show "nimbus update --check" "$out"; fail "nimbus update --check does not name both versions"; }
 ok "nimbus update reads the desktop channel"
 defer_check check_doctor
 [ -e "$AUTOSTART_MARKER" ] || fail "the installed app did not set up its login item ($AUTOSTART_MARKER)"

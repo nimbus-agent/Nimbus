@@ -50,6 +50,8 @@ export const PROFILE_FOLDER_READERS: readonly string[] = [
     "lib/gw-state-helpers.ts",
     "lib/ipc-proof/proving-ipc-client-impl.ts",
     "commands/profile.ts",
+    // The update request for the desktop app: one app and one update for every profile.
+    "commands/update-desktop.ts",
   ),
 ];
 

@@ -31,11 +31,14 @@ mod supervisor_cli;
 mod supervisor_helpers;
 mod supervisor_run;
 mod tray;
+mod update_request;
+mod update_request_run;
 mod window_life;
 
 use first_launch::FirstLaunch;
 use gateway_bridge::{connect_and_run, BridgeState, HitlInbox};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use update_request::UPDATE_REQUESTED_FLAG;
 use window_life::{
     close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance, stop_on_exit,
 };
@@ -49,6 +52,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if should_show_on_second_instance(&argv) {
                 tray::focus_main(app);
+            }
+            if argv.iter().any(|a| a == UPDATE_REQUESTED_FLAG) {
+                update_request_run::on_second_launch(app);
             }
         }))
         .plugin(tauri_plugin_autostart::init(
@@ -149,6 +155,7 @@ pub fn run() {
                 // release builds) before anything can start, reuse or connect to a gateway.
                 let login_item = match first_launch::run(&handle).await {
                     FirstLaunch::Quit => {
+                        update_request_run::refuse_at_first_launch_quit(&handle);
                         handle.exit(0);
                         return;
                     }
@@ -159,13 +166,16 @@ pub fn run() {
                 if !hidden {
                     tray::focus_main(&handle);
                 }
-                if login_item {
+                // Someone who only ran `nimbus update` has not asked for a login item; their next
+                // normal start does the first-run step.
+                if login_item && !std::env::args().any(|a| a == UPDATE_REQUESTED_FLAG) {
                     autostart::first_run(&handle);
                 }
                 // Phase 9 slice 4c-2b: finish or undo a rollback before any gateway starts, so the
                 // gateway never opens an index that is about to move.
                 desktop_rollback_run::recover_at_startup(&handle);
                 supervisor_run::boot(&handle);
+                update_request_run::at_startup(&handle);
                 desktop_update_run::spawn_background_check(&handle);
                 connect_and_run(handle, bridge_for_task).await;
             });

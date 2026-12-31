@@ -39,9 +39,6 @@ fn dropped_prompt(params: &Value) -> Option<&str> {
     payload.get("requestId")?.as_str()
 }
 
-/// The gateway's `DESKTOP_CHECK_REQUESTED_NOTIFICATION` (`ipc/updater-rpc.ts`).
-pub const DESKTOP_CHECK_REQUESTED: &str = "updater.desktopCheckRequested";
-
 pub(crate) fn classify_notification(app: &AppHandle, method: &str, params: Option<&Value>) {
     match method {
         "consent.request" => {
@@ -80,9 +77,6 @@ pub(crate) fn classify_notification(app: &AppHandle, method: &str, params: Optio
         // Phase 9 slice 5b: the shell applies the switch (restarting its own gateway, never over
         // a pending approval) and tells every window once.
         crate::profile_switch::SWITCHED_METHOD => crate::profile_switch::on_switched(app, params),
-        // Phase 9 slice 4c-1: `nimbus update` in a desktop install. The gateway sends it only to
-        // connections that declared `ui`; the app checks its own release manifest, installs nothing.
-        DESKTOP_CHECK_REQUESTED => crate::desktop_update_run::check_on_request(app),
         _ => {}
     }
 }

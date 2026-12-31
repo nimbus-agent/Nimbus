@@ -278,7 +278,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/ipc/agents-rpc.ts` | `dispatchAgentsRpc`, the handler map and the fleet/external tables; the validators and handlers are in `ipc/agents-rpc/` (`file-param.ts` holds I36's `requireFileParam`) |
 | `packages/gateway/src/ipc/llm-rpc.ts` | `dispatchLlmRpc` — `llm.listModels` / `llm.getStatus` |
 | `packages/gateway/src/ipc/voice-rpc.ts` | `dispatchVoiceRpc` — `voice.*` |
-| `packages/gateway/src/ipc/updater-rpc.ts` | `dispatchUpdaterRpc` — `updater.getStatus/checkNow/applyUpdate/requestDesktopCheck` (the `updater.rollback` stub was removed in Phase 9 slice 4c-2a; the desktop app rolls back itself) |
+| `packages/gateway/src/ipc/updater-rpc.ts` | `dispatchUpdaterRpc` — `updater.getStatus/checkNow/applyUpdate` (the `updater.rollback` stub was removed in Phase 9 slice 4c-2a; the desktop app rolls back itself) |
 | `packages/gateway/src/ipc/http-server.ts` | Read-only local HTTP API (`localhost`, `SQLITE_OPEN_READONLY`): the ordered request pipeline |
 | `packages/gateway/src/ipc/http-server/` | The HTTP API's route families: `_shared.ts` (scoped-read gate, params), `metrics-reads`, `admin-reads`, `data-reads`, `resolve-reads`, `egress-reads`, `run-reads`, `clip-related`, `write-seams`, `options` |
 | `packages/gateway/src/ipc/http-routes.ts` | `HTTP_ROUTES` — source of truth for OpenAPI drift gate |

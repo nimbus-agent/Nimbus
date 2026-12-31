@@ -30,11 +30,7 @@ import {
   TEAMVAULT_CALLER_BY_METHOD,
   TeamVaultRpcError,
 } from "../../teamvault-rpc.ts";
-import {
-  DESKTOP_CHECK_REQUESTED_NOTIFICATION,
-  dispatchUpdaterRpc,
-  UpdaterRpcError,
-} from "../../updater-rpc.ts";
+import { dispatchUpdaterRpc, UpdaterRpcError } from "../../updater-rpc.ts";
 import { dispatchVoiceRpc, VoiceRpcError } from "../../voice-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { buildGateOnlyExecutor } from "../gate-only-executor.ts";
@@ -169,8 +165,6 @@ export async function tryDispatchUpdaterRpc(
     return await dispatchUpdaterRpc(method, params, {
       updater: ctx.options.updater,
       unavailableReason: ctx.options.updaterUnavailableReason,
-      requestDesktopCheck: () =>
-        ctx.notifyClientsOfKind?.("ui", DESKTOP_CHECK_REQUESTED_NOTIFICATION, {}) ?? 0,
     });
   } catch (e) {
     if (e instanceof UpdaterRpcError) {
