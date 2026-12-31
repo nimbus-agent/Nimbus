@@ -20,6 +20,7 @@ import {
   writeRemoveIntent,
 } from "../../connectors/remove-intent.ts";
 import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
+import { noteSignInChanged } from "../../connectors/sign-in-generation.ts";
 import {
   deleteUserMcpConnector,
   USER_MCP_SERVICE_ID_PATTERN,
@@ -193,6 +194,7 @@ export async function handleConnectorRemove(
   } finally {
     // A built-in connector's child read the credential at spawn, and would go on using it.
     if (builtinId !== null) retireChildrenFor(ctx.connectorMesh, services);
+    else noteSignInChanged([id]);
   }
 
   clearRemoveIntent(db, id);

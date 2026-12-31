@@ -1,3 +1,4 @@
+import { noteSignInChanged, noteVaultKeyChanged } from "../connectors/sign-in-generation.ts";
 import { isRecord } from "../util/json-object.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { CONTINUITY_TABLE, type ContinuityEntry } from "./continuity/continuity-table.ts";
@@ -7,6 +8,7 @@ import {
   serializeRunCredentials,
   sortedNames,
 } from "./extension-credentials.ts";
+import { deriveExtensionServiceId } from "./extension-service-id.ts";
 import type { ExtensionRunGrantRow } from "./run-grant-store.ts";
 
 /**
@@ -256,6 +258,8 @@ export async function setExtensionCredential(
       `the Vault refused to store ${name} for ${extensionId}`,
     );
   }
+  noteSignInChanged([deriveExtensionServiceId(extensionId)]);
+  noteVaultKeyChanged(vaultKey);
   return { name, set: true };
 }
 

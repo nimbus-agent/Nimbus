@@ -4,7 +4,7 @@ import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
 import { retireChildrenFor } from "../ipc/connector-rpc-handlers/sign-in-restart.ts";
 import { classifyDoorRejection } from "./door-rejection.ts";
 import { NO_POLICY_OVERLAY, ToolExecutor } from "./executor.ts";
-import { SIGN_IN_CHANGED_REFUSAL } from "./pinned-state.ts";
+import { SIGN_IN_CHANGED_REFUSAL, watchSignIn } from "./pinned-state.ts";
 import type { PlannedAction } from "./types.ts";
 
 const CHANGE: PlannedAction = {
@@ -60,6 +60,15 @@ describe("the credential changes while the owner is asked", () => {
     const h = harness(() => retireChildrenFor(undefined, ["jira", "github"]));
     expect((await h.exec.execute(CHANGE)).status).toBe("ok");
   });
+
+  test.each(["aws", "azure", "gcp", "hashicorp_vault"])(
+    "an infrastructure run is refused after a new %s sign-in, whose credential it uses",
+    (cloud) => {
+      const changed = watchSignIn("iac");
+      retireChildrenFor(undefined, [cloud]);
+      expect(changed("approved")).toBe(SIGN_IN_CHANGED_REFUSAL);
+    },
+  );
 
   test("a decline stays the owner's decline", async () => {
     const h = harness(() => retireChildrenFor(undefined, ["linear"]), false);

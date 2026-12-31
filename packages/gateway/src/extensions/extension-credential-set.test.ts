@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import { redactPayloadForConsentDisplay } from "../engine/executor.ts";
+import { SIGN_IN_CHANGED_REFUSAL, watchSignIn } from "../engine/pinned-state.ts";
 import { MockVault } from "../vault/mock.ts";
 import {
   CREDENTIAL_SET_ACTION_TYPE,
@@ -10,6 +11,7 @@ import {
   extensionCredentialStatus,
   setExtensionCredential,
 } from "./extension-credential-set.ts";
+import { deriveExtensionServiceId } from "./extension-service-id.ts";
 import type { ExtensionRunGrantRow } from "./run-grant-store.ts";
 import {
   DECLARED,
@@ -36,6 +38,17 @@ describe("setExtensionCredential", () => {
       payload: { extensionId: EXT, name: "token" },
     });
     expect(await d.vault.get(KEY)).toBe(SECRET);
+  });
+
+  test("a new credential refuses what is being asked about the extension or its connector", async () => {
+    const own = watchSignIn(deriveExtensionServiceId(EXT));
+    const legacy = watchSignIn("legacy");
+    const d = deps(grant(DECLARED), recordingGate(true).gate);
+    await setExtensionCredential(d, { extensionId: EXT, name: "api_secret", value: SECRET });
+    expect([own("approved"), legacy("approved")]).toEqual([
+      SIGN_IN_CHANGED_REFUSAL,
+      SIGN_IN_CHANGED_REFUSAL,
+    ]);
   });
 
   test("a binding-mapped (legacy) key is the one written, and the prompt names the connector", async () => {
