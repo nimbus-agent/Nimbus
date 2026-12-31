@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { noteCredentialsRestored } from "../connectors/sign-in-generation.ts";
 import {
   type BackupManifest,
   type LegacyBackupManifestV1,
@@ -107,6 +108,7 @@ async function replaceVaultEntry(
 ): Promise<{ key: string; value: string | null }> {
   const value = await vault.get(e.key);
   await vault.set(e.key, e.value);
+  noteCredentialsRestored();
   return { key: e.key, value };
 }
 
@@ -174,6 +176,7 @@ async function rollbackImport(
   for (const { key, value } of previous.reverse()) {
     const undo = value === null ? vault.delete(key) : vault.set(key, value);
     await undo.catch(() => {}); // NOSONAR S9382: the macOS vault's delete rewrites one shared key-index file (read-modify-write); concurrent deletes would lose index updates
+    noteCredentialsRestored();
   }
 }
 

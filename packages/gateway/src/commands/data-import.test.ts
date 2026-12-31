@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
 import { packBundle, unpackBundle } from "../db/tar-bundle.ts";
+import { SIGN_IN_CHANGED_REFUSAL, watchSignIn } from "../engine/pinned-state.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
 import { runDataExport } from "./data-export.ts";
@@ -38,6 +39,7 @@ describe("data import", () => {
     });
 
     const targetVault = memVault();
+    const changed = [watchSignIn("github"), watchSignIn("github_actions")];
     const result = await runDataImport({
       bundlePath: outPath,
       passphrase: "pw",
@@ -45,6 +47,11 @@ describe("data import", () => {
       index: newIndex(),
     });
     expect(result.credentialsRestored).toBe(1);
+    // What was approved for the account before the import is not sent to the restored one.
+    expect(changed.map((c) => c("approved"))).toEqual([
+      SIGN_IN_CHANGED_REFUSAL,
+      SIGN_IN_CHANGED_REFUSAL,
+    ]);
     expect(await targetVault.get("github.pat")).toBe("value_xyz");
   });
 

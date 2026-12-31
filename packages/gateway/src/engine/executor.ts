@@ -86,7 +86,13 @@ import {
   promptRowKeys,
 } from "./incident-link.ts";
 import { isAgentOrigin, isOutsideOrigin } from "./outside-origin.ts";
-import { missingPin, PINNED_UNREAD_REFUSAL, pinRefusal, splitPin } from "./pinned-state.ts";
+import {
+  changedSince,
+  missingPin,
+  PINNED_UNREAD_REFUSAL,
+  splitPin,
+  watchSignIn,
+} from "./pinned-state.ts";
 import {
   boundInputRefusal,
   injectBoundFields,
@@ -700,6 +706,7 @@ export class ToolExecutor {
     record: GateRecord,
     scope: GateScope,
   ): Promise<ApprovalOutcome> {
+    const signInChanged = watchSignIn(serviceOf(action.type));
     const earlier = await this.captureBeforePhase(action, opts, scope);
     if (missingPin(action, this.rows(), scope.pin)) {
       refuseGate(record, PINNED_UNREAD_REFUSAL);
@@ -731,19 +738,10 @@ export class ToolExecutor {
       return gateRefusal(record);
     }
     const outcome = await this.approvalPhase(action, preview, confirm, record, guardMail);
-    return this.unchangedPhase(action, opts, scope, record, outcome);
-  }
-
-  /** Last phase: a pinned write reads again after the answer, and goes on only if nothing changed. */
-  private async unchangedPhase(
-    action: PlannedAction,
-    opts: ExecuteOptions | undefined,
-    scope: GateScope,
-    record: GateRecord,
-    outcome: ApprovalOutcome,
-  ): Promise<ApprovalOutcome> {
-    if (scope.pin === undefined || outcome.kind === "rejected") return outcome;
-    const reason = pinRefusal(scope.pin, await this.readBeforeStateOf(action, opts, scope));
+    // Last: on only under the same sign-in, and a pinned write only if nothing changed since the owner was asked.
+    const again = () => this.readBeforeStateOf(action, opts, scope);
+    const moved = await changedSince(scope.pin, outcome.kind, again);
+    const reason = moved ?? signInChanged(outcome.kind);
     if (reason === undefined) return outcome;
     refuseGate(record, reason);
     const answerSource = outcome.kind === "approved" ? outcome.answerSource : "none";

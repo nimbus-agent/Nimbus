@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
 import type { ToolExecutor } from "../../engine/executor.ts";
+import { SIGN_IN_CHANGED_REFUSAL, watchSignIn } from "../../engine/pinned-state.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
@@ -165,6 +166,23 @@ describe("vault.set restarts the connector of the key", () => {
     await call("vault.set", { key: "circleci.api_token", value: "new" }, true, false);
     expect(statusOf(db, "circleci")).toBe("error");
     expect(events).toEqual([]);
+  });
+
+  test.each([
+    ["aws.access_key_id", "new", "iac"],
+    ["hashicorp_vault.token", "new", "iac"],
+    ["linear.api_key", " ", "linear"],
+  ])("%s set to '%s' refuses an open question of %s", async (key, value, service) => {
+    const changed = watchSignIn(service);
+    await call("vault.set", { key, value });
+    expect(changed("approved")).toBe(SIGN_IN_CHANGED_REFUSAL);
+  });
+
+  test("a deleted HashiCorp Vault token refuses an open infrastructure question", async () => {
+    await vault.set("hashicorp_vault.token", "old");
+    const changed = watchSignIn("iac");
+    await call("vault.delete", { key: "hashicorp_vault.token" });
+    expect(changed("approved")).toBe(SIGN_IN_CHANGED_REFUSAL);
   });
 
   test("only a proceed writes", async () => {

@@ -1,3 +1,4 @@
+import { noteVaultKeyChanged } from "../../connectors/sign-in-generation.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
 import type { ToolExecutor } from "../../engine/executor.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
@@ -122,6 +123,7 @@ async function restartForVaultKey(
   key: string,
   value: string,
 ): Promise<void> {
+  noteVaultKeyChanged(key);
   if (value.trim() === "") return;
   const services = await vaultKeyServices(ctx.options.vault, key);
   if (services.length === 0) return;
@@ -138,7 +140,10 @@ async function retireForVaultKey(ctx: ServerCtx, key: string): Promise<() => voi
   const services = await vaultKeyServices(ctx.options.vault, key).catch(() =>
     connectorsForVaultKeys([key]),
   );
-  return () => retireChildrenFor(ctx.options.connectorMesh, services);
+  return () => {
+    noteVaultKeyChanged(key);
+    retireChildrenFor(ctx.options.connectorMesh, services);
+  };
 }
 
 export async function rpcVaultOrMethodNotFound(

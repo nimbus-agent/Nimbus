@@ -9,6 +9,7 @@ import { extensionIdBackingServiceId } from "../../connectors/extension-sync/ext
 import { LazyConnectorMesh } from "../../connectors/lazy-mesh/mesh.ts";
 import { getUserMcpConnector, insertUserMcpConnector } from "../../connectors/user-mcp-store.ts";
 import { dbRun } from "../../db/write.ts";
+import { SIGN_IN_CHANGED_REFUSAL, watchSignIn } from "../../engine/pinned-state.ts";
 import type { ContinuityEntry } from "../../extensions/continuity/continuity-table.ts";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { upsertRunGrant } from "../../extensions/run-grant-store.ts";
@@ -43,12 +44,14 @@ describe("handleConnectorRemove — user MCP sandbox cleanup", () => {
   test("removing a user MCP asks the mesh to remove its sandbox exactly once", async () => {
     registerConnector("mcp_myserver");
     const { mesh, calls } = meshDouble(async () => {});
+    const changed = watchSignIn("mcp_myserver");
     const r = await handleConnectorRemove({
       ...buildCtx({ serviceId: "mcp_myserver" }),
       connectorMesh: mesh,
     });
     expect((r.value as { ok: boolean }).ok).toBe(true);
     expect(calls).toEqual(["mcp_myserver"]);
+    expect(changed("approved")).toBe(SIGN_IN_CHANGED_REFUSAL);
   });
 
   test("a built-in connector's removal never touches the user MCP sandbox", async () => {
