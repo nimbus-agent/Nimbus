@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798683283022,
+  "lastUpdate": 1798688142289,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "159504cab24f6e55ddd56dca315606cf0fd05746",
-          "message": "feat(gateway): index declared services as service items (Phase 8 S1a) (#2259)\n\nPhase 8 (Engineering Excellence), slice S1a: every service declared in\n`nimbus.toml` becomes a searchable `service` item, and its graph node\n`service:<id>` carries a `catalog` namespace.\n\nWhat changes:\n- `servicecatalog/declared-projection.ts` projects each\n`[metrics.dora.<id>]` / `[ci.service.<id>]` into an item (`service =\n'nimbus'`, `type = 'service'`). The body lists every binding (repos,\nPagerDuty, Sentry, Argo CD, flags, JSM tags, data models, depends-on,\nchat aliases), so full-text search finds a service by any bound name.\n- An unchanged config rewrites no item, thanks to a `content_hash`. A\nchanged one rewrites the item and drops its stale `embedding_chunk` rows\nso it is re-embedded.\n- The same node the ownership pass writes (`service:<id>`) gains a\n`catalog` namespace. Existing Sentry (`sentry:<slug>`) and OpenAPI\n(`openapi:service:<id>`) service nodes are linked with the existing\n`belongs_to` type, so there is no migration and the schema stays V110.\n- Each pass diffs the catalog's `service -> service:<id>` links against\nthe config. An unbound slug or a removed service loses its link, and a\nkept link keeps its `created_at`.\n- A removed service loses its item. Its node stays (other writers may\nown it) and is marked `declared: false`.\n- `servicecatalog/catalog-refresh.ts` runs the projection at boot and\nafter every connector sync (debounced, single-flight; 3 lines in\n`scheduler-mesh.ts`).\n- It uses the RAW config loader, so a malformed service block skips the\npass and leaves existing items in place.\n  - The degrade-to-empty loader would read as \"every service removed\".\n- `ownership/ownership-store.ts`: a catalog-only node (a `catalog`\nnamespace and no `ownership` one) is no longer counted as a bound\nservice.\n- So `nimbus owners --service <id>` still says \"does not name a bound\nservice\" for a declared service no repository binds.\n- `listBoundServices` now counts only `service:<id>` nodes. Before this\nchange it also listed Sentry and OpenAPI service nodes.\n\nNo IPC method, CLI command, invariant, HITL type or Tauri allowlist\nchange.\n\nStated bounds:\n- A `nimbus.toml` edit applies at the next sync or restart, because\nthere is no config-reload hook.\n- A malformed block warns on each sync cycle until it is fixed.\n\nReview:\n- The design spec and plan were approved by Antigravity; they are kept\non the `dev/asaf/phase8-design` branch and never land on main.\n- A fresh whole-branch review found two Important issues: the owners gap\nwas suppressed, and links were never retracted. Both are fixed with\ntests that failed first.\n- Three findings filed as minor were also fixed: stale vectors, a docs\nclaim, and an end-to-end malformed-config test (mutation-checked).\n- Deferred minors:\n  - the content hash excludes a body-format version\n  - the warning repeats every cycle\n  - a comment placement in `scheduler-mesh.ts`\n  - no reload hook\n\nTests: `servicecatalog`, `ownership`, `agents` and `graph` pass\n1666/1666; typecheck is clean; `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Declared services are now searchable and connected to matching Sentry\nand OpenAPI services when those records exist.\n  * The service catalog refreshes at startup and after connector syncs.\n* **Bug Fixes**\n* Ownership results now exclude declared services that aren’t bound to\nrepository ownership data.\n* Invalid service configuration no longer removes existing catalog\nentries.\n* **Documentation**\n* Updated the changelog, architecture guide, roadmap, and file map with\nservice catalog details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-30T17:11:41Z",
-          "tree_id": "9b7e5d0b5561b05cc9181c9e09c54fe6071bc37c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/159504cab24f6e55ddd56dca315606cf0fd05746"
-        },
-        "date": 1796059168760,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 193.88025684999758,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 186.22910475000498,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.9731058499976,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "244f0b58f931ec83eb115984b701c0faddf19426",
+          "message": "chore: release main (#2932)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.30.0</summary>\n\n##\n[12.30.0](https://github.com/nimbus-agent/Nimbus/compare/v12.29.1...v12.30.0)\n(2026-12-31)\n\n\n### Features\n\n* **incident:** a severe GuardDuty threat opens an incident record by\nitself ([#2933](https://github.com/nimbus-agent/Nimbus/issues/2933))\n([8d87976](https://github.com/nimbus-agent/Nimbus/commit/8d8797637b66db7ade15e2a82d0012e65ed96c6e))\n* **outlook:** read the Sent and Archive folders too\n([#2921](https://github.com/nimbus-agent/Nimbus/issues/2921))\n([a870712](https://github.com/nimbus-agent/Nimbus/commit/a8707123f91fa7f127bd419b5d8cdd1596574aaa))\n* **packs:** a role pack for security teams\n([#2942](https://github.com/nimbus-agent/Nimbus/issues/2942))\n([e571ed1](https://github.com/nimbus-agent/Nimbus/commit/e571ed18fc10388774b76ff094abf392889b9cd2))\n* **security:** Amazon GuardDuty's threats in both security reports\n([#2916](https://github.com/nimbus-agent/Nimbus/issues/2916))\n([1c45780](https://github.com/nimbus-agent/Nimbus/commit/1c45780e1d8b5b00f00f2711b59b6b9c41eafd0d))\n* **security:** AWS Security Hub's findings in both security reports\n([#2935](https://github.com/nimbus-agent/Nimbus/issues/2935))\n([dade995](https://github.com/nimbus-agent/Nimbus/commit/dade995fa757c5f1769160e55bf7ba4ff6a3bf88))\n\n\n### Bug Fixes\n\n* **ask:** the ticket list no longer answers a question it did not\nunderstand ([#2920](https://github.com/nimbus-agent/Nimbus/issues/2920))\n([4059df7](https://github.com/nimbus-agent/Nimbus/commit/4059df7ccde64be08e959536de4e198789c7d66d))\n* **aws:** a stored AWS profile works for the tools, not only for the\nsync ([#2931](https://github.com/nimbus-agent/Nimbus/issues/2931))\n([164b605](https://github.com/nimbus-agent/Nimbus/commit/164b6059a694d0d964b9639ee65520dbf91ad152))\n* **cost:** cost syncs start at sign-in, and one failing Bitbucket\nrepository no longer stops the others\n([#2928](https://github.com/nimbus-agent/Nimbus/issues/2928))\n([7a79ac0](https://github.com/nimbus-agent/Nimbus/commit/7a79ac0b8bbffe7878414ad3c9eaa9b24868018b))\n* **deps:** ws, js-yaml and glob past the notices of 2026-12-30\n([#2939](https://github.com/nimbus-agent/Nimbus/issues/2939))\n([2a46c6a](https://github.com/nimbus-agent/Nimbus/commit/2a46c6a49497988c238468d805d8274195e488dc))\n* **gmail:** the index follows what happens to a mail\n([#2922](https://github.com/nimbus-agent/Nimbus/issues/2922))\n([59debba](https://github.com/nimbus-agent/Nimbus/commit/59debba0bd2a95f20528d4385679b9321a2077ad))\n* impact finds packages, search takes --json, and a skipped package.json\nis reported\n([#2925](https://github.com/nimbus-agent/Nimbus/issues/2925))\n([8175911](https://github.com/nimbus-agent/Nimbus/commit/8175911c8ff8e99eb298db613dacdb74762e2cac))\n* **lan:** the status page shows which paired computers were in contact\n([#2926](https://github.com/nimbus-agent/Nimbus/issues/2926))\n([453df52](https://github.com/nimbus-agent/Nimbus/commit/453df52ea404eadacb618fa76d654a048930d728))\n* **scripts:** mutation:diff judges a changed file by its own tests\n([#2927](https://github.com/nimbus-agent/Nimbus/issues/2927))\n([eaf834a](https://github.com/nimbus-agent/Nimbus/commit/eaf834a8df8198bda2459a65a0f4caf28b352139))\n* **sync:** say when a sync did not read everything\n([#2918](https://github.com/nimbus-agent/Nimbus/issues/2918))\n([054daad](https://github.com/nimbus-agent/Nimbus/commit/054daad90ddbde00df40562f852afc116d02f95d))\n* **ui:** ask before a delete, and say why an action failed\n([#2924](https://github.com/nimbus-agent/Nimbus/issues/2924))\n([ef80df7](https://github.com/nimbus-agent/Nimbus/commit/ef80df7ce7cc3c9cbb696c1d734f9af2da222790))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-31T05:26:20+02:00",
+          "tree_id": "dee142f39dd0b3657c62783b9f83bea0f80b5faa",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/244f0b58f931ec83eb115984b701c0faddf19426"
+        },
+        "date": 1798688134165,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 244.2491185499992,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 251.31161745001046,
             "unit": "ms"
           }
         ]
