@@ -182,10 +182,10 @@ jobs:
           $null = $p.Handle
           if (-not $p.WaitForExit(120000)) { throw 'nimbus update did not end' }
           if ($p.ExitCode -ne 0) { throw "nimbus update exited $($p.ExitCode)" }
-          # Read from the folder first: running the command would make Scoop refuse.
-          $installed = Join-Path $root "apps\nimbus\$($env:LATEST)\install.json"
+          # Scoop's own link first: running the command before that would make Scoop refuse.
+          $current = Join-Path $root 'apps\nimbus\current'
           $end = (Get-Date).AddMinutes(6)
-          while (-not (Test-Path $installed)) {
+          while ([string](Get-Item $current -Force -ErrorAction SilentlyContinue).Target -notlike "*\$($env:LATEST)") {
             if ((Get-Date) -gt $end) { Get-ChildItem "$root\apps\nimbus"; throw "Scoop did not install $($env:LATEST)" }
             Start-Sleep -Seconds 3
           }
