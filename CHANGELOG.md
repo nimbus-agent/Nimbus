@@ -2,6 +2,24 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.31.0](https://github.com/nimbus-agent/Nimbus/compare/v12.30.0...v12.31.0) (2026-12-31)
+
+
+### Features
+
+* **cli:** nimbus update updates a desktop install too ([#2951](https://github.com/nimbus-agent/Nimbus/issues/2951)) ([158879f](https://github.com/nimbus-agent/Nimbus/commit/158879ffeddf56bfdc65b9089f3bd3d48b5d0cd9))
+* **cli:** nimbus update updates Homebrew and Scoop copies ([#2952](https://github.com/nimbus-agent/Nimbus/issues/2952)) ([7791138](https://github.com/nimbus-agent/Nimbus/commit/7791138af272ff534888ae3d49e5888872e5a5a2))
+* **connectors:** Azure DevOps pull requests ([#2953](https://github.com/nimbus-agent/Nimbus/issues/2953)) ([f844b59](https://github.com/nimbus-agent/Nimbus/commit/f844b5999e105cef26441f95ab24a9a5c259107c))
+* **connectors:** Azure DevOps tickets ([#2943](https://github.com/nimbus-agent/Nimbus/issues/2943)) ([66e2c03](https://github.com/nimbus-agent/Nimbus/commit/66e2c030297c2578e6df3550bde3bb9e43f9ffc7))
+* **incident:** every deployment that may matter, with the reasons for and against it ([#2947](https://github.com/nimbus-agent/Nimbus/issues/2947)) ([334a4f1](https://github.com/nimbus-agent/Nimbus/commit/334a4f1622fc680bb70c979e0b92cf338a2e9e29))
+* **incident:** mark which deployment was the cause, and count how often the order was right ([#2950](https://github.com/nimbus-agent/Nimbus/issues/2950)) ([824dfd5](https://github.com/nimbus-agent/Nimbus/commit/824dfd55415a4d58c56be1854d0d5a4bca413a3c))
+
+
+### Bug Fixes
+
+* **data:** importing a backup asks for approval first ([#2949](https://github.com/nimbus-agent/Nimbus/issues/2949)) ([0f707b8](https://github.com/nimbus-agent/Nimbus/commit/0f707b8c4c4dbd95aa23467b790685d76be541ce))
+* **engine:** an approval counts only for the account it was asked under ([#2954](https://github.com/nimbus-agent/Nimbus/issues/2954)) ([44fef91](https://github.com/nimbus-agent/Nimbus/commit/44fef91627217f2f50a44208805995e76618ec11))
+
 ## [12.30.0](https://github.com/nimbus-agent/Nimbus/compare/v12.29.1...v12.30.0) (2026-12-31)
 
 
