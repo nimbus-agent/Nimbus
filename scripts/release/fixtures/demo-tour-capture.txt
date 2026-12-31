@@ -89,6 +89,17 @@ _No other open record within 30 minutes._
 _Rendered deterministically — built-in briefs do not use an LLM, regardless of `[llm]` settings._
 
 
+## Deployments that may matter
+
+### Timing only
+
+- Deploy payment-service → prod (4ec7667), prod, commit `4ec76675c08d`
+  - Pull request: [Cap PSP retry backoff at 8s (PAY-231)](https://github.example/acme/payments/pull/412)
+  - CI run: Deploy production, success
+  - The last deployment of its service before the alert, 11 min before it
+
+_Timing only, not a proven cause._
+
 ## Proposed remediation
 
 [IRREVERSIBLE] acknowledge: `pd_incident_acknowledge` (proposal prp_b4a39302b23b0491, open until 2026-12-11T21:48:54.353Z)
