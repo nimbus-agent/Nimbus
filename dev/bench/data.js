@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798697469133,
+  "lastUpdate": 1798701819064,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "67e4047d38b3cb34c7d51000c2a2f73d7c9c362c",
-          "message": "fix(gateway): a run of * in a CODEOWNERS glob is matched as one * (#2269)\n\n`codeowners.test.ts`'s \"many long wildcard rules\" test (merged in #2265)\ntakes about 830 ms on a developer machine, against a 1 s budget. CI\nrunners are many times slower at this kind of work, so the test would go\nred on main.\n\nThe fix is in the matcher. A run of `*` inside a segment matches exactly\nwhat a single `*` does, so `globSegment` now skips the extra stars\ninstead of expanding each of them. That case drops from pattern × path\nwork to path work. Matching is otherwise unchanged: all 34 CODEOWNERS\ntests pass.\n\nA new test pins it: 100 rules of 500 asterisks followed by `b` must\nmatch both a non-matching and a matching 200-character segment in under\n100 ms.\n\n`bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T03:46:24Z",
-          "tree_id": "90126dbb17389d09de360cc76ff2f318b3e99152",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/67e4047d38b3cb34c7d51000c2a2f73d7c9c362c"
-        },
-        "date": 1796097211404,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 188.3773605499984,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 184.94770564999743,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 242.22222204999744,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "824dfd55415a4d58c56be1854d0d5a4bca413a3c",
+          "message": "feat(incident): mark which deployment was the cause, and count how often the order was right (#2950)\n\nAn incident lists every deployment that may matter, newest first. Whether that order is a good one could only be guessed, because nothing recorded which deployment it was in the end. The owner can now say so, and a report counts.\n\n**What a person sees**\n- `nimbus incident postmortem <id>` asks in a terminal which of the listed deployments was the cause: one of them, none of these, or not sure yet. Enter without a mark chooses \"not sure yet\" and stores nothing.\n- `--cause <number>`, `none` or `unsure` answers without the question. A draft that is there already stays as it was edited unless `--force` is given: only the mark is stored. Esc or Ctrl+C ends the command before anything is marked, written or sent.\n- The mark stands under \"Confirmed by you\" in the draft, in `nimbus incident show` and in `investigate`. The desktop app shows it and cannot set it.\n- `nimbus incident causes [--since <days>]` counts over closed incidents how often the last deployment was the one, an earlier one, one of a service it depends on, or none. What the owner marked, what people undid before the incident closed and what a rollback by Nimbus undid stay three separate groups. From 10 usable incidents on, two other orders are tried on the same incidents: passing over deployments reported as failed, and over those that brought no new commit. Below that it says \"not enough data yet\".\n\n**How it works.** Schema V130 adds `incident_cause`, one row per incident, written only by `incident/cause-store.ts` (static D46(d) covers it) and deleted with its record or when the service that reported the deployment is erased. `incident.causeSet` takes the version of the record the owner saw, refuses a deployment that is not listed, and leaves one line of ids in the audit log. `incident.causes` answers with counts only. Both serve the terminal and the desktop app, not an editor, an agent, the LAN or the renderer. No lane, order, proposal or model reads the mark; a model asked for with `--synthesize` runs once, after the answer, and gets neither the list nor the mark.\n\n**Speed.** 2,000 incidents beside 100,000 pull requests take 0.2 s, with no pause of the gateway over 33 ms.\n\n**Bounds.** The report changes no order by itself. It leans towards the last deployment for two reasons, and says so: Nimbus offers a rollback only for that one, and the owner marks after seeing the list in its present order. It reads the 2,000 newest incidents of the period. Records of security threats are not in it.\n\nWho must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T09:05:31+02:00",
+          "tree_id": "e5e6b2cbb9e4f59bce5f395d7402789efecf6cbc",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/824dfd55415a4d58c56be1854d0d5a4bca413a3c"
+        },
+        "date": 1798701812430,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 194.5275147999975,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 201.411319299999,
             "unit": "ms"
           }
         ]
