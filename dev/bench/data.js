@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798717887068,
+  "lastUpdate": 1798719153552,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7d8c66604529b39cf17a32c5a9db5fc7062b9f50",
-          "message": "feat: nimbus excellence — how your services are doing, in one brief (Phase 8 S6) (#2274)\n\nPhase 8, Engineering Excellence, slice S6: `nimbus excellence`, the\neighteenth built-in agent.\n\n## What you can do now\n\n`nimbus excellence` (or `--team <owner>`, or `--service <id>`, with\n`--since 1d..90d`, default 30 days) gives one read-only brief from the\nlocal index:\n\n- the services in scope with their owners (and where each owner came\nfrom);\n- the top 3 by recent change (merged PRs plus deploys, the two integer\ncounts);\n- a DORA snapshot for each of those (value, or the reason it is not\nmeasured);\n- feature flags: stale, fresh and not-judged counts, the stale keys,\nproviders bound but not synced or matching no rows, services that bind\nno flags;\n- open incidents per service (`200+` past 200), or the incident source\nthat has not synced.\n\nA lane that cannot be computed says why at the top of the brief and in\nits section, never a 0. Also over HTTP, MCP (`getServiceExcellence`) and\nChatOps.\n\n## Stated bounds\n\nThe metrics lanes read declared services only (`[ci.service.<id>]` /\n`[metrics.dora.<id>]`); a catalog-only service is listed with its owners\nand nothing else, and `--service` naming one is refused before the brief\nstarts. DORA for the top 3 (or the one `--service`). Not on the desktop\nallowlist and not `nimbus fleet`-eligible (deferred: its digest\nextractor file is at its size cap). The 15-second target is not\nmeasured.\n\nNo schema change, invariant or HITL type. New IPC method\n`agents.excellence`; the I31 disclosure contract covers every lane\nfailure, every gap line and every unsynced or empty source (each line\ncarries its service id).\n\n## Review fixes (final whole-branch review)\n\n- Scope comes from the live `nimbus.toml`, not the projected view (a\njust-declared service is in scope; a removed one is gone).\n- A count keeps its gap (\"4 merged PRs (incomplete_merge_data)\", \"0\ndeploys (no_deployment_data)\"); an unmeasured half is never 0.\n- Incidents name an incident source that never synced instead of \"0\nopen\"; flags name a synced provider whose binding matched no rows.\n- DORA units are readable (\"26.5 h median\", \"10%\").\n- Disclosure anchors carry the service id, so one service's line cannot\nstand in for another's.\n\n## Rulings\n\n- `--since <Nd>` (1d..90d) rather than a separate `--window-days`,\nmatching every other brief command.\n- The e2e test is in-process, like `changelog.e2e`; the latency target\nis stated as unmeasured.\n- External exposure (HTTP/MCP/ChatOps) is on by design; the reasoning is\nrecorded beside `EXTERNAL_EXCLUDED_AGENT_METHODS`.\n\n## Deferred minors\n\n- The catalog-only `--team` case has no seeded test (it needs a\nBackstage-projected view).\n- Incident records with status `unknown` are not counted as open and not\ndisclosed.\n\n## Verification\n\n`bun run preflight:fast` passes. Full `bun test packages/gateway/src\npackages/cli/src packages/gateway/test/unit`: 46128 pass, 2 fail\n(`eval-role-listing`, which fails in every full run on main-based\nbranches and passes alone, and `statement-finalization`, a local Windows\ntemp-folder lock).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus excellence` to generate a service health brief, scoped\nby team or service and covering a configurable 1–90-day period.\n* Briefs summarize recent changes, DORA metrics, stale feature flags,\nand open incidents. Unavailable measurements are explained rather than\nshown as zero.\n  * The agent is available through the CLI and supported integrations.\n* **Documentation**\n* Added usage details and scope, reporting, and measurement guidance for\nthe new agent.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-12-01T12:50:58Z",
-          "tree_id": "16c9f4ffdc3b6d5f71cd8a486ff6eeb202901757",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7d8c66604529b39cf17a32c5a9db5fc7062b9f50"
-        },
-        "date": 1796129852923,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 174.18566445000215,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.71913844999435,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 303.1674403999965,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9a9b03b21c3ae791e7a707e639e9b8cbf9a0ccb4",
+          "message": "ci(release): the install check knows the brief's new section (#2960)\n\nThe check that installs a published release and runs `nimbus demo` failed on 12.31.0, on Linux and Windows: \"the oncall brief does not CLOSE with ## Gaps; its last section is ## Proposed remediation\".\n\nThe product is right. Since #2947 a pushed on-call brief carries \"Deployments that may matter\" between its data freshness and the proposed remediation, and the check did not know that section. It is now one of the allowed ones, in that place only.\n\nThe captured demo output used by the tests has the section as 12.31.0 prints it. The test takes the heading from the gateway's own constant, so renaming it fails on a pull request and not after a release.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T13:58:23+02:00",
+          "tree_id": "7c5cef4e579cdaa6265183f7128f50697af71134",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9a9b03b21c3ae791e7a707e639e9b8cbf9a0ccb4"
+        },
+        "date": 1798719145711,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 297.71593509999946,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 293.320818149998,
             "unit": "ms"
           }
         ]
