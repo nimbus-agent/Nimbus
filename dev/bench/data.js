@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798680414157,
+  "lastUpdate": 1798683283022,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b8933dfbcb4fafd5b672d53a9f51bd810e3855a6",
-          "message": "docs: reorder and renumber the planned phases; trim Phase 8 to the single-engineer core (#2258)\n\nOwner ruling of 2026-11-30. The goal stays more users, one engineer at a\ntime, and the phase number stays the build order, so the planned phases\nare renumbered.\n\n## New order\n\n| # | Phase | Was |\n|---|---|---|\n| 8 | Engineering Excellence, trimmed | 8 |\n| 9 | **Desktop Distribution** | 18 |\n| 11 | **Compliance Receipts** | 12 |\n| 12 | Security Engineering | 9 |\n| 13 | AI Engineering Loop | 11 |\n| 14 | Agent Evolution / AI v2 | 13 |\n| 15 | Vertical Personas | 14 |\n| 16 | Sovereign Mesh | 15 |\n| 18 | Mobile Companion | 16 |\n\n## Content changes\n\n- **Phase 8** closes on Backstage and the `code_symbol → service → team`\nlookup, the feature-flag rows, `nimbus excellence`, the two HTTP routes\nfor the browser extension, and the three cost rows.\n- Team-shaped rows (the four DORA vendors, DevEx surveys, the SLO\nforecaster, the privacy contract test, the cross-team dependency graph,\nthe team policy library) move to a new **Phase 19 § Wave 5**, with their\nacceptance criteria.\n  - The other single-engineer rows move to Phase 8 Stretch.\n  - Cortex, OpsLevel and Port join the long-tail community extensions.\n- **Phase 11, Compliance Receipts:** the dependency list is rewritten.\nThe SOC2 pilot needs only shipped substrate (the audit chain, the egress\nledger, signed extensions and their provenance) plus EAF, which is built\ninside the phase. The `eu-ai-act` framework moves to Phase 13 Wave 4,\nwhich owns the model-weight evidence it needs.\n- **Phases 12 and 13** close on their built-in agents and the connectors\nthose agents need; the rest of each vendor roster is\ncommunity-extension-leaning.\n- Nothing is deleted (OR-ECO-5).\n\n## Mechanics\n\n- The phase sections in `roadmap.md` are physically reordered to match\nthe numbers.\n- Every moved heading keeps its earlier `<a id>` anchors and carries a\n*formerly* note.\n- `(now Phase N)` pointers are updated; `formerly` notes and dated\nhistory are left as they were.\n- Links to the renamed headings point at the new slugs.\n- Bare references written in an older numbering, some of them already\nstale before this PR, were fixed by meaning, for example \"Phase 11\nbiometric\" → Phase 16.\n- The roadmap gains an owner-rulings block for 2026-11-30, a two-column\n\"was\" build-order table, and a rewritten status table.\n\n## Other files\n\n- `CLAUDE.md` and `GEMINI.md`: the status line.\n- `docs/README.md`: the phase table, the desktop pointers, and the Phase\n7 row, which was stale (it said Planned).\n- `docs/architecture.md`: a renumber note and the B1 desktop pointer.\n- `docs/SECURITY.md`, `docs/schema-reference.md`,\n`docs/release/manual-smoke-desktop.md`, the feature-request issue\ntemplate, one comment in `policy/types.ts`.\n- `docs/CHANGELOG.md`: a new entry.\n- `docs/cli-reference.md` needed nothing: it mentions none of the\nrenumbered phases.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `audit:doc-refs` and `audit:status-drift` pass.\n- A local anchor check found every in-page `#phase-…` link resolving.\nThe only misses it reported also exist on `main`; most are false\npositives from the check itself.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated the roadmap and related references to reflect the revised\nphase sequence, including Desktop Distribution in Phase 9, Compliance\nReceipts in Phase 11, Security Engineering in Phase 12, and the AI\nEngineering Loop in Phase 13.\n* Narrowed Phase 8’s scope; team-oriented work is now planned for Phase\n19 or Stretch.\n  * Updated feature-request phase options and phase-status references.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-30T13:11:00Z",
-          "tree_id": "9589ec41fc30d4133b5e0b30e836b6696753fd75",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b8933dfbcb4fafd5b672d53a9f51bd810e3855a6"
-        },
-        "date": 1796044665424,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.01081740000262,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 174.96333550000128,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 309.3580903500027,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e571ed18fc10388774b76ff094abf392889b9cd2",
+          "message": "feat(packs): a role pack for security teams (#2942)\n\n`nimbus init` and the desktop onboarding ask what you do and offer a pack that fits. Security teams had none. This adds **SecOps** (`secops`), the last part of the security findings work.\n\n**What it does.** Its one setting is `[agents] visible`: `security`, `posture`, `securityIncident`, `supplyChain`, `accessReview`, `depsUpdate`, then `oncall`, `ownership` and `why` for what stands next to a finding. It suggests the GitHub, AWS, Okta, Snyk, Semgrep, SonarQube, Wiz and GitGuardian connectors. `nimbus init --role security` and `--role secops` choose it; the question lists it after DevOps.\n\n**What it does not do**\n- It switches nothing on. `[aws_security]`, `[trivy]` and `[supply_chain]` are not settings a pack may write (I47), and that list is unchanged. The documents name them for the owner to set.\n- It opens nothing. The six security briefs are served to the owner's command line and desktop app alone, whatever a pack shows; a test pins that none of them has the external or the fleet surface.\n- It hides nothing for good: a brief the pack does not name still runs.\n\n**How it was checked.** The new tests were seen failing first: the five packs in order, the exact settings of this one, that no word for `--role` means two packs, and that all five install beside each other. For each of the eight suggested connectors, `nimbus connector auth <id>` says what to do next (for six of them the exact `nimbus vault set` commands).\n\nWho must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-31T04:04:15+02:00",
+          "tree_id": "a94b1c8d1bd9451a6aee6ad1a3c63ea38b06d7ce",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e571ed18fc10388774b76ff094abf392889b9cd2"
+        },
+        "date": 1798683274107,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 296.05993235000204,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.9731058499976,
             "unit": "ms"
           }
         ]
